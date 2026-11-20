@@ -76,7 +76,7 @@ if ($ok) {
   icacls $pgpass /inheritance:r /grant:r "$($env:USERNAME):F" | Out-Null
   Write-Log "pgpass.conf written (owner-only)"
 
-  foreach ($e in @(@{f='.env'; n='development'; db='syntax_world_erp'; p='3000'}, @{f='.env.test'; n='test'; db='syntax_world_erp_test'; p='3100'})) {
+  foreach ($e in @(@{f='.env'; n='development'; db='syntax_world_erp'; p='4000'}, @{f='.env.test'; n='test'; db='syntax_world_erp_test'; p='4100'})) {
     $content = @"
 # Syntax World ERP backend - LOCAL ONLY. Is file ko kabhi commit ya share mat karna.
 NODE_ENV=$($e.n)

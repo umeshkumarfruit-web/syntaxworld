@@ -44,7 +44,7 @@ STORAGE_LOCAL_DIR=../../storage
 "@
 }
 
-Write-EnvFile (Join-Path $backend '.env') (New-EnvText 'development' 'syntax_world_erp' '3000')
-Write-EnvFile (Join-Path $backend '.env.test') (New-EnvText 'test' 'syntax_world_erp_test' '3100')
+Write-EnvFile (Join-Path $backend '.env') (New-EnvText 'development' 'syntax_world_erp' '4000')
+Write-EnvFile (Join-Path $backend '.env.test') (New-EnvText 'test' 'syntax_world_erp_test' '4100')
 $pwEnc = $null
 "(secrets screen par print nahi kiye)"
