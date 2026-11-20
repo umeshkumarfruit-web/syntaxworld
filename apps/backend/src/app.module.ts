@@ -5,6 +5,9 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AccessModule } from './access/access.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BranchesModule } from './branches/branches.module';
+import { InstituteModule } from './institute/institute.module';
+import { StaffModule } from './staff/staff.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { SwThrottlerGuard } from './auth/guards/sw-throttler.guard';
@@ -41,6 +44,9 @@ import { HealthModule } from './health/health.module';
     AccessModule,
     AuthModule,
     HealthModule,
+    InstituteModule,
+    BranchesModule,
+    StaffModule,
   ],
   providers: [
     // Order zaroori hai: rate limit -> login check -> permission check
