@@ -38,3 +38,10 @@ Jest ESM NestJS ke liye `node --experimental-vm-modules` chalata hai, aur iske l
 - Physical Android phone se API (USB/Wi-Fi). Iske liye phone chahiye.
 - Load/performance testing, penetration testing.
 - Production deployment (HTTPS, backups ka schedule).
+
+## Zaroori niyam: har Prisma query test se chalni chahiye
+TypeScript (6.0 + Prisma 7.10) seedhe likhe Prisma types mein galat field pakad leta hai. Lekin `prisma.x.count({ where })` ya `create({ data })` jaise calls ke **andar** galat field pakad nahi paata. Do baar aisa hua:
+- `auditLog.create({ data: { after } })`: column ka sahi naam `afterValue` tha
+- `studentFeeAccount.count({ where: { studentId } })`: aisa column hai hi nahi, student enrollment ke through juda hai
+
+Dono baar `tsc` pass hua, aur galti e2e test chalne par hi pakdi gayi. **Isliye har naya code path, khaas kar error/409 wale raaste, kam se kam ek e2e test se zaroor chalna chahiye.**
