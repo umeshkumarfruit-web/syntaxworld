@@ -1,0 +1,892 @@
+<title>SyntaxWorld ER Diagram</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: one reading column; sticky module nav; each module = intro + table chips + diagram sheet + rules */
+:root {
+  --bg: #f4f7f8;
+  --surface: #ffffff;
+  --ink: #0e1a24;
+  --muted: #55646f;
+  --line: #d9e2e6;
+  --accent: #0b7a75;
+  --accent-soft: #e0f2f0;
+  --money: #9a5b00;
+  --money-soft: #fdf1dc;
+  --lock: #b4233c;
+  --lock-soft: #fbe5e9;
+  --paper: #ffffff;
+  --paper-line: #d9e2e6;
+  --font-display: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1419; --surface: #121e25; --ink: #e6eef1; --muted: #94a6b0; --line: #24343d;
+    --accent: #3cc6bd; --accent-soft: #123331; --money: #f0b45a; --money-soft: #33260f;
+    --lock: #f27b8f; --lock-soft: #3a1820; --paper: #f7fafb; --paper-line: #2b3b44;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1419; --surface: #121e25; --ink: #e6eef1; --muted: #94a6b0; --line: #24343d;
+  --accent: #3cc6bd; --accent-soft: #123331; --money: #f0b45a; --money-soft: #33260f;
+  --lock: #f27b8f; --lock-soft: #3a1820; --paper: #f7fafb; --paper-line: #2b3b44;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.6; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 80px; }
+header.top { display: grid; gap: 14px; padding-bottom: 28px; border-bottom: 1px solid var(--line); }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font-family: var(--font-display); font-size: clamp(28px, 5vw, 44px); line-height: 1.1; margin: 0; font-weight: 800; letter-spacing: -.02em; text-wrap: balance; }
+h1 span { color: var(--accent); }
+.lede { color: var(--muted); max-width: 68ch; margin: 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px 28px; font-size: 14px; color: var(--muted); }
+.stats b { font-family: var(--font-mono); color: var(--ink); font-size: 18px; margin-right: 6px; font-variant-numeric: tabular-nums; }
+nav.mods { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 12px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; overflow-x: auto; scrollbar-width: thin; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); }
+nav.mods a { flex: none; font-size: 13px; font-weight: 600; color: var(--ink); text-decoration: none; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+nav.mods a:hover, nav.mods a:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+section.mod { padding-top: 44px; display: grid; gap: 16px; scroll-margin-top: 64px; }
+.mod-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.mod-head .num { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+h2 { font-family: var(--font-display); font-size: 24px; margin: 0; letter-spacing: -.01em; }
+.count { font-family: var(--font-mono); font-size: 12px; color: var(--accent); background: var(--accent-soft); padding: 2px 8px; border-radius: 6px; }
+.mod p { margin: 0; max-width: 72ch; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-family: var(--font-mono); font-size: 12.5px; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); }
+.chip.new { border-color: var(--accent); color: var(--accent); }
+.chip.lock { border-color: var(--lock); color: var(--lock); background: var(--lock-soft); }
+.chip.money { border-color: var(--money); color: var(--money); background: var(--money-soft); }
+.sheet { background: var(--paper); border: 1px solid var(--paper-line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.sheet pre.mermaid { margin: 0; min-width: 640px; background: transparent; }
+ul.rules { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 80ch; }
+ul.rules li::marker { color: var(--accent); }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); align-items: center; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 10px; }
+.panel h3 { margin: 0; font-size: 16px; font-family: var(--font-display); }
+.tbl { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; min-width: 560px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+td code { white-space: nowrap; }
+footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+html { scroll-behavior: smooth; }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">Phase 2 · Step 5 · Database design</div>
+    <h1>Syntax<span>World</span> ER Diagram</h1>
+    <p class="lede">Coaching ERP + LMS ka poora relational database: 9 modules, 60 tables. Har table par <code>institute_id</code> se tenant isolation, branch-level data par <code>branch_id</code>, aur saare paise ke records append-only. Diagram mein key columns dikhaye gaye hain; har column ka poora detail Step 6 (Prisma schema) mein aayega.</p>
+    <div class="stats">
+      <span><b>60</b>tables</span>
+      <span><b>9</b>modules</span>
+      <span><b>13</b>finance tables</span>
+      <span><b>PostgreSQL 18</b></span>
+    </div>
+    <div class="legend">
+      <span class="chip">table</span> pehle se list mein tha
+      <span class="chip new">table</span> naya / improve kiya
+      <span class="chip lock">table</span> append-only (edit/delete nahi)
+      <span class="chip money">table</span> paise wali
+    </div>
+  </header>
+
+  <nav class="mods" aria-label="Modules">
+    <a href="#overview">Overview</a>
+    <a href="#tenant">1 · Institute</a>
+    <a href="#auth">2 · Auth</a>
+    <a href="#people">3 · People</a>
+    <a href="#academic">4 · Academic</a>
+    <a href="#finance">5 · Finance</a>
+    <a href="#attendance">6 · Attendance</a>
+    <a href="#lms">7 · LMS</a>
+    <a href="#comms">8 · Communication</a>
+    <a href="#system">9 · System</a>
+    <a href="#conventions">Rules</a>
+    <a href="#changes">Changes</a>
+  </nav>
+
+  <section class="mod" id="overview">
+    <div class="mod-head"><span class="num">00</span><h2>Modules ek dusre se kaise jude hain</h2></div>
+    <p>Har arrow ka matlab hai "is module ka data us module ke data par depend karta hai". Sab kuch Institute se shuru hota hai.</p>
+    <div class="sheet"><pre class="mermaid">
+flowchart LR
+  T["1 Institute and Branches"] --> A["2 Auth and Access"]
+  T --> P["3 People"]
+  A --> P
+  P --> AC["4 Academic"]
+  T --> AC
+  AC --> F["5 Finance"]
+  P --> F
+  AC --> AT["6 Attendance"]
+  P --> AT
+  AC --> L["7 LMS"]
+  T --> C["8 Communication"]
+  A --> C
+  F --> S["9 Audit and System"]
+  AT --> S
+    </pre></div>
+  </section>
+
+  <section class="mod" id="tenant">
+    <div class="mod-head"><span class="num">01</span><h2>Institute &amp; Branches</h2><span class="count">4 tables</span></div>
+    <p>Tenant yahin se banta hai. Har institute ki apni settings aur branches hongi. <code>branch_counters</code> Student ID aur Receipt No. ko bina duplicate ke banata hai.</p>
+    <div class="chips"><span class="chip">institutes</span><span class="chip">institute_settings</span><span class="chip">branches</span><span class="chip new">branch_counters</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  institutes ||--|| institute_settings : "has"
+  institutes ||--o{ branches : "has"
+  branches ||--o{ branch_counters : "numbers"
+  institutes {
+    uuid id PK
+    text name
+    text slug UK "syntaxworld"
+    enum status "active, suspended"
+    timestamptz created_at
+    timestamptz deleted_at
+  }
+  institute_settings {
+    uuid institute_id PK, FK
+    text currency "INR"
+    text timezone "Asia/Kolkata"
+    numeric branch_admin_max_discount_pct "default 20"
+    jsonb branding "logo, colors"
+  }
+  branches {
+    uuid id PK
+    uuid institute_id FK
+    text code UK "BR01, per institute"
+    text name
+    text address
+    numeric latitude
+    numeric longitude
+    int geofence_radius_m "default 100"
+    timestamptz deleted_at
+  }
+  branch_counters {
+    uuid branch_id PK, FK
+    enum counter_type PK "student, receipt"
+    int year PK
+    int last_value
+  }
+    </pre></div>
+    <ul class="rules">
+      <li><code>STU-BR01-2026-00042</code>: transaction ke andar <code>UPDATE branch_counters SET last_value = last_value + 1 ... RETURNING last_value</code>. Row lock hone se do admin ek saath save karein toh bhi number duplicate nahi hoga.</li>
+      <li>Branch par hi geofence (latitude, longitude, radius) rakha hai, attendance isi se verify hogi.</li>
+    </ul>
+  </section>
+
+  <section class="mod" id="auth">
+    <div class="mod-head"><span class="num">02</span><h2>Authentication &amp; Access</h2><span class="count">8 tables</span></div>
+    <p>Login, roles aur permissions. <code>user_roles.branch_id = NULL</code> ka matlab hai saari branches (Super Admin). Refresh tokens ek "family" (session) mein rotate hote hain.</p>
+    <div class="chips"><span class="chip">users</span><span class="chip">roles</span><span class="chip">permissions</span><span class="chip">role_permissions</span><span class="chip">user_roles</span><span class="chip">refresh_tokens</span><span class="chip new">auth_sessions</span><span class="chip new">devices</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  institutes ||--o{ users : "has"
+  institutes |o--o{ roles : "custom roles"
+  users ||--o{ user_roles : "gets"
+  roles ||--o{ user_roles : "assigned as"
+  branches |o--o{ user_roles : "scope"
+  roles ||--o{ role_permissions : "grants"
+  permissions ||--o{ role_permissions : "in"
+  users ||--o{ devices : "owns"
+  users ||--o{ auth_sessions : "logs in"
+  devices |o--o{ auth_sessions : "from"
+  auth_sessions ||--o{ refresh_tokens : "rotates"
+  users {
+    uuid id PK
+    uuid institute_id FK
+    text email UK "per institute"
+    text phone UK "per institute"
+    text password_hash "argon2id"
+    enum status "active, blocked"
+    int failed_login_count
+    timestamptz last_login_at
+    timestamptz deleted_at
+  }
+  roles {
+    uuid id PK
+    uuid institute_id FK "NULL = system role"
+    text key UK "super_admin, branch_admin, trainer, student, parent"
+    text name
+    bool is_system
+  }
+  permissions {
+    uuid id PK
+    text key UK "fees.collect"
+    text module
+    text description
+  }
+  role_permissions {
+    uuid role_id PK, FK
+    uuid permission_id PK, FK
+    jsonb limits "max_discount_pct"
+  }
+  user_roles {
+    uuid id PK
+    uuid user_id FK
+    uuid role_id FK
+    uuid branch_id FK "NULL = all branches"
+    uuid granted_by FK
+    timestamptz created_at
+  }
+  devices {
+    uuid id PK
+    uuid user_id FK
+    text device_uid
+    text platform "android, web"
+    bool attendance_approved
+    timestamptz last_seen_at
+  }
+  auth_sessions {
+    uuid id PK
+    uuid user_id FK
+    uuid device_id FK
+    inet ip
+    timestamptz expires_at
+    timestamptz revoked_at
+  }
+  refresh_tokens {
+    uuid id PK
+    uuid session_id FK
+    text token_hash UK "sha256, raw token kabhi save nahi"
+    uuid replaced_by_id FK
+    timestamptz used_at
+    timestamptz expires_at
+  }
+    </pre></div>
+    <ul class="rules">
+      <li>Agar koi purana (already used) refresh token dobara aaye toh woh chori ka sign hai. Us poore session ko revoke kar denge.</li>
+      <li>Unique: <code>(user_id, role_id, branch_id)</code>. Ek trainer kai branches mein ho sakta hai, isliye har branch ke liye alag row.</li>
+    </ul>
+  </section>
+
+  <section class="mod" id="people">
+    <div class="mod-head"><span class="num">03</span><h2>Students &amp; Staff</h2><span class="count">4 tables</span></div>
+    <p>Login ki details <code>users</code> mein rahengi aur profile ki details yahan. Branch Admin aur Trainer dono "staff" hain, isliye unki ek hi table hai.</p>
+    <div class="chips"><span class="chip">student_profiles</span><span class="chip">student_guardians</span><span class="chip">student_documents</span><span class="chip new">staff_profiles</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  users ||--o| student_profiles : "is"
+  users ||--o| staff_profiles : "is"
+  branches ||--o{ student_profiles : "home branch"
+  student_profiles ||--o{ student_guardians : "has"
+  users |o--o{ student_guardians : "parent login"
+  student_profiles ||--o{ student_documents : "uploads"
+  files ||--o{ student_documents : "stored as"
+  student_profiles {
+    uuid user_id PK, FK
+    uuid institute_id FK
+    uuid home_branch_id FK
+    text student_code UK "STU-BR01-2026-00042"
+    text full_name
+    date dob
+    enum gender
+    text address
+    timestamptz deleted_at
+  }
+  student_guardians {
+    uuid id PK
+    uuid student_id FK
+    uuid guardian_user_id FK "NULL until parent app"
+    text name
+    text phone
+    enum relation "father, mother, other"
+  }
+  student_documents {
+    uuid id PK
+    uuid student_id FK
+    uuid file_id FK
+    enum doc_type "photo, id_proof, marksheet"
+    enum verify_status
+  }
+  staff_profiles {
+    uuid user_id PK, FK
+    uuid institute_id FK
+    text employee_code UK "EMP-0012"
+    text full_name
+    enum staff_type "branch_admin, trainer"
+    text subjects "trainer ke liye"
+    date joined_on
+    numeric monthly_salary
+    timestamptz deleted_at
+  }
+    </pre></div>
+  </section>
+
+  <section class="mod" id="academic">
+    <div class="mod-head"><span class="num">04</span><h2>Courses, Batches &amp; Enrollments</h2><span class="count">6 tables</span></div>
+    <p>Course poore institute ka common catalog hai. Batch ek branch mein chalne wala group hai. Student kisi bhi branch ke batch mein enroll ho sakta hai.</p>
+    <div class="chips"><span class="chip">courses</span><span class="chip">course_modules</span><span class="chip">batches</span><span class="chip">batch_courses</span><span class="chip">trainer_assignments</span><span class="chip">student_enrollments</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  institutes ||--o{ courses : "catalog"
+  courses ||--o{ course_modules : "chapters"
+  branches ||--o{ batches : "runs"
+  batches ||--o{ batch_courses : "teaches"
+  courses ||--o{ batch_courses : "in"
+  batches ||--o{ trainer_assignments : "staffed by"
+  staff_profiles ||--o{ trainer_assignments : "teaches"
+  batches ||--o{ student_enrollments : "has"
+  student_profiles ||--o{ student_enrollments : "joins"
+  courses {
+    uuid id PK
+    uuid institute_id FK
+    text code UK "per institute"
+    text title
+    numeric base_fee "NUMERIC 12,2"
+    int duration_days
+    bool sellable_online
+    enum status "draft, published, archived"
+    timestamptz deleted_at
+  }
+  course_modules {
+    uuid id PK
+    uuid course_id FK
+    text title
+    int position
+  }
+  batches {
+    uuid id PK
+    uuid institute_id FK
+    uuid branch_id FK
+    text code UK "per branch"
+    text name "Morning Java Jan-26"
+    date start_date
+    date end_date
+    int capacity
+    jsonb schedule "days, times"
+    enum status "upcoming, running, completed"
+    timestamptz deleted_at
+  }
+  batch_courses {
+    uuid batch_id PK, FK
+    uuid course_id PK, FK
+  }
+  trainer_assignments {
+    uuid id PK
+    uuid batch_id FK
+    uuid trainer_id FK
+    uuid course_id FK "subject, optional"
+    date from_date
+    date to_date
+  }
+  student_enrollments {
+    uuid id PK
+    uuid institute_id FK
+    uuid branch_id FK "= batch ki branch"
+    uuid batch_id FK
+    uuid student_id FK
+    enum source "counter, online"
+    enum status "active, completed, dropped"
+    date enrolled_on
+  }
+    </pre></div>
+    <ul class="rules">
+      <li>Unique: <code>(batch_id, student_id)</code>, taaki ek student ek batch mein do baar na jud sake. Batch full hone ki <code>capacity</code> transaction ke andar check hogi.</li>
+    </ul>
+  </section>
+
+  <section class="mod" id="finance">
+    <div class="mod-head"><span class="num">05</span><h2>Fees, Payments &amp; Accounts</h2><span class="count">13 tables</span></div>
+    <p>Sabse sensitive module. Paisa hamesha <code>NUMERIC(12,2)</code> mein rahega. Payment ek baar save hone ke baad uski amount kabhi nahi badlegi. Galti ho toh void, refund ya reversal ki nayi entry banegi, aur har cheez audit log mein jayegi.</p>
+    <div class="chips"><span class="chip money">fee_plans</span><span class="chip new">fee_plan_installments</span><span class="chip money">student_fee_accounts</span><span class="chip money">fee_installments</span><span class="chip money">discounts</span><span class="chip lock">payments</span><span class="chip lock">payment_allocations</span><span class="chip lock">receipts</span><span class="chip money">refunds</span><span class="chip new">gateway_events</span><span class="chip new">cash_closings</span><span class="chip money">expenses</span><span class="chip money">salary_records</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  courses ||--o{ fee_plans : "priced by"
+  fee_plans ||--o{ fee_plan_installments : "template EMI"
+  student_enrollments ||--|| student_fee_accounts : "billed in"
+  fee_plans |o--o{ student_fee_accounts : "based on"
+  student_fee_accounts ||--o{ fee_installments : "EMI schedule"
+  student_fee_accounts ||--o{ discounts : "gets"
+  student_fee_accounts ||--o{ payments : "paid by"
+  payments ||--o{ payment_allocations : "split into"
+  fee_installments ||--o{ payment_allocations : "settled by"
+  payments ||--o| receipts : "proof"
+  payments ||--o{ refunds : "reversed by"
+  gateway_events }o--o| payments : "confirms"
+  branches ||--o{ cash_closings : "daily"
+  branches ||--o{ expenses : "spends"
+  staff_profiles ||--o{ salary_records : "earns"
+  fee_plans {
+    uuid id PK
+    uuid institute_id FK
+    uuid course_id FK
+    text name "Full / 3 EMI"
+    numeric total_amount
+    int installment_count
+    bool is_active
+  }
+  fee_plan_installments {
+    uuid id PK
+    uuid fee_plan_id FK
+    int seq
+    int due_after_days
+    numeric amount
+  }
+  student_fee_accounts {
+    uuid id PK
+    uuid institute_id FK
+    uuid branch_id FK
+    uuid enrollment_id FK, UK
+    uuid fee_plan_id FK
+    numeric gross_amount
+    numeric discount_amount
+    numeric net_amount
+    numeric paid_amount "cache, trigger se"
+    numeric balance_amount "pending fees"
+    enum status "open, settled, refunded"
+  }
+  fee_installments {
+    uuid id PK
+    uuid fee_account_id FK
+    int seq
+    date due_date
+    numeric amount_due
+    numeric amount_paid
+    enum status "pending, partial, paid, overdue, waived"
+  }
+  discounts {
+    uuid id PK
+    uuid fee_account_id FK
+    enum kind "percent, flat"
+    numeric value
+    numeric amount
+    text reason
+    uuid applied_by FK
+    uuid approved_by FK
+    enum status "approved, pending_approval, rejected"
+  }
+  payments {
+    uuid id PK
+    uuid institute_id FK
+    uuid branch_id FK
+    uuid student_id FK
+    uuid fee_account_id FK
+    numeric amount "immutable"
+    enum mode "cash, upi, online"
+    enum status "pending, success, failed, voided"
+    text upi_reference
+    text gateway_order_id UK
+    uuid collected_by FK "cash lene wala admin"
+    text idempotency_key UK
+    timestamptz received_at
+    text void_reason
+  }
+  payment_allocations {
+    uuid id PK
+    uuid payment_id FK
+    uuid installment_id FK
+    numeric amount
+  }
+  receipts {
+    uuid id PK
+    uuid payment_id FK, UK
+    text receipt_no UK "RCP-BR01-2026-000123"
+    uuid file_id FK "PDF"
+    timestamptz issued_at
+  }
+  refunds {
+    uuid id PK
+    uuid payment_id FK
+    numeric amount
+    text reason
+    enum status "requested, approved, paid, rejected"
+    uuid requested_by FK
+    uuid approved_by FK
+  }
+  gateway_events {
+    uuid id PK
+    text provider
+    text event_id UK
+    bool signature_valid
+    jsonb payload
+    timestamptz processed_at
+  }
+  cash_closings {
+    uuid id PK
+    uuid branch_id FK
+    date business_date UK "per branch"
+    numeric expected_cash
+    numeric counted_cash
+    uuid closed_by FK
+  }
+  expenses {
+    uuid id PK
+    uuid branch_id FK
+    enum category "rent, electricity, marketing"
+    numeric amount
+    date spent_on
+    uuid bill_file_id FK
+    uuid recorded_by FK
+  }
+  salary_records {
+    uuid id PK
+    uuid staff_id FK
+    uuid branch_id FK
+    text month UK "2026-11, per staff"
+    numeric gross
+    numeric deductions
+    numeric net
+    enum status "draft, paid"
+  }
+    </pre></div>
+    <ul class="rules">
+      <li><b>Pending fees</b> = <code>student_fee_accounts.balance_amount</code>. <b>Due/overdue EMI</b> = <code>fee_installments</code> jinka status pending/partial/overdue hai. Index: <code>(status, due_date) WHERE status &lt;&gt; 'paid'</code>, taaki "aaj ki due EMI" list turant aaye.</li>
+      <li>Cash payment ek hi DB transaction mein hoga: payment insert → allocations (purani EMI pehle) → installments update → receipt number (counter lock) → audit log. Beech mein kuch fail hua toh poora transaction rollback.</li>
+      <li><code>idempotency_key</code>: Save button do baar dab jaye ya network retry ho jaye, tab bhi payment ek hi baar banegi.</li>
+      <li>DB trigger <code>payments.amount</code> ko UPDATE karne se rokega. Delete ki permission database user ke paas hi nahi hogi.</li>
+      <li>Online payment tabhi success mani jayegi jab gateway ka signed webhook (<code>gateway_events</code>) verify ho jaye. Card number ya CVV kabhi save nahi hoga.</li>
+    </ul>
+  </section>
+
+  <section class="mod" id="attendance">
+    <div class="mod-head"><span class="num">06</span><h2>Attendance, Leave &amp; Holidays</h2><span class="count">6 tables</span></div>
+    <p>Students ki attendance trainer class mein lagayega. Staff ki attendance geofence se server par verify hogi. Location sirf check-in/out ke waqt li jayegi, continuous tracking nahi hogi.</p>
+    <div class="chips"><span class="chip">attendance_sessions</span><span class="chip">student_attendance</span><span class="chip new">staff_attendance</span><span class="chip new">attendance_corrections</span><span class="chip">leave_requests</span><span class="chip">holidays</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  batches ||--o{ attendance_sessions : "class held"
+  attendance_sessions ||--o{ student_attendance : "records"
+  student_profiles ||--o{ student_attendance : "marked"
+  staff_profiles ||--o{ staff_attendance : "checks in"
+  branches ||--o{ staff_attendance : "at"
+  devices |o--o{ staff_attendance : "from"
+  staff_profiles ||--o{ leave_requests : "applies"
+  institutes ||--o{ holidays : "declares"
+  branches |o--o{ holidays : "branch-only"
+  attendance_sessions {
+    uuid id PK
+    uuid branch_id FK
+    uuid batch_id FK
+    date session_date
+    time starts_at
+    uuid taken_by FK
+  }
+  student_attendance {
+    uuid session_id PK, FK
+    uuid student_id PK, FK
+    enum status "present, absent, late, excused"
+    uuid marked_by FK
+    timestamptz marked_at
+  }
+  staff_attendance {
+    uuid id PK
+    uuid staff_id FK
+    uuid branch_id FK
+    date work_date UK "per staff"
+    timestamptz check_in_at "server time"
+    timestamptz check_out_at
+    numeric check_in_lat
+    numeric check_in_lng
+    numeric accuracy_m
+    int distance_m
+    uuid device_id FK
+    enum verdict "ok, outside_fence, suspicious"
+    jsonb risk_flags "mock_location, time_drift"
+  }
+  attendance_corrections {
+    uuid id PK
+    enum target_type "staff, student"
+    uuid target_id
+    jsonb before_value
+    jsonb after_value
+    text reason
+    uuid corrected_by FK
+  }
+  leave_requests {
+    uuid id PK
+    uuid staff_id FK
+    uuid branch_id FK
+    date from_date
+    date to_date
+    enum leave_type
+    enum status "pending, approved, rejected"
+    uuid decided_by FK
+  }
+  holidays {
+    uuid id PK
+    uuid institute_id FK
+    uuid branch_id FK "NULL = all branches"
+    date holiday_date
+    text title
+  }
+    </pre></div>
+    <ul class="rules">
+      <li>GPS ko fake kiya ja sakta hai, isliye sirf GPS par bharosa nahi karenge. Server time, registered device, mock-location flag aur GPS accuracy, in sab ke basis par "suspicious" mark karke admin ko dikhayenge.</li>
+    </ul>
+  </section>
+
+  <section class="mod" id="lms">
+    <div class="mod-head"><span class="num">07</span><h2>Learning: Materials, Tests &amp; Assignments</h2><span class="count">11 tables</span></div>
+    <p>Video ya PDF file database mein nahi jayegi, sirf <code>files</code> table mein uska metadata aur storage key rahega. Tests, quizzes aur exercises ek hi <code>assessments</code> table mein hain, <code>kind</code> se unka type pata chalega.</p>
+    <div class="chips"><span class="chip new">files</span><span class="chip">learning_materials</span><span class="chip new">material_progress</span><span class="chip">lectures</span><span class="chip new">assessments</span><span class="chip">questions</span><span class="chip">question_options</span><span class="chip new">assessment_attempts</span><span class="chip new">attempt_answers</span><span class="chip">assignments</span><span class="chip">assignment_submissions</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  courses ||--o{ learning_materials : "contains"
+  course_modules |o--o{ learning_materials : "chapter"
+  batches |o--o{ learning_materials : "batch-only"
+  files |o--o{ learning_materials : "stored as"
+  learning_materials ||--o{ material_progress : "watched"
+  student_profiles ||--o{ material_progress : "tracks"
+  batches ||--o{ lectures : "schedules"
+  courses ||--o{ assessments : "has"
+  assessments ||--o{ questions : "contains"
+  questions ||--o{ question_options : "choices"
+  assessments ||--o{ assessment_attempts : "attempted"
+  student_profiles ||--o{ assessment_attempts : "takes"
+  assessment_attempts ||--o{ attempt_answers : "answers"
+  batches ||--o{ assignments : "given"
+  assignments ||--o{ assignment_submissions : "submitted"
+  files {
+    uuid id PK
+    uuid institute_id FK
+    text storage_driver "local, s3"
+    text storage_key UK
+    text original_name
+    text mime_type
+    bigint size_bytes
+    text sha256
+    enum scan_status "pending, clean, rejected"
+    uuid uploaded_by FK
+  }
+  learning_materials {
+    uuid id PK
+    uuid institute_id FK
+    uuid course_id FK
+    uuid module_id FK
+    uuid batch_id FK "NULL = all batches"
+    enum kind "video, pdf, note, link"
+    text title
+    uuid file_id FK
+    int duration_sec
+    bool downloadable
+    enum status "draft, published"
+    uuid created_by FK
+  }
+  material_progress {
+    uuid student_id PK, FK
+    uuid material_id PK, FK
+    int watched_sec
+    bool completed
+  }
+  lectures {
+    uuid id PK
+    uuid batch_id FK
+    uuid module_id FK
+    uuid trainer_id FK
+    text title
+    timestamptz scheduled_at
+    uuid recording_material_id FK
+  }
+  assessments {
+    uuid id PK
+    uuid institute_id FK
+    uuid course_id FK
+    uuid batch_id FK
+    enum kind "test, quiz, exercise"
+    text title
+    int duration_min
+    numeric total_marks
+    timestamptz opens_at
+    timestamptz closes_at
+    int max_attempts
+    enum status "draft, published, closed"
+    uuid created_by FK
+  }
+  questions {
+    uuid id PK
+    uuid assessment_id FK
+    enum qtype "mcq_single, mcq_multi, true_false, short"
+    text body
+    numeric marks
+    numeric negative_marks
+    int position
+  }
+  question_options {
+    uuid id PK
+    uuid question_id FK
+    text body
+    bool is_correct "student ko kabhi nahi bheja jayega"
+    int position
+  }
+  assessment_attempts {
+    uuid id PK
+    uuid assessment_id FK
+    uuid student_id FK
+    int attempt_no
+    timestamptz started_at
+    timestamptz submitted_at
+    numeric score
+    enum status "in_progress, submitted, graded"
+  }
+  attempt_answers {
+    uuid attempt_id PK, FK
+    uuid question_id PK, FK
+    jsonb selected_option_ids
+    text answer_text
+    numeric marks_awarded
+  }
+  assignments {
+    uuid id PK
+    uuid batch_id FK
+    text title
+    timestamptz due_at
+    numeric max_marks
+    uuid created_by FK
+  }
+  assignment_submissions {
+    uuid id PK
+    uuid assignment_id FK
+    uuid student_id FK
+    uuid file_id FK
+    timestamptz submitted_at
+    numeric marks
+    text feedback
+  }
+    </pre></div>
+    <ul class="rules">
+      <li>Video ya PDF sirf API se milega: pehle check hoga ki student us batch/course mein active enrolled hai, phir short-time ka signed link milega.</li>
+      <li>Score server par calculate hoga, aur test submit hone se pehle sahi jawab app tak kabhi nahi bheje jayenge.</li>
+    </ul>
+  </section>
+
+  <section class="mod" id="comms">
+    <div class="mod-head"><span class="num">08</span><h2>Announcements &amp; Notifications</h2><span class="count">4 tables</span></div>
+    <p>Announcement poore institute, ek branch ya ek batch ke liye ho sakta hai. Har user ki notifications alag rahengi.</p>
+    <div class="chips"><span class="chip">announcements</span><span class="chip">notifications</span><span class="chip">notification_preferences</span><span class="chip new">push_tokens</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  institutes ||--o{ announcements : "posts"
+  branches |o--o{ announcements : "branch scope"
+  batches |o--o{ announcements : "batch scope"
+  users ||--o{ notifications : "receives"
+  users ||--o{ notification_preferences : "sets"
+  devices ||--o{ push_tokens : "registers"
+  announcements {
+    uuid id PK
+    uuid institute_id FK
+    enum scope "institute, branch, batch"
+    uuid branch_id FK
+    uuid batch_id FK
+    text title
+    text body
+    timestamptz publish_at
+    uuid created_by FK
+  }
+  notifications {
+    uuid id PK
+    uuid user_id FK
+    enum type "fee_due, announcement, result"
+    text title
+    text body
+    jsonb data
+    timestamptz read_at
+  }
+  notification_preferences {
+    uuid user_id PK, FK
+    enum channel PK "in_app, push, sms, email"
+    enum category PK
+    bool enabled
+  }
+  push_tokens {
+    uuid id PK
+    uuid device_id FK
+    text token UK
+    text provider "fcm"
+  }
+    </pre></div>
+  </section>
+
+  <section class="mod" id="system">
+    <div class="mod-head"><span class="num">09</span><h2>Audit &amp; System</h2><span class="count">4 tables</span></div>
+    <p>Kisne, kab, kya badla, sab yahan record hoga. Audit log mein sirf nayi entry judti hai, koi entry badal ya hata nahi sakta.</p>
+    <div class="chips"><span class="chip lock">audit_logs</span><span class="chip">activity_logs</span><span class="chip">system_settings</span><span class="chip new">platform_admins</span></div>
+    <div class="sheet"><pre class="mermaid">
+erDiagram
+  users ||--o{ audit_logs : "acts"
+  users ||--o{ activity_logs : "events"
+  audit_logs {
+    bigint id PK
+    uuid institute_id
+    uuid branch_id
+    uuid actor_user_id
+    text action "payment.void"
+    text entity_type
+    uuid entity_id
+    jsonb before_value
+    jsonb after_value
+    inet ip
+    text request_id
+    timestamptz created_at
+  }
+  activity_logs {
+    bigint id PK
+    uuid user_id
+    text event "login, failed_login, logout"
+    inet ip
+    text user_agent
+    timestamptz created_at
+  }
+  system_settings {
+    text key PK
+    jsonb value
+    timestamptz updated_at
+  }
+  platform_admins {
+    uuid id PK
+    text email UK
+    text password_hash
+    bool mfa_enabled
+  }
+    </pre></div>
+  </section>
+
+  <section class="mod" id="conventions">
+    <div class="mod-head"><span class="num">—</span><h2>Har table par lagne wale rules</h2></div>
+    <div class="panel">
+      <div class="tbl"><table>
+        <thead><tr><th>Cheez</th><th>Faisla</th><th>Kyun</th></tr></thead>
+        <tbody>
+          <tr><td>Primary key</td><td><code>uuid</code> (UUID v7, app se generate)</td><td>Guess nahi ho sakta, aur time-sorted hone se index fast rehta hai</td></tr>
+          <tr><td>Paisa</td><td><code>NUMERIC(12,2)</code></td><td>Float mein rounding errors aate hain, NUMERIC mein ek paisa bhi idhar-udhar nahi hota</td></tr>
+          <tr><td>Time</td><td><code>timestamptz</code> (UTC save, IST mein dikhana)</td><td>Timezone ki galti nahi hogi</td></tr>
+          <tr><td>Timestamps</td><td>Har table par <code>created_at</code>, <code>updated_at</code></td><td>Debugging aur reports ke liye</td></tr>
+          <tr><td>Tenant isolation</td><td><code>UNIQUE(institute_id, id)</code> aur composite FK</td><td>Code mein bug ho tab bhi database cross-institute link nahi banne dega</td></tr>
+          <tr><td>Soft delete</td><td><code>deleted_at</code>: institutes, branches, users, profiles, courses, batches</td><td>Galti se delete hua data wapas laya ja sake</td></tr>
+          <tr><td>Kabhi delete nahi</td><td>payments, allocations, receipts, refunds, audit_logs, gateway_events</td><td>Financial records ko auditable rehna hai</td></tr>
+          <tr><td>Enums</td><td>PostgreSQL enum (Prisma se)</td><td>Galat value DB level par hi ruk jaayegi</td></tr>
+          <tr><td>Indexes</td><td>Har FK par, aur <code>(institute_id, branch_id, ...)</code> se shuru hone wale composite</td><td>Branch-wise list aur report fast chalegi</td></tr>
+          <tr><td>RLS</td><td>Phase 3 ke baad extra layer ke roop mein</td><td>Pehle app-level checks pakke karenge, phir Prisma transaction ke saath <code>SET LOCAL</code> lagayenge</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section class="mod" id="changes">
+    <div class="mod-head"><span class="num">—</span><h2>Aapki proposed list mein kya improve kiya</h2></div>
+    <div class="panel">
+      <div class="tbl"><table>
+        <thead><tr><th>Pehle</th><th>Ab</th><th>Wajah</th></tr></thead>
+        <tbody>
+          <tr><td>trainer_profiles + employee_profiles</td><td><code>staff_profiles</code></td><td>Accountant/Receptionist hat gaye. Admin aur Trainer dono staff hain, ek table kaafi hai</td></tr>
+          <tr><td>employee_attendance + trainer_attendance</td><td><code>staff_attendance</code></td><td>Dono ka logic same geofence wala hai</td></tr>
+          <tr><td>tests + quizzes, quiz_attempts, quiz_answers</td><td><code>assessments</code>, <code>assessment_attempts</code>, <code>attempt_answers</code></td><td>Ek hi engine se test, quiz aur exercise teeno chalenge</td></tr>
+          <tr><td>videos, learning_materials</td><td><code>learning_materials</code> + <code>files</code></td><td>Har file (video, PDF, receipt, document) ka metadata ek jagah, aur storage S3-ready</td></tr>
+          <tr><td>fee_structures, fee_installments</td><td><code>fee_plans</code> + <code>fee_plan_installments</code> (template) aur <code>fee_installments</code> (har student ka EMI schedule)</td><td>Plan badalne se purane students ki EMI nahi badlegi</td></tr>
+          <tr><td>refresh_tokens</td><td><code>auth_sessions</code> + <code>refresh_tokens</code></td><td>Token reuse pakadne par poora session band kar sakte hain</td></tr>
+          <tr><td>(nahi tha)</td><td><code>branch_counters</code>, <code>devices</code>, <code>gateway_events</code>, <code>cash_closings</code>, <code>attendance_corrections</code>, <code>material_progress</code>, <code>push_tokens</code>, <code>platform_admins</code></td><td>Race-free numbering, device check, webhook verification, daily cash tally, audit trail, video progress, push notifications, SaaS</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <footer>SyntaxWorld · Phase 2 · Step 5 draft · 20 Nov 2026. Approval ke baad Step 6 mein yeh Prisma schema ban kar <code>docs/</code> folder mein jayega.</footer>
+</div>

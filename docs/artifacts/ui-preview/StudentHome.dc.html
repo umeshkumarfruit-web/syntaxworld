@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Student Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#5B5BF0}a:hover{color:#4343D6}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F6F5FB; font-family: Inter, 'Segoe UI', system-ui, sans-serif; color: #12152B; display: flex; flex-direction: column; overflow: hidden">
+
+  <div style="flex: 1; min-height: 0; padding: 20px 20px 0; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <div style="width: 44px; height: 44px; border-radius: 999px; background: #E4E3FF; color: #5B5BF0; display: flex; align-items: center; justify-content: center; font: 700 15px Sora, sans-serif">RV</div>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <span style="font-size: 13px; color: #5B6478">Good morning</span>
+        <span style="font-family: Sora, Inter, sans-serif; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Rahul Verma</span>
+      </div>
+      <button type="button" aria-label="Notifications, 3 unread" style="position: relative; width: 44px; height: 44px; border-radius: 12px; border: 1px solid #ECEAF5; background: #FFFFFF; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#12152B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+        <span style="position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 999px; background: #E8B65A; border: 2px solid #FFFFFF"></span>
+      </button>
+    </div>
+
+    <div style="background: radial-gradient(120% 90% at 100% 0%, rgba(124, 92, 255, 0.42) 0%, rgba(124, 92, 255, 0) 58%), radial-gradient(80% 70% at 0% 100%, rgba(232, 182, 90, 0.16) 0%, rgba(232, 182, 90, 0) 60%), linear-gradient(150deg, #0B1226 0%, #1E2360 100%); border-radius: 22px; padding: 20px; color: #FFFFFF; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #A9AEDB">Next class · Today</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #2A2F6B; color: #DCDCFF; font-size: 12px; font-weight: 600">in 40 min</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-family: Sora, Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.01em">OOP in Java: Inheritance</span>
+        <span style="font-size: 14px; color: #C3C7EA">9:00 – 11:00 AM · Room 2 · Priya Sharma</span>
+      </div>
+      <div style="display: flex; gap: 10px">
+        <a href="#" style="flex: 1; height: 44px; border-radius: 12px; background: linear-gradient(135deg, #6D5DFC 0%, #4B48E0 100%); color: #FFFFFF; box-shadow: 0 8px 20px rgba(91, 91, 240, 0.32); text-decoration: none; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600">View notes</a>
+        <a href="#" style="flex: 1; height: 44px; border-radius: 12px; background: #252A63; color: #FFFFFF; text-decoration: none; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600">Timetable</a>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+      <a href="StudentFees.dc.html" style="background: #FFFFFF; border: 1px solid #ECEAF5; border-radius: 20px; box-shadow: 0 10px 30px rgba(28, 33, 86, 0.06); padding: 16px; display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: #12152B">
+        <span style="font-size: 12px; font-weight: 600; color: #5B6478">Fees due</span>
+        <span style="font-family: Sora, Inter, sans-serif; font-size: 22px; font-weight: 700; color: #B86E00; font-variant-numeric: tabular-nums">₹8,000</span>
+        <span style="font-size: 12px; color: #5B6478">EMI 2 · due 5 Dec</span>
+      </a>
+      <div style="background: #FFFFFF; border: 1px solid #ECEAF5; border-radius: 20px; box-shadow: 0 10px 30px rgba(28, 33, 86, 0.06); padding: 16px; display: flex; flex-direction: column; gap: 8px">
+        <span style="font-size: 12px; font-weight: 600; color: #5B6478">Attendance</span>
+        <span style="font-family: Sora, Inter, sans-serif; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums">92%</span>
+        <div style="height: 6px; border-radius: 999px; background: #ECEBF7; overflow: hidden"><div style="width: 92%; height: 6px; background: #12805C; border-radius: 999px"></div></div>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <span style="font-size: 16px; font-weight: 600">Continue learning</span>
+        <a href="#" style="font-size: 13px; font-weight: 600; text-decoration: none">See all</a>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #ECEAF5; border-radius: 20px; box-shadow: 0 10px 30px rgba(28, 33, 86, 0.06); padding: 14px; display: flex; gap: 14px; align-items: center">
+        <div style="width: 72px; height: 56px; border-radius: 12px; background: #252A63; display: flex; align-items: center; justify-content: center; flex: none">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"></path></svg>
+        </div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 14px; font-weight: 600">Constructors &amp; this keyword</span>
+          <span style="font-size: 12px; color: #5B6478">Module 3 · 18 of 32 min</span>
+          <div style="height: 4px; border-radius: 999px; background: #ECEBF7; overflow: hidden"><div style="width: 56%; height: 4px; background: #5B5BF0"></div></div>
+        </div>
+      </div>
+      <div style="background: #FFFFFF; border: 1px solid #ECEAF5; border-radius: 20px; box-shadow: 0 10px 30px rgba(28, 33, 86, 0.06); padding: 14px; display: flex; gap: 14px; align-items: center">
+        <div style="width: 44px; height: 44px; border-radius: 12px; background: #FDF0DA; display: flex; align-items: center; justify-content: center; flex: none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#8A5200" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+        </div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 14px; font-weight: 600">Weekly Quiz: Java Basics</span>
+          <span style="font-size: 12px; color: #5B6478">20 questions · closes Sat 8 PM</span>
+        </div>
+        <a href="#" style="height: 36px; padding: 0 14px; border-radius: 10px; background: #EFEFFE; color: #5B5BF0; text-decoration: none; display: flex; align-items: center; font-size: 13px; font-weight: 600">Start</a>
+      </div>
+    </div>
+  </div>
+
+  <nav aria-label="Main" style="height: 76px; box-sizing: border-box; padding: 8px 12px 14px; background: #FFFFFF; border-top: 1px solid #ECEAF5; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr))">
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #5B5BF0; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg>Home</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #5B6478; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"></path><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"></path></svg>Courses</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #5B6478; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>Tests</a>
+    <a href="StudentFees.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #5B6478; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"></rect><path d="M2 10h20"></path></svg>Fees</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; color: #5B6478; font-size: 11px; font-weight: 600">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>Profile</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

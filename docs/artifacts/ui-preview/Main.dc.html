@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SyntaxWorld Design System</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#5B5BF0}a:hover{color:#4343D6}
+</style>
+</helmet>
+<div style="width: 1280px; height: 980px; box-sizing: border-box; padding: 56px 64px; background: #F6F5FB; font-family: Inter, 'Segoe UI', system-ui, sans-serif; color: #12152B; display: flex; flex-direction: column; gap: 40px">
+
+  <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 32px">
+    <div style="display: flex; flex-direction: column; gap: 14px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <div style="width: 44px; height: 44px; border-radius: 12px; background: radial-gradient(120% 90% at 100% 0%, rgba(124, 92, 255, 0.42) 0%, rgba(124, 92, 255, 0) 58%), radial-gradient(80% 70% at 0% 100%, rgba(232, 182, 90, 0.16) 0%, rgba(232, 182, 90, 0) 60%), linear-gradient(150deg, #0B1226 0%, #1E2360 100%); display: flex; align-items: center; justify-content: center">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#E8B65A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4C5.5 4 5 5.5 5 7v2c0 1.5-1 2.5-2 3 1 .5 2 1.5 2 3v2c0 1.5.5 3 3 3"></path><path d="M16 4c2.5 0 3 1.5 3 3v2c0 1.5 1 2.5 2 3-1 .5-2 1.5-2 3v2c0 1.5-.5 3-3 3"></path><circle cx="12" cy="12" r="1.6" fill="#E8B65A" stroke="none"></circle></svg>
+        </div>
+        <div style="font-family: Sora, Inter, sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.02em">Syntax<span style="color: #5B5BF0">World</span></div>
+      </div>
+      <h1 style="margin: 0; font-family: Sora, Inter, sans-serif; font-size: 44px; line-height: 1.1; font-weight: 700; letter-spacing: -0.025em">Design System v0.2</h1>
+      <p style="margin: 0; max-width: 620px; font-size: 16px; line-height: 1.6; color: #5B6478">Ek hi visual language Student app, Trainer app aur Admin panel mein. Midnight hero cards par halka aurora glow, royal indigo buttons, aur champagne gold sirf paise ke liye. Cards par border ki jagah soft shadow.</p>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 12px; color: #5B6478">
+      <span>Flutter · Material 3 ThemeData</span>
+      <span>Next.js · Tailwind tokens</span>
+      <span>Light + Dark</span>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+
+    <div style="background: #FFFFFF; border: 1px solid #ECEAF5; border-radius: 20px; box-shadow: 0 10px 30px rgba(28, 33, 86, 0.06); padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #5B6478">Colors</div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: radial-gradient(120% 90% at 100% 0%, rgba(124, 92, 255, 0.42) 0%, rgba(124, 92, 255, 0) 58%), radial-gradient(80% 70% at 0% 100%, rgba(232, 182, 90, 0.16) 0%, rgba(232, 182, 90, 0) 60%), linear-gradient(150deg, #0B1226 0%, #1E2360 100%)"></div><div style="font-size: 13px; font-weight: 600">Midnight</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">#0B1226 → #1E2360 · hero, sidebar</div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #5B5BF0"></div><div style="font-size: 13px; font-weight: 600">Royal Indigo</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">#5B5BF0 · buttons, links</div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #E8B65A"></div><div style="font-size: 13px; font-weight: 600">Champagne Gold</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">#E8B65A · sirf paisa</div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="height: 56px; border-radius: 10px; background: #F6F5FB; border: 1px solid #ECEAF5"></div><div style="font-size: 13px; font-weight: 600">Pearl</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">#F6F5FB · background</div></div>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><div style="height: 28px; border-radius: 8px; background: #12805C"></div><span style="font-size: 11px; color: #5B6478">Success</span></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><div style="height: 28px; border-radius: 8px; background: #B86E00"></div><span style="font-size: 11px; color: #5B6478">Warning</span></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><div style="height: 28px; border-radius: 8px; background: #C2334D"></div><span style="font-size: 11px; color: #5B6478">Danger</span></div>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 4px"><div style="height: 28px; border-radius: 8px; background: #5B6478"></div><span style="font-size: 11px; color: #5B6478">Muted</span></div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #0B1226">
+        <div style="width: 18px; height: 18px; border-radius: 5px; background: #1A1F45"></div>
+        <div style="width: 18px; height: 18px; border-radius: 5px; background: #8B8BFF"></div>
+        <div style="width: 18px; height: 18px; border-radius: 5px; background: #F2C97A"></div>
+        <span style="font-size: 12px; color: #D0D3F0">Dark mode: midnight ground, soft indigo, gold</span>
+      </div>
+    </div>
+
+    <div style="background: #FFFFFF; border: 1px solid #ECEAF5; border-radius: 20px; box-shadow: 0 10px 30px rgba(28, 33, 86, 0.06); padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #5B6478">Typography</div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: Sora, Inter, sans-serif; font-size: 32px; font-weight: 700; letter-spacing: -0.02em">₹16,000</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">Display · Sora 700 · 32</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: Sora, Inter, sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.01em">Morning Java Batch</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">Title · Sora 600 · 22</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 16px; font-weight: 600">Next EMI due on 5 Dec</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">Heading · Inter 600 · 16</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; line-height: 1.55; color: #3A4458">Aapki attendance is mahine 92% hai. Achha chal raha hai.</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">Body · Inter 400 · 14</span></div>
+      <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600">STU-BR01-2026-00042</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #5B6478">Code · JetBrains Mono 600 · 13</span></div>
+      <div style="margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 4px 8px; border-radius: 6px; background: #EFEFFE; color: #3A4458">space 4 · 8 · 12 · 16 · 24 · 32</span>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; padding: 4px 8px; border-radius: 6px; background: #EFEFFE; color: #3A4458">radius 10 · 16 · 24</span>
+      </div>
+    </div>
+
+    <div style="background: #FFFFFF; border: 1px solid #ECEAF5; border-radius: 20px; box-shadow: 0 10px 30px rgba(28, 33, 86, 0.06); padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #5B6478">Components</div>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <button type="button" style="height: 44px; padding: 0 20px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #6D5DFC 0%, #4B48E0 100%); color: #FFFFFF; box-shadow: 0 8px 20px rgba(91, 91, 240, 0.32); font: 600 14px Inter, sans-serif">Collect fee</button>
+        <button type="button" style="height: 44px; padding: 0 20px; border: 1px solid #DEDCEE; border-radius: 12px; background: #FFFFFF; color: #12152B; font: 600 14px Inter, sans-serif">View receipt</button>
+        <button type="button" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: transparent; color: #5B5BF0; font: 600 14px Inter, sans-serif">Cancel</button>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap">
+        <span style="padding: 4px 10px; border-radius: 999px; background: #E3F4EC; color: #0E6B4C; font-size: 12px; font-weight: 600">Paid</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #FDF0DA; color: #8A5200; font-size: 12px; font-weight: 600">Partial</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #FBE6EA; color: #A3263D; font-size: 12px; font-weight: 600">Overdue 12d</span>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #EFEFFE; color: #3A4458; font-size: 12px; font-weight: 600">Upcoming</span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <label for="ds-amount" style="font-size: 13px; font-weight: 600">Amount received</label>
+        <div style="display: flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px; border: 1.5px solid #5B5BF0; border-radius: 12px; background: #FFFFFF">
+          <span style="font-weight: 600; color: #5B6478">₹</span>
+          <input id="ds-amount" value="8,000.00" style="flex: 1; min-width: 0; border: 0; outline: none; font: 600 16px Inter, sans-serif; color: #12152B; background: transparent">
+        </div>
+        <span style="font-size: 12px; color: #5B6478">Balance ₹16,000.00 · max ek baar mein poora balance</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: #F6F5FB">
+        <div style="width: 40px; height: 40px; border-radius: 999px; background: #E4E3FF; color: #5B5BF0; display: flex; align-items: center; justify-content: center; font: 700 14px Sora, sans-serif">RV</div>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-size: 14px; font-weight: 600">Rahul Verma</span><span style="font-size: 12px; color: #5B6478">EMI 2 of 3 · ₹8,000</span></div>
+        <span style="padding: 4px 10px; border-radius: 999px; background: #FBE6EA; color: #A3263D; font-size: 12px; font-weight: 600">Overdue</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px">
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 600">Midnight hero, ek screen par ek</span><span style="font-size: 13px; line-height: 1.55; color: #5B6478">Har screen ka sabse zaroori number (due fees, aaj ki class) midnight glow card mein aata hai. Baaki sab white cards par.</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 600">Gold sirf paise ke liye</span><span style="font-size: 13px; line-height: 1.55; color: #5B6478">Amount, due date aur focus ring. Decoration ke liye kabhi nahi, taaki due fees aankh mein aaye.</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 600">Status hamesha chip mein</span><span style="font-size: 13px; line-height: 1.55; color: #5B6478">Paid, Partial, Overdue: rang ke saath likha hua shabd bhi, taaki colour-blind user bhi samjhe.</span></div>
+    <div style="display: flex; flex-direction: column; gap: 6px"><span style="font-size: 14px; font-weight: 600">44px touch targets</span><span style="font-size: 13px; line-height: 1.55; color: #5B6478">Har button aur list row kam se kam 44px, taaki phone par galat tap na ho.</span></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
