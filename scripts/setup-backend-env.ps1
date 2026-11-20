@@ -1,16 +1,10 @@
-# SyntaxWorld: apps\backend\.env banata hai (git ignored).
+# Syntax World ERP: apps\backend\.env aur apps\backend\.env.test banata hai (dono git ignored).
 # - DB password aap type karte hain (screen par nahi dikhega)
 # - JWT secrets yahin random bante hain; kahin print nahi hote
-# - .env pehle se ho toh bina poochhe overwrite NAHI karta
+# - File pehle se ho toh bina poochhe overwrite NAHI karta (purani ka backup banta hai)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$envFile = Join-Path $root 'apps\backend\.env'
-
-if (Test-Path $envFile) {
-  $ans = Read-Host ".env pehle se hai ($envFile). Overwrite karein? (yes/no)"
-  if ($ans -ne 'yes') { "Kuch nahi badla."; exit 0 }
-  Copy-Item $envFile "$envFile.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
-}
+$backend = Join-Path $root 'apps\backend'
 
 function New-Secret([int]$bytes = 48) {
   $b = New-Object byte[] $bytes
@@ -18,24 +12,39 @@ function New-Secret([int]$bytes = 48) {
   [Convert]::ToBase64String($b)
 }
 
-$sec = Read-Host 'syntaxworld_dev ka DB password (jo 000-create-dev-database.sql mein banaya)' -AsSecureString
-$plain = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
-$pwEnc = [Uri]::EscapeDataString($plain)
+function Write-EnvFile([string]$path, [string]$content) {
+  if (Test-Path $path) {
+    $ans = Read-Host "$path pehle se hai. Overwrite karein? (yes/no)"
+    if ($ans -ne 'yes') { "Skip: $path"; return }
+    Copy-Item $path "$path.bak-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+  }
+  [IO.File]::WriteAllText($path, $content, (New-Object Text.UTF8Encoding $false))
+  "Ban gaya: $path"
+}
 
-$content = @"
-# SyntaxWorld backend - LOCAL DEVELOPMENT ONLY. Is file ko kabhi commit ya share mat karna.
-NODE_ENV=development
-PORT=3000
-API_PREFIX=api/v1
-DATABASE_URL=postgresql://syntaxworld_dev:$pwEnc@localhost:5432/syntaxworld_dev?schema=public
+$sec = Read-Host 'syntax_world_app ka DB password (jo 000-create-dev-database.sql mein banaya)' -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+$pwEnc = [Uri]::EscapeDataString([Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr))
+[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+
+function New-EnvText([string]$envName, [string]$db, [string]$port) {
+@"
+# Syntax World ERP backend - LOCAL ONLY. Is file ko kabhi commit ya share mat karna.
+NODE_ENV=$envName
+PORT=$port
+DATABASE_URL=postgresql://syntax_world_app:${pwEnc}@localhost:5432/${db}?schema=public
 JWT_ACCESS_SECRET=$(New-Secret)
 JWT_REFRESH_SECRET=$(New-Secret)
-JWT_ACCESS_TTL=15m
-JWT_REFRESH_TTL_DAYS=30
+JWT_ACCESS_EXPIRES_IN=15m
+JWT_REFRESH_EXPIRES_IN=30d
 CORS_ORIGINS=http://localhost:3001
+SWAGGER_ENABLED=true
 STORAGE_DRIVER=local
 STORAGE_LOCAL_DIR=../../storage
 "@
-[IO.File]::WriteAllText($envFile, $content, (New-Object Text.UTF8Encoding $false))
-$plain = $null
-"Ban gaya: $envFile  (secrets screen par print nahi kiye)"
+}
+
+Write-EnvFile (Join-Path $backend '.env') (New-EnvText 'development' 'syntax_world_erp' '3000')
+Write-EnvFile (Join-Path $backend '.env.test') (New-EnvText 'test' 'syntax_world_erp_test' '3100')
+$pwEnc = $null
+"(secrets screen par print nahi kiye)"
