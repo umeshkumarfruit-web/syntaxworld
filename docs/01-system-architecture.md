@@ -41,7 +41,7 @@ flowchart LR
 ## Environments
 | | Local (abhi) | Production (baad mein) |
 |---|---|---|
-| API | `http://localhost:3000` | HTTPS domain |
+| API | `http://localhost:4000` (port 3000 is PC par EonVPN ka hai) | HTTPS domain |
 | Admin web | `http://localhost:3001` | HTTPS domain |
 | DB | PostgreSQL 18, sirf `localhost` par | Managed PostgreSQL + daily backup |
 | Files | `storage/` folder (git ignored) | S3-compatible bucket |

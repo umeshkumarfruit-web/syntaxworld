@@ -7,12 +7,13 @@ Multi-branch coaching institute ke liye ERP + Learning Management System. Ek cen
 | Android app (Student + Trainer) | Flutter · Riverpod · GoRouter · Dio | `apps/mobile` |
 | Admin panel | Next.js · TypeScript · Tailwind | `apps/admin-web` |
 | API | NestJS · REST `/api/v1` · JWT + RBAC | `apps/backend` |
-| Database | PostgreSQL 18 · Prisma 7.10.1 | `database/` |
+| Database | PostgreSQL 18 · Prisma 7.10.1 | `apps/backend/prisma/` (schema + migrations), `database/` (SQL, backups) |
 
 ## Status
 - ✅ Phase 1: development environment (Flutter, Android SDK, Chrome, VS Code, Git). Physical phone test abhi baaki hai.
 - ✅ Phase 2: architecture, schema, API design, UI design system, monorepo, docs
-- ⏳ Phase 3: implementation (`docs/13-phase3-roadmap.md`), approval ke baad shuru hoga
+- ✅ Phase 3: backend foundation (auth, RBAC, tenant + branch isolation, institute/branches/staff/users/files, audit, backup). Report: [docs/phase-3-completion-report.md](docs/phase-3-completion-report.md)
+- ⏳ Phase 4: students/admission, courses, batches, fees, admin web panel
 
 ## Documents
 | # | Doc |
@@ -21,7 +22,7 @@ Multi-branch coaching institute ke liye ERP + Learning Management System. Ek cen
 | 02 | [Technology Stack](docs/02-technology-stack.md) |
 | 03 | [Folder Structure](docs/03-folder-structure.md) |
 | 04 | [ER Diagram](docs/04-er-diagram.md) |
-| 05 | [PostgreSQL Schema](docs/05-database-schema.md) · [`schema.prisma`](database/prisma/schema.prisma) |
+| 05 | [PostgreSQL Schema](docs/05-database-schema.md) · [`schema.prisma`](apps/backend/prisma/schema.prisma) |
 | 06 | [Role & Permission Matrix](docs/06-role-permission-matrix.md) |
 | 07 | [API Architecture](docs/07-api-architecture.md) |
 | 08 | [Authentication Flow](docs/08-auth-flow.md) |
@@ -32,6 +33,27 @@ Multi-branch coaching institute ke liye ERP + Learning Management System. Ek cen
 | 13 | [Phase 3 Roadmap](docs/13-phase3-roadmap.md) |
 
 Offline HTML copies of the visual designs: `docs/artifacts/`.
+
+## Phase 3 docs (jaisa bana hai)
+| # | Doc |
+|---|---|
+| P3-01 | [Backend Setup](docs/phase-3/01-backend-setup.md) |
+| P3-02 | [PostgreSQL Setup](docs/phase-3/02-postgresql-setup.md) |
+| P3-03 | [Prisma & Migrations](docs/phase-3/03-prisma-migrations.md) |
+| P3-04 | [Environment Variables](docs/phase-3/04-environment-variables.md) |
+| P3-05 | [Authentication Flow](docs/phase-3/05-auth-flow.md) |
+| P3-06 | [RBAC](docs/phase-3/06-rbac.md) |
+| P3-07 | [Tenant & Branch Isolation](docs/phase-3/07-tenant-isolation.md) |
+| P3-08 | [API Endpoints](docs/phase-3/08-api-endpoints.md) |
+| P3-09 | [Testing](docs/phase-3/09-testing.md) |
+| P3-10 | [Backup & Restore](docs/phase-3/10-backup-restore.md) |
+| ✔ | [Phase 3 Completion Report](docs/phase-3-completion-report.md) |
+
+## Quick start (backend)
+```powershell
+cd appsackend
+npm run start:dev      # http://127.0.0.1:4000/api/v1/docs
+```
 
 ## Golden rules
 1. Paisa hamesha `NUMERIC(12,2)`, aur payments kabhi edit ya delete nahi hongi
