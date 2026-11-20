@@ -31,6 +31,7 @@ import {
   LoginDto,
   RefreshDto,
   RegisterDto,
+  ResetPasswordDto,
   TokenPairDto,
 } from './auth.dto';
 import { AuthService, RequestMeta } from './auth.service';
@@ -124,11 +125,26 @@ export class AuthController {
   @Throttle({ default: { limit: 3, ttl: 600_000 } })
   @Post('forgot-password')
   @HttpCode(HttpStatus.ACCEPTED)
-  @ApiOperation({ summary: 'Foundation: hamesha same jawab. SMS/email delivery baad mein.' })
+  @ApiOperation({
+    summary:
+      'Hamesha same jawab (account hai ya nahi, pata nahi chalta). Token MESSAGE_DRIVER se jaata hai',
+  })
   @ApiAcceptedResponse()
   async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
     await this.auth.forgotPassword(dto, meta(req));
     return { data: { message: 'If the account exists, reset instructions will be sent.' } };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Post('reset-password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Token + naya password. Token 15 min, ek hi baar; saare devices logout',
+  })
+  @ApiNoContentResponse()
+  async resetPassword(@Body() dto: ResetPasswordDto, @Req() req: Request): Promise<void> {
+    await this.auth.resetPassword(dto, meta(req));
   }
 }
 

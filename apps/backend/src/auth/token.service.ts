@@ -6,6 +6,7 @@ import type { Env } from '../config/env';
 
 export const JWT_ISSUER = 'syntax-world-api';
 export const JWT_AUDIENCE = 'syntax-world-clients';
+export const RESET_TTL_SECONDS = 15 * 60;
 
 export interface AccessPayload {
   sub: string; // user id
@@ -78,5 +79,50 @@ export class TokenService {
 
   hashRefresh(raw: string): string {
     return createHmac('sha256', this.refreshSecret).update(raw).digest('hex');
+  }
+
+  // ------------------------------------------------------- password reset
+  /**
+   * Reset token = chhota signed JWT (15 min), alag key se (refresh secret se derive).
+   * DB table nahi chahiye. Ek hi baar chalta hai: token mein current password hash ka
+   * fingerprint hai - password badalte hi purana token apne aap bekaar.
+   */
+  private get resetKey(): string {
+    return createHmac('sha256', this.refreshSecret).update('sw:password-reset:v1').digest('hex');
+  }
+
+  passwordFingerprint(passwordHash: string): string {
+    return createHmac('sha256', this.resetKey)
+      .update(passwordHash)
+      .digest('base64url')
+      .slice(0, 22);
+  }
+
+  signReset(userId: string, instituteId: string, passwordHash: string): Promise<string> {
+    return this.jwt.signAsync(
+      { inst: instituteId, fp: this.passwordFingerprint(passwordHash), typ: 'pwreset' },
+      {
+        secret: this.resetKey,
+        algorithm: 'HS256',
+        subject: userId,
+        issuer: JWT_ISSUER,
+        audience: 'syntax-world-password-reset',
+        expiresIn: RESET_TTL_SECONDS,
+      },
+    );
+  }
+
+  async verifyReset(token: string): Promise<{ sub: string; inst: string; fp: string }> {
+    const p = await this.jwt.verifyAsync<{ sub: string; inst: string; fp: string; typ: string }>(
+      token,
+      {
+        secret: this.resetKey,
+        algorithms: ['HS256'],
+        issuer: JWT_ISSUER,
+        audience: 'syntax-world-password-reset',
+      },
+    );
+    if (p.typ !== 'pwreset' || !p.sub || !p.inst || !p.fp) throw new Error('Malformed token');
+    return p;
   }
 }

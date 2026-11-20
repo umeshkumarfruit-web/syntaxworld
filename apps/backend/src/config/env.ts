@@ -38,6 +38,10 @@ export const envSchema = z.object({
   THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(10).max(100_000).default(120),
   STORAGE_DRIVER: z.enum(['local']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('../../storage'),
+  /** Upload limit (MB) - images / PDF */
+  UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(50).default(10),
+  /** Password reset jaise messages: none = bhejo hi nahi; dev-outbox = local file (sirf dev/test) */
+  MESSAGE_DRIVER: z.enum(['none', 'dev-outbox']).default('none'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -54,6 +58,11 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
     throw new Error(
       'Invalid environment configuration:\n  - JWT_REFRESH_SECRET must differ from JWT_ACCESS_SECRET',
+    );
+  }
+  if (env.NODE_ENV === 'production' && env.MESSAGE_DRIVER === 'dev-outbox') {
+    throw new Error(
+      'Invalid environment configuration:\n  - MESSAGE_DRIVER=dev-outbox is not allowed in production',
     );
   }
   return env;

@@ -9,8 +9,10 @@ import type {
   ForgotPasswordDto,
   LoginDto,
   RegisterDto,
+  ResetPasswordDto,
   TokenPairDto,
 } from './auth.dto';
+import { MessageSender } from '../messaging/message-sender';
 import { hashPassword, passwordProblems, verifyPassword } from './password';
 import { TokenService } from './token.service';
 
@@ -55,6 +57,7 @@ export class AuthService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
     private readonly audit: AuditService,
+    private readonly messages: MessageSender,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -456,7 +459,7 @@ export class AuthService implements OnModuleInit {
     if (!institute || !where) return;
     const user = await this.prisma.user.findFirst({
       where: { instituteId: institute.id, deletedAt: null, ...where },
-      select: { id: true },
+      select: { id: true, email: true, phone: true, status: true, passwordHash: true },
     });
     if (!user) return;
     await this.audit.log({
@@ -466,6 +469,64 @@ export class AuthService implements OnModuleInit {
       instituteId: institute.id,
       ip: meta.ip,
       requestId: meta.requestId,
+    });
+    // Blocked user ko reset link nahi (response phir bhi same - pata na chale)
+    if (user.status !== 'active' || !this.messages.enabled) return;
+    const token = await this.tokens.signReset(user.id, institute.id, user.passwordHash);
+    const byEmail = 'email' in where;
+    await this.messages.send({
+      channel: byEmail ? 'email' : 'sms',
+      to: (byEmail ? user.email : user.phone) ?? '',
+      template: 'password_reset',
+      vars: { token, instituteSlug: dto.instituteSlug, expiresInMinutes: '15' },
+    });
+  }
+
+  /** Token se naya password. Ek baar hi chalta hai; saare sessions band; lock hat jaata hai. */
+  async resetPassword(dto: ResetPasswordDto, meta: RequestMeta): Promise<void> {
+    const invalid = () =>
+      ApiError.unprocessable('INVALID_RESET_TOKEN', 'This reset link is invalid or has expired');
+    let claims: { sub: string; inst: string; fp: string };
+    try {
+      claims = await this.tokens.verifyReset(dto.token);
+    } catch {
+      throw invalid();
+    }
+    const problems = passwordProblems(dto.newPassword);
+    if (problems.length) {
+      throw ApiError.unprocessable('WEAK_PASSWORD', 'Password is too weak', problems);
+    }
+    const user = await this.prisma.user.findFirst({
+      where: { id: claims.sub, instituteId: claims.inst, deletedAt: null, status: 'active' },
+      select: { id: true, passwordHash: true },
+    });
+    if (!user || this.tokens.passwordFingerprint(user.passwordHash) !== claims.fp) {
+      throw invalid();
+    }
+    const passwordHash = await hashPassword(dto.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      // passwordHash bhi match karo: do reset ek saath aaye toh sirf ek jeete
+      const r = await tx.user.updateMany({
+        where: { id: user.id, passwordHash: user.passwordHash },
+        data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
+      });
+      if (r.count !== 1) throw invalid();
+      await tx.authSession.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.log(
+        {
+          action: 'auth.password_reset',
+          entityType: 'user',
+          entityId: user.id,
+          instituteId: claims.inst,
+          actorUserId: user.id,
+          ip: meta.ip,
+          requestId: meta.requestId,
+        },
+        tx,
+      );
     });
   }
 

@@ -32,8 +32,8 @@ build/
 **/android/app/release/
 
 # ---- Local data ----
-storage/
-uploads/
+/storage/
+/uploads/
 database/backups/
 *.log
 

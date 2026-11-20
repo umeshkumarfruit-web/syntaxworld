@@ -114,6 +114,18 @@ export class ForgotPasswordDto {
   identifier: string;
 }
 
+export class ResetPasswordDto {
+  @ApiProperty({ description: 'forgot-password se mila token' })
+  @IsString()
+  @Length(20, 1000)
+  token: string;
+
+  @ApiProperty({ description: 'Kam se kam 10 characters, letter + number' })
+  @IsString()
+  @Length(10, 128)
+  newPassword: string;
+}
+
 export class TokenPairDto {
   @ApiProperty() accessToken: string;
   @ApiProperty() refreshToken: string;
