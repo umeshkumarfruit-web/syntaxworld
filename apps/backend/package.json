@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint \"{src,test}/**/*.ts\"",
     "format": "prettier --write \"{src,test}/**/*.ts\" prisma.config.ts",
-    "test": "jest",
-    "test:e2e": "jest --config test/jest-e2e.json --runInBand",
+    "test": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js",
+    "test:e2e": "node --experimental-vm-modules ../../node_modules/jest/bin/jest.js --config test/jest-e2e.json --runInBand",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate"
   },
