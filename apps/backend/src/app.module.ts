@@ -1,6 +1,16 @@
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { validateEnv } from './config/env';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AccessModule } from './access/access.module';
+import { AuditModule } from './audit/audit.module';
+import { AuthModule } from './auth/auth.module';
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
+import { PermissionsGuard } from './auth/guards/permissions.guard';
+import { SwThrottlerGuard } from './auth/guards/sw-throttler.guard';
+import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { RequestIdMiddleware } from './common/request-id.middleware';
+import { type Env, validateEnv } from './config/env';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 
@@ -13,8 +23,35 @@ import { HealthModule } from './health/health.module';
       envFilePath: process.env.NODE_ENV === 'test' ? '.env.test' : '.env',
       validate: validateEnv,
     }),
+    // Default: THROTTLE_DEFAULT_LIMIT (120) requests / minute per IP. Auth routes par alag (kam) limit.
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        throttlers: [
+          {
+            name: 'default',
+            ttl: 60_000,
+            limit: config.get('THROTTLE_DEFAULT_LIMIT', { infer: true }),
+          },
+        ],
+      }),
+    }),
     DatabaseModule,
+    AuditModule,
+    AccessModule,
+    AuthModule,
     HealthModule,
   ],
+  providers: [
+    // Order zaroori hai: rate limit -> login check -> permission check
+    { provide: APP_GUARD, useClass: SwThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestIdMiddleware).forRoutes('*path');
+  }
+}

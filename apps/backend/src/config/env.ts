@@ -34,6 +34,8 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /** General API limit per IP per minute. Login/register/forgot ki sakht limits code mein fixed hain. */
+  THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(10).max(100_000).default(120),
   STORAGE_DRIVER: z.enum(['local']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('../../storage'),
 });

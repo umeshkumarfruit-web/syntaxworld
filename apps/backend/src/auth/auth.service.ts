@@ -1,0 +1,533 @@
+import { HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client';
+import type { AccessContext } from '../access/access-context';
+import { AuditService } from '../audit/audit.service';
+import { ApiError } from '../common/api-error';
+import { PrismaService } from '../database/prisma.service';
+import type {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  RegisterDto,
+  TokenPairDto,
+} from './auth.dto';
+import { hashPassword, passwordProblems, verifyPassword } from './password';
+import { TokenService } from './token.service';
+
+export const MAX_FAILED_LOGINS = 10;
+export const LOCK_MINUTES = 15;
+
+export interface RequestMeta {
+  ip?: string;
+  userAgent?: string;
+  requestId?: string;
+}
+
+const INVALID_CREDENTIALS = () =>
+  ApiError.unauthenticated('Invalid login details', 'INVALID_CREDENTIALS');
+
+/** "98765 43210" / "+91-9876543210" -> "+919876543210" (India default) */
+export function normalizePhone(raw: string): string | null {
+  const digits = raw.replace(/[\s-]/g, '');
+  if (/^\d{10}$/.test(digits)) return `+91${digits}`;
+  if (/^\+\d{10,15}$/.test(digits)) return digits;
+  return null;
+}
+
+function identifierWhere(identifier: string): { email: string } | { phone: string } | null {
+  const v = identifier.trim();
+  if (v.includes('@')) return { email: v.toLowerCase() };
+  const phone = normalizePhone(v);
+  return phone ? { phone } : null;
+}
+
+type RefreshOutcome =
+  | { kind: 'ok'; userId: string; instituteId: string; sessionId: string; raw: string }
+  | { kind: 'reuse'; sessionId: string; userId: string }
+  | { kind: 'invalid' };
+
+@Injectable()
+export class AuthService implements OnModuleInit {
+  /** User na mile tab bhi ek hash verify karte hain - response time se pata na chale ki account hai ya nahi */
+  private dummyHash = '';
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: TokenService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    this.dummyHash = await hashPassword('timing-equaliser-not-a-real-password-1');
+  }
+
+  // ------------------------------------------------------------------ login
+  async login(dto: LoginDto, meta: RequestMeta): Promise<TokenPairDto> {
+    const where = identifierWhere(dto.identifier);
+    const institute = await this.prisma.institute.findFirst({
+      where: { slug: dto.instituteSlug, status: 'active', deletedAt: null },
+      select: { id: true },
+    });
+    const user =
+      institute && where
+        ? await this.prisma.user.findFirst({
+            where: { instituteId: institute.id, deletedAt: null, ...where },
+            select: {
+              id: true,
+              instituteId: true,
+              passwordHash: true,
+              status: true,
+              failedLoginCount: true,
+              lockedUntil: true,
+            },
+          })
+        : null;
+
+    if (!user) {
+      await verifyPassword(this.dummyHash, dto.password);
+      await this.activity(null, 'failed_login', meta);
+      throw INVALID_CREDENTIALS();
+    }
+
+    const now = new Date();
+    if (user.lockedUntil && user.lockedUntil > now) {
+      await this.activity(user.id, 'failed_login_locked', meta);
+      throw INVALID_CREDENTIALS();
+    }
+
+    const ok = await verifyPassword(user.passwordHash, dto.password);
+    if (!ok) {
+      const failed = user.failedLoginCount + 1;
+      const lock = failed >= MAX_FAILED_LOGINS;
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: lock
+          ? { failedLoginCount: 0, lockedUntil: new Date(now.getTime() + LOCK_MINUTES * 60_000) }
+          : { failedLoginCount: failed },
+      });
+      await this.activity(user.id, 'failed_login', meta);
+      if (lock) {
+        await this.audit.log({
+          action: 'auth.account_locked',
+          entityType: 'user',
+          entityId: user.id,
+          instituteId: user.instituteId,
+          after: { minutes: LOCK_MINUTES },
+          ip: meta.ip,
+          requestId: meta.requestId,
+        });
+      }
+      throw INVALID_CREDENTIALS();
+    }
+
+    if (user.status !== 'active') {
+      await this.activity(user.id, 'failed_login_inactive', meta);
+      throw INVALID_CREDENTIALS();
+    }
+
+    const { raw, hash } = this.tokens.newRefreshToken();
+    const expiresAt = new Date(now.getTime() + this.tokens.refreshTtlMs);
+
+    const session = await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
+      });
+      let deviceId: string | null = null;
+      if (dto.device) {
+        const d = await tx.device.upsert({
+          where: { userId_deviceUid: { userId: user.id, deviceUid: dto.device.deviceUid } },
+          create: {
+            userId: user.id,
+            deviceUid: dto.device.deviceUid,
+            platform: dto.device.platform,
+            model: dto.device.model,
+            lastSeenAt: now,
+          },
+          update: { lastSeenAt: now, model: dto.device.model },
+          select: { id: true },
+        });
+        deviceId = d.id;
+      }
+      const s = await tx.authSession.create({
+        data: {
+          userId: user.id,
+          deviceId,
+          ip: this.safeIp(meta.ip),
+          userAgent: meta.userAgent?.slice(0, 400),
+          expiresAt,
+        },
+        select: { id: true },
+      });
+      await tx.refreshToken.create({ data: { sessionId: s.id, tokenHash: hash, expiresAt } });
+      await this.audit.log(
+        {
+          action: 'auth.login',
+          entityType: 'user',
+          entityId: user.id,
+          instituteId: user.instituteId,
+          actorUserId: user.id,
+          after: { sessionId: s.id },
+          ip: meta.ip,
+          requestId: meta.requestId,
+        },
+        tx,
+      );
+      return s;
+    });
+    await this.activity(user.id, 'login', meta);
+
+    return this.pair(user.id, user.instituteId, session.id, raw);
+  }
+
+  // ---------------------------------------------------------------- refresh
+  async refresh(rawToken: string, meta: RequestMeta): Promise<TokenPairDto> {
+    const hash = this.tokens.hashRefresh(rawToken);
+    const now = new Date();
+
+    const outcome = await this.prisma.$transaction(async (tx): Promise<RefreshOutcome> => {
+      const token = await tx.refreshToken.findUnique({
+        where: { tokenHash: hash },
+        select: {
+          id: true,
+          usedAt: true,
+          expiresAt: true,
+          session: {
+            select: {
+              id: true,
+              revokedAt: true,
+              expiresAt: true,
+              user: { select: { id: true, instituteId: true, status: true, deletedAt: true } },
+            },
+          },
+        },
+      });
+      if (!token) return { kind: 'invalid' };
+      const s = token.session;
+      if (token.usedAt) return { kind: 'reuse', sessionId: s.id, userId: s.user.id };
+      if (s.revokedAt || s.expiresAt <= now || token.expiresAt <= now) return { kind: 'invalid' };
+      if (s.user.status !== 'active' || s.user.deletedAt) return { kind: 'invalid' };
+
+      // Atomic claim: do parallel refresh mein se sirf ek jeetega, doosra "reuse" maana jayega
+      const claimed = await tx.refreshToken.updateMany({
+        where: { id: token.id, usedAt: null },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) return { kind: 'reuse', sessionId: s.id, userId: s.user.id };
+
+      const next = this.tokens.newRefreshToken();
+      const expiresAt = new Date(now.getTime() + this.tokens.refreshTtlMs);
+      const created = await tx.refreshToken.create({
+        data: { sessionId: s.id, tokenHash: next.hash, expiresAt },
+        select: { id: true },
+      });
+      await tx.refreshToken.update({ where: { id: token.id }, data: { replacedById: created.id } });
+      await tx.authSession.update({ where: { id: s.id }, data: { expiresAt } });
+      return {
+        kind: 'ok',
+        userId: s.user.id,
+        instituteId: s.user.instituteId,
+        sessionId: s.id,
+        raw: next.raw,
+      };
+    });
+
+    if (outcome.kind === 'reuse') {
+      // Chori ka shak: poora session band (yeh transaction ke BAHAR, taaki rollback na ho)
+      await this.prisma.authSession.updateMany({
+        where: { id: outcome.sessionId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await this.activity(outcome.userId, 'token_reuse', meta);
+      const u = await this.prisma.user.findUnique({
+        where: { id: outcome.userId },
+        select: { instituteId: true },
+      });
+      await this.audit.log({
+        action: 'auth.refresh_token_reuse',
+        entityType: 'auth_session',
+        entityId: outcome.sessionId,
+        instituteId: u?.instituteId,
+        actorUserId: outcome.userId,
+        ip: meta.ip,
+        requestId: meta.requestId,
+      });
+      throw ApiError.unauthenticated(
+        'Session ended for security reasons. Please log in again.',
+        'TOKEN_REUSED',
+      );
+    }
+    if (outcome.kind === 'invalid') {
+      throw ApiError.unauthenticated('Invalid or expired refresh token', 'INVALID_REFRESH_TOKEN');
+    }
+    return this.pair(outcome.userId, outcome.instituteId, outcome.sessionId, outcome.raw);
+  }
+
+  // ----------------------------------------------------------------- logout
+  async logout(ctx: AccessContext, meta: RequestMeta): Promise<void> {
+    await this.prisma.authSession.updateMany({
+      where: { id: ctx.sessionId, userId: ctx.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    await this.activity(ctx.userId, 'logout', meta);
+    await this.audit.log({
+      action: 'auth.logout',
+      entityType: 'auth_session',
+      entityId: ctx.sessionId,
+      instituteId: ctx.instituteId,
+      actorUserId: ctx.userId,
+      ip: meta.ip,
+      requestId: meta.requestId,
+    });
+  }
+
+  async logoutAll(ctx: AccessContext, meta: RequestMeta): Promise<number> {
+    const r = await this.prisma.authSession.updateMany({
+      where: { userId: ctx.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    await this.activity(ctx.userId, 'logout_all', meta);
+    await this.audit.log({
+      action: 'auth.logout_all',
+      entityType: 'user',
+      entityId: ctx.userId,
+      instituteId: ctx.instituteId,
+      actorUserId: ctx.userId,
+      after: { sessionsRevoked: r.count },
+      ip: meta.ip,
+      requestId: meta.requestId,
+    });
+    return r.count;
+  }
+
+  // --------------------------------------------------------------------- me
+  async me(ctx: AccessContext) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: ctx.userId },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        status: true,
+        lastLoginAt: true,
+        institute: { select: { id: true, name: true, slug: true } },
+        roles: {
+          select: {
+            role: { select: { key: true, name: true } },
+            branch: { select: { id: true, code: true, name: true } },
+          },
+        },
+      },
+    });
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        phone: user.phone,
+        status: user.status,
+        lastLoginAt: user.lastLoginAt,
+      },
+      institute: user.institute,
+      roles: user.roles.map((ur) => ({
+        key: ur.role.key,
+        name: ur.role.name,
+        branch: ur.branch,
+      })),
+      branchScope: ctx.branchScope === 'all' ? 'all' : ctx.branchScope,
+      permissions: [...ctx.permissions].sort(),
+    };
+  }
+
+  // -------------------------------------------------------- change password
+  async changePassword(
+    ctx: AccessContext,
+    dto: ChangePasswordDto,
+    meta: RequestMeta,
+  ): Promise<void> {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: ctx.userId },
+      select: { passwordHash: true },
+    });
+    if (!(await verifyPassword(user.passwordHash, dto.currentPassword))) {
+      throw ApiError.unprocessable('INVALID_CURRENT_PASSWORD', 'Current password is incorrect');
+    }
+    const problems = passwordProblems(dto.newPassword);
+    if (problems.length)
+      throw ApiError.unprocessable('WEAK_PASSWORD', 'Password is too weak', problems);
+    if (dto.newPassword === dto.currentPassword) {
+      throw ApiError.unprocessable('WEAK_PASSWORD', 'New password must be different');
+    }
+    const passwordHash = await hashPassword(dto.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: ctx.userId }, data: { passwordHash } });
+      // Baaki saare devices band (current session chalta rahega)
+      await tx.authSession.updateMany({
+        where: { userId: ctx.userId, revokedAt: null, id: { not: ctx.sessionId } },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.log(
+        {
+          action: 'auth.password_changed',
+          entityType: 'user',
+          entityId: ctx.userId,
+          instituteId: ctx.instituteId,
+          actorUserId: ctx.userId,
+          ip: meta.ip,
+          requestId: meta.requestId,
+        },
+        tx,
+      );
+    });
+  }
+
+  // --------------------------------------------------------------- register
+  /** Student khud register (docs/07). Student ID / branch admission ke waqt admin dega. */
+  async register(dto: RegisterDto, meta: RequestMeta): Promise<{ userId: string }> {
+    if (!dto.email && !dto.phone) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'Email or phone is required');
+    }
+    const phone = dto.phone ? normalizePhone(dto.phone) : null;
+    if (dto.phone && !phone) {
+      throw new ApiError(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'Invalid phone number');
+    }
+    const problems = passwordProblems(dto.password);
+    if (problems.length)
+      throw ApiError.unprocessable('WEAK_PASSWORD', 'Password is too weak', problems);
+
+    const institute = await this.prisma.institute.findFirst({
+      where: { slug: dto.instituteSlug, status: 'active', deletedAt: null },
+      select: { id: true },
+    });
+    if (!institute) throw ApiError.notFound('Institute not found');
+    const role = await this.prisma.role.findFirst({ where: { instituteId: null, key: 'student' } });
+    if (!role) throw new Error('student role missing - run seed');
+
+    const passwordHash = await hashPassword(dto.password);
+    try {
+      const user = await this.prisma.$transaction(async (tx) => {
+        const u = await tx.user.create({
+          data: {
+            instituteId: institute.id,
+            email: dto.email?.toLowerCase() ?? null,
+            phone,
+            passwordHash,
+            status: 'active',
+          },
+          select: { id: true },
+        });
+        await tx.userRole.create({
+          data: { instituteId: institute.id, userId: u.id, roleId: role.id, branchId: null },
+        });
+        await this.audit.log(
+          {
+            action: 'auth.register',
+            entityType: 'user',
+            entityId: u.id,
+            instituteId: institute.id,
+            actorUserId: u.id,
+            after: { role: 'student', via: 'self_registration' },
+            ip: meta.ip,
+            requestId: meta.requestId,
+          },
+          tx,
+        );
+        return u;
+      });
+      return { userId: user.id };
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw ApiError.conflict('ACCOUNT_EXISTS', 'An account with these details already exists');
+      }
+      throw e;
+    }
+  }
+
+  // ---------------------------------------------------------- forgot password
+  /**
+   * Foundation only: response hamesha ek jaisa (account hai ya nahi, pata nahi chalta).
+   * SMS/email delivery + reset token baad mein (free provider milne par, docs/07).
+   */
+  async forgotPassword(dto: ForgotPasswordDto, meta: RequestMeta): Promise<void> {
+    const where = identifierWhere(dto.identifier);
+    const institute = await this.prisma.institute.findFirst({
+      where: { slug: dto.instituteSlug, status: 'active', deletedAt: null },
+      select: { id: true },
+    });
+    if (!institute || !where) return;
+    const user = await this.prisma.user.findFirst({
+      where: { instituteId: institute.id, deletedAt: null, ...where },
+      select: { id: true },
+    });
+    if (!user) return;
+    await this.audit.log({
+      action: 'auth.password_reset_requested',
+      entityType: 'user',
+      entityId: user.id,
+      instituteId: institute.id,
+      ip: meta.ip,
+      requestId: meta.requestId,
+    });
+  }
+
+  // --------------------------------------------------------------- sessions
+  async listSessions(ctx: AccessContext) {
+    const rows = await this.prisma.authSession.findMany({
+      where: { userId: ctx.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: {
+        id: true,
+        ip: true,
+        userAgent: true,
+        createdAt: true,
+        expiresAt: true,
+        device: { select: { platform: true, model: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return rows.map((r) => ({ ...r, current: r.id === ctx.sessionId }));
+  }
+
+  async revokeSession(ctx: AccessContext, sessionId: string, meta: RequestMeta): Promise<void> {
+    const r = await this.prisma.authSession.updateMany({
+      where: { id: sessionId, userId: ctx.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (r.count === 0) throw ApiError.notFound('Session not found');
+    await this.audit.log({
+      action: 'auth.session_revoked',
+      entityType: 'auth_session',
+      entityId: sessionId,
+      instituteId: ctx.instituteId,
+      actorUserId: ctx.userId,
+      ip: meta.ip,
+      requestId: meta.requestId,
+    });
+  }
+
+  // ---------------------------------------------------------------- helpers
+  private async pair(
+    userId: string,
+    instituteId: string,
+    sessionId: string,
+    raw: string,
+  ): Promise<TokenPairDto> {
+    return {
+      accessToken: await this.tokens.signAccess(userId, instituteId, sessionId),
+      refreshToken: raw,
+      tokenType: 'Bearer',
+      expiresIn: Math.floor(this.tokens.accessTtlMs / 1000),
+    };
+  }
+
+  private safeIp(ip?: string): string | null {
+    if (!ip) return null;
+    const v = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+    return /^[0-9a-fA-F:.]{2,45}$/.test(v) ? v : null;
+  }
+
+  private async activity(userId: string | null, event: string, meta: RequestMeta): Promise<void> {
+    await this.prisma.activityLog.create({
+      data: { userId, event, ip: this.safeIp(meta.ip), userAgent: meta.userAgent?.slice(0, 400) },
+    });
+  }
+}

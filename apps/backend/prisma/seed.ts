@@ -11,12 +11,7 @@
 import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
-import {
-  PERMISSIONS,
-  ROLE_KEYS,
-  ROLE_NAMES,
-  permissionsForRole,
-} from '../src/access/permission-catalog';
+import { syncPermissionsAndRoles } from '../src/database/seed-core';
 
 config({ path: process.env.DOTENV_CONFIG_PATH ?? '.env', quiet: true });
 
@@ -32,36 +27,8 @@ async function main(): Promise<void> {
   });
   try {
     await prisma.$transaction(async (tx) => {
-      // 1. Permissions
-      for (const p of PERMISSIONS) {
-        await tx.permission.upsert({
-          where: { key: p.key },
-          create: { key: p.key, module: p.module, description: p.description },
-          update: { module: p.module, description: p.description },
-        });
-      }
-      const allPerms = await tx.permission.findMany({ select: { id: true, key: true } });
-      const permId = new Map(allPerms.map((p) => [p.key, p.id]));
-
-      // 2. System roles (institute_id NULL) + exact permission sync
-      for (const key of ROLE_KEYS) {
-        let role = await tx.role.findFirst({ where: { instituteId: null, key } });
-        role = role
-          ? await tx.role.update({
-              where: { id: role.id },
-              data: { name: ROLE_NAMES[key], isSystem: true },
-            })
-          : await tx.role.create({ data: { key, name: ROLE_NAMES[key], isSystem: true } });
-
-        const wanted = permissionsForRole(key).map((k) => permId.get(k) as string);
-        await tx.rolePermission.deleteMany({
-          where: { roleId: role.id, permissionId: { notIn: wanted } },
-        });
-        await tx.rolePermission.createMany({
-          data: wanted.map((permissionId) => ({ roleId: role.id, permissionId })),
-          skipDuplicates: true,
-        });
-      }
+      // 1 + 2. Permissions aur 4 system roles (catalog se exact sync)
+      await syncPermissionsAndRoles(tx);
 
       // 3. First tenant (create only - existing data/branding kabhi overwrite nahi)
       const existing = await tx.institute.findUnique({ where: { slug: FIRST_TENANT.slug } });
