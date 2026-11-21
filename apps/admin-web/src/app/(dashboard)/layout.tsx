@@ -39,6 +39,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/courses', label: 'Courses', perm: 'courses.read' },
       { href: '/batches', label: 'Batches', perm: 'batches.read' },
       { href: '/attendance', label: 'Student attendance', perm: 'attendance.read' },
+      { href: '/student-requests', label: 'Student requests', perm: 'attendance.read' },
     ],
   },
   {
