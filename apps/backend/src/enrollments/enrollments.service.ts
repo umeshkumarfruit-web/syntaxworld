@@ -63,6 +63,8 @@ function view(e: EnrollmentRow) {
  * EMI schedule (aur optional discount) banta hai - kuch bhi fail hua toh poora rollback.
  * Purane enrollments (bina fee account) ko POST /enrollments/{id}/fee-account se joda jaata hai.
  */
+type Tx = Prisma.TransactionClient;
+
 @Injectable()
 export class EnrollmentsService {
   constructor(
@@ -120,7 +122,8 @@ export class EnrollmentsService {
     return e;
   }
 
-  async create(ctx: AccessContext, dto: CreateEnrollmentDto, requestId?: string) {
+  /** Discount/permission + batch scope/status jaanch (transaction se pehle) */
+  async prepareCreate(ctx: AccessContext, dto: Omit<CreateEnrollmentDto, 'studentId'>) {
     if (dto.discount && !dto.feePlanId) {
       throw ApiError.unprocessable('FEE_PLAN_REQUIRED', 'A discount needs a feePlanId');
     }
@@ -139,6 +142,11 @@ export class EnrollmentsService {
         'Students can join only upcoming or running batches',
       );
     }
+    return batch;
+  }
+
+  async create(ctx: AccessContext, dto: CreateEnrollmentDto, requestId?: string) {
+    const batch = await this.prepareCreate(ctx, dto);
     // Student isi institute ka admitted student (doosri branch ka bhi ho sakta hai)
     const student = await this.prisma.studentProfile.findFirst({
       where: { userId: dto.studentId, instituteId: ctx.instituteId, deletedAt: null },
@@ -146,78 +154,95 @@ export class EnrollmentsService {
     });
     if (!student) throw ApiError.notFound('Student not found');
 
-    const id = await this.prisma.$transaction(async (tx) => {
-      // Batch row lock: ek saath kai admissions mein capacity paar na ho
-      await tx.$queryRaw`SELECT id FROM batches WHERE id = ${batch.id}::uuid FOR UPDATE`;
-      const existing = await tx.studentEnrollment.findUnique({
-        where: { batchId_studentId: { batchId: batch.id, studentId: student.userId } },
-        select: { id: true, status: true },
+    const id = await this.prisma.$transaction((tx) =>
+      this.createInTx(tx, ctx, batch, student.userId, dto, requestId),
+    );
+    return view(await this.getScoped(ctx, id));
+  }
+
+  /** Enrollment + fee account + discount + audit; caller ka transaction.
+   *  enrolledOn = admission date (default aaj). */
+  async createInTx(
+    tx: Tx,
+    ctx: AccessContext,
+    batch: Awaited<ReturnType<EnrollmentsService['prepareCreate']>>,
+    studentId: string,
+    dto: Omit<CreateEnrollmentDto, 'studentId'>,
+    requestId?: string,
+    enrolledOn?: string,
+  ): Promise<string> {
+    const student = { userId: studentId };
+    const startDay = enrolledOn ?? new Date().toISOString().slice(0, 10);
+    // Batch row lock: ek saath kai admissions mein capacity paar na ho
+    await tx.$queryRaw`SELECT id FROM batches WHERE id = ${batch.id}::uuid FOR UPDATE`;
+    const existing = await tx.studentEnrollment.findUnique({
+      where: { batchId_studentId: { batchId: batch.id, studentId: student.userId } },
+      select: { id: true, status: true },
+    });
+    if (existing?.status === 'active') {
+      throw ApiError.conflict('ALREADY_ENROLLED', 'Student is already in this batch');
+    }
+    if (batch.capacity !== null) {
+      const active = await tx.studentEnrollment.count({
+        where: { batchId: batch.id, status: 'active' },
       });
-      if (existing?.status === 'active') {
-        throw ApiError.conflict('ALREADY_ENROLLED', 'Student is already in this batch');
+      if (active >= batch.capacity) {
+        throw ApiError.conflict('BATCH_FULL', `Batch is full (${batch.capacity} seats)`);
       }
-      if (batch.capacity !== null) {
-        const active = await tx.studentEnrollment.count({
-          where: { batchId: batch.id, status: 'active' },
-        });
-        if (active >= batch.capacity) {
-          throw ApiError.conflict('BATCH_FULL', `Batch is full (${batch.capacity} seats)`);
-        }
-      }
-      let enrollmentId: string;
-      if (existing) {
-        // Pehle drop/complete hua tha: wahi row dobara active (unique batch+student)
-        await tx.studentEnrollment.update({
-          where: { id: existing.id },
-          data: { status: 'active', enrolledOn: new Date() },
-        });
-        enrollmentId = existing.id;
-      } else {
-        const e = await tx.studentEnrollment.create({
-          data: {
-            instituteId: ctx.instituteId,
-            branchId: batch.branchId,
-            batchId: batch.id,
-            studentId: student.userId,
-            source: 'counter',
-          },
-          select: { id: true },
-        });
-        enrollmentId = e.id;
-      }
-      if (dto.feePlanId) {
-        const accountId = await this.feeAccounts.createInTx(
-          tx,
-          ctx,
-          {
-            enrollmentId,
-            branchId: batch.branchId,
-            batchId: batch.id,
-            feePlanId: dto.feePlanId,
-            scheduleFrom: parseYmd(new Date().toISOString().slice(0, 10)),
-          },
-          requestId,
-        );
-        if (dto.discount) {
-          await this.feeAccounts.applyDiscountInTx(tx, ctx, accountId, dto.discount, requestId);
-        }
-      }
-      await this.audit.log(
-        {
-          action: existing ? 'enrollment.reactivated' : 'enrollment.created',
-          entityType: 'enrollment',
-          entityId: enrollmentId,
+    }
+    let enrollmentId: string;
+    if (existing) {
+      // Pehle drop/complete hua tha: wahi row dobara active (unique batch+student)
+      await tx.studentEnrollment.update({
+        where: { id: existing.id },
+        data: { status: 'active', enrolledOn: parseYmd(startDay) },
+      });
+      enrollmentId = existing.id;
+    } else {
+      const e = await tx.studentEnrollment.create({
+        data: {
           instituteId: ctx.instituteId,
           branchId: batch.branchId,
-          actorUserId: ctx.userId,
-          after: { studentId: student.userId, batchId: batch.id },
-          requestId,
+          batchId: batch.id,
+          studentId: student.userId,
+          source: 'counter',
+          enrolledOn: parseYmd(startDay),
         },
+        select: { id: true },
+      });
+      enrollmentId = e.id;
+    }
+    if (dto.feePlanId) {
+      const accountId = await this.feeAccounts.createInTx(
         tx,
+        ctx,
+        {
+          enrollmentId,
+          branchId: batch.branchId,
+          batchId: batch.id,
+          feePlanId: dto.feePlanId,
+          scheduleFrom: parseYmd(startDay),
+        },
+        requestId,
       );
-      return enrollmentId;
-    });
-    return view(await this.getScoped(ctx, id));
+      if (dto.discount) {
+        await this.feeAccounts.applyDiscountInTx(tx, ctx, accountId, dto.discount, requestId);
+      }
+    }
+    await this.audit.log(
+      {
+        action: existing ? 'enrollment.reactivated' : 'enrollment.created',
+        entityType: 'enrollment',
+        entityId: enrollmentId,
+        instituteId: ctx.instituteId,
+        branchId: batch.branchId,
+        actorUserId: ctx.userId,
+        after: { studentId: student.userId, batchId: batch.id },
+        requestId,
+      },
+      tx,
+    );
+    return enrollmentId;
   }
 
   /** Pehle se bane enrollment (bina fee account) ko fee plan se jodna */

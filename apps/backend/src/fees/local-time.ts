@@ -42,3 +42,19 @@ export function localDateTime(timeZone: string, at: Date): string {
     minute: '2-digit',
   }).format(at);
 }
+
+/** Institute timezone mein "HH:MM" (24 ghante) */
+export function localHm(timeZone: string, at: Date): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(at);
+}
+
+/** Local din + "HH:MM" -> UTC instant */
+export function localToUtc(timeZone: string, ymd: string, hm: string): Date {
+  const [h, m] = hm.split(':').map(Number);
+  return new Date(localDayRange(timeZone, ymd).start.getTime() + (h * 60 + m) * 60_000);
+}

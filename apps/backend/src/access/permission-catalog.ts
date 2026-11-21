@@ -10,7 +10,14 @@
  *  - student: sirf apna data
  * Code hamesha permission key check karta hai, role ka naam nahi.
  */
-export const ROLE_KEYS = ['super_admin', 'branch_admin', 'trainer', 'student'] as const;
+export const ROLE_KEYS = [
+  'super_admin',
+  'branch_admin',
+  'trainer',
+  'student',
+  'receptionist',
+  'accountant',
+] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
 export const ROLE_NAMES: Record<RoleKey, string> = {
@@ -18,6 +25,8 @@ export const ROLE_NAMES: Record<RoleKey, string> = {
   branch_admin: 'Branch Admin',
   trainer: 'Trainer',
   student: 'Student',
+  receptionist: 'Receptionist',
+  accountant: 'Accountant',
 };
 
 export interface PermissionDef {
@@ -104,13 +113,13 @@ export const PERMISSIONS = [
     key: 'attendance.read',
     module: 'attendance',
     description: 'Attendance dekhna',
-    roles: ['super_admin', 'branch_admin', 'trainer'],
+    roles: ['super_admin', 'branch_admin', 'trainer', 'receptionist'],
   },
   {
     key: 'attendance.self',
     module: 'attendance',
     description: 'Apni geofence attendance',
-    roles: ['branch_admin', 'trainer'],
+    roles: ['branch_admin', 'trainer', 'receptionist', 'accountant'],
   },
   {
     key: 'attendance.staff.read',
@@ -140,7 +149,7 @@ export const PERMISSIONS = [
     key: 'batches.read',
     module: 'batches',
     description: 'Batches dekhna',
-    roles: ['super_admin', 'branch_admin', 'trainer', 'student'],
+    roles: ['super_admin', 'branch_admin', 'trainer', 'student', 'receptionist', 'accountant'],
   },
   {
     key: 'batches.update',
@@ -176,13 +185,13 @@ export const PERMISSIONS = [
     key: 'cash.close',
     module: 'cash',
     description: 'Roz ka cash closing',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'accountant'],
   },
   {
     key: 'cash.read',
     module: 'cash',
     description: 'Cash closing dekhna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'accountant'],
   },
   {
     key: 'courses.create',
@@ -200,7 +209,7 @@ export const PERMISSIONS = [
     key: 'courses.read',
     module: 'courses',
     description: 'Courses dekhna',
-    roles: ['super_admin', 'branch_admin', 'trainer', 'student'],
+    roles: ['super_admin', 'branch_admin', 'trainer', 'student', 'receptionist', 'accountant'],
   },
   {
     key: 'courses.update',
@@ -212,7 +221,7 @@ export const PERMISSIONS = [
     key: 'dashboard.read',
     module: 'dashboard',
     description: 'Dashboard dekhna',
-    roles: ['super_admin', 'branch_admin', 'trainer'],
+    roles: ['super_admin', 'branch_admin', 'trainer', 'receptionist', 'accountant'],
   },
   {
     key: 'devices.approve',
@@ -230,13 +239,13 @@ export const PERMISSIONS = [
     key: 'enrollments.create',
     module: 'enrollments',
     description: 'Enrollment karna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'receptionist'],
   },
   {
     key: 'enrollments.read',
     module: 'enrollments',
     description: 'Enrollments dekhna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'receptionist'],
   },
   {
     key: 'enrollments.update',
@@ -248,7 +257,7 @@ export const PERMISSIONS = [
     key: 'expenses.create',
     module: 'expenses',
     description: 'Kharcha jodna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'accountant'],
   },
   {
     key: 'expenses.delete',
@@ -260,7 +269,7 @@ export const PERMISSIONS = [
     key: 'expenses.read',
     module: 'expenses',
     description: 'Kharche dekhna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'accountant'],
   },
   {
     key: 'expenses.update',
@@ -272,7 +281,7 @@ export const PERMISSIONS = [
     key: 'fees.collect',
     module: 'fees',
     description: 'Cash/UPI fees lena',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'receptionist', 'accountant'],
   },
   {
     key: 'fees.discount.apply',
@@ -296,13 +305,13 @@ export const PERMISSIONS = [
     key: 'fees.plans.read',
     module: 'fees',
     description: 'Fee plans dekhna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'receptionist', 'accountant'],
   },
   {
     key: 'fees.read',
     module: 'fees',
     description: 'Fees, EMI aur pending dues dekhna',
-    roles: ['super_admin', 'branch_admin', 'student'],
+    roles: ['super_admin', 'branch_admin', 'student', 'receptionist', 'accountant'],
   },
   {
     key: 'fees.reschedule',
@@ -338,7 +347,7 @@ export const PERMISSIONS = [
     key: 'leave.apply',
     module: 'leave',
     description: 'Leave apply karna',
-    roles: ['branch_admin', 'trainer'],
+    roles: ['branch_admin', 'trainer', 'receptionist', 'accountant'],
   },
   {
     key: 'leave.decide',
@@ -350,7 +359,7 @@ export const PERMISSIONS = [
     key: 'leave.read',
     module: 'leave',
     description: 'Leaves dekhna',
-    roles: ['super_admin', 'branch_admin', 'trainer'],
+    roles: ['super_admin', 'branch_admin', 'trainer', 'receptionist', 'accountant'],
   },
   {
     key: 'lectures.manage',
@@ -392,7 +401,7 @@ export const PERMISSIONS = [
     key: 'payments.read',
     module: 'payments',
     description: 'Payments dekhna',
-    roles: ['super_admin', 'branch_admin', 'student'],
+    roles: ['super_admin', 'branch_admin', 'student', 'receptionist', 'accountant'],
   },
   {
     key: 'payments.void',
@@ -404,7 +413,7 @@ export const PERMISSIONS = [
     key: 'receipts.read',
     module: 'receipts',
     description: 'Receipts dekhna',
-    roles: ['super_admin', 'branch_admin', 'student'],
+    roles: ['super_admin', 'branch_admin', 'student', 'receptionist', 'accountant'],
   },
   {
     key: 'refunds.approve',
@@ -428,7 +437,7 @@ export const PERMISSIONS = [
     key: 'reports.finance',
     module: 'reports',
     description: 'Finance reports',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'accountant'],
   },
   {
     key: 'roles.assign',
@@ -483,7 +492,7 @@ export const PERMISSIONS = [
     key: 'students.create',
     module: 'students',
     description: 'Admission karna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'receptionist'],
   },
   {
     key: 'students.delete',
@@ -495,19 +504,19 @@ export const PERMISSIONS = [
     key: 'students.documents',
     module: 'students',
     description: 'Student documents',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'receptionist'],
   },
   {
     key: 'students.read',
     module: 'students',
     description: 'Students dekhna',
-    roles: ['super_admin', 'branch_admin', 'trainer'],
+    roles: ['super_admin', 'branch_admin', 'trainer', 'receptionist'],
   },
   {
     key: 'students.update',
     module: 'students',
     description: 'Student edit karna',
-    roles: ['super_admin', 'branch_admin'],
+    roles: ['super_admin', 'branch_admin', 'receptionist'],
   },
 ] as const satisfies readonly PermissionDef[];
 

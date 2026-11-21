@@ -99,7 +99,7 @@ export class PaymentsService {
     private readonly notify: NotificationsService,
   ) {}
 
-  private async timezone(instituteId: string): Promise<string> {
+  async timezone(instituteId: string): Promise<string> {
     const s = await this.prisma.instituteSettings.findUnique({
       where: { instituteId },
       select: { timezone: true },
@@ -141,7 +141,7 @@ export class PaymentsService {
   }
 
   /** Same Idempotency-Key dobara aaye: wahi payment lautao (agar request bhi wahi ho) */
-  private async replay(ctx: AccessContext, key: string, dto: CreatePaymentDto) {
+  async replay(ctx: AccessContext, key: string, dto: CreatePaymentDto) {
     const p = await this.prisma.payment.findUnique({
       where: { idempotencyKey: key },
       select: PAYMENT_SELECT,
@@ -181,87 +181,15 @@ export class PaymentsService {
     });
     if (!acc0) throw ApiError.notFound('Fee account not found');
 
-    const amount = money(dto.amount);
     const tz = await this.timezone(ctx.instituteId);
     const now = new Date();
     const today = localYmd(tz, now);
 
     let paymentId: string;
     try {
-      paymentId = await this.prisma.$transaction(async (tx) => {
-        const acc = await lockAccount(tx, dto.feeAccountId);
-        if (acc.status !== 'open') {
-          throw ApiError.unprocessable('FEE_ACCOUNT_CLOSED', `Fee account is ${acc.status}`);
-        }
-        if (amount.gt(acc.balanceAmount)) {
-          throw ApiError.unprocessable(
-            'AMOUNT_EXCEEDS_BALANCE',
-            `Amount ${fmt(amount)} is more than the pending fees ${fmt(acc.balanceAmount)}`,
-          );
-        }
-        if (dto.mode === 'cash' && (await this.cashDayClosed(tx, acc.branchId, today))) {
-          throw ApiError.unprocessable('CASH_DAY_CLOSED', `Cash for ${today} is already closed`);
-        }
-        if (dto.upiReference) {
-          const dup = await tx.payment.findFirst({
-            where: {
-              instituteId: ctx.instituteId,
-              upiReference: dto.upiReference,
-              status: { not: 'voided' },
-            },
-            select: { id: true },
-          });
-          if (dup) {
-            throw ApiError.conflict(
-              'DUPLICATE_UPI_REFERENCE',
-              'This UPI reference is already recorded',
-            );
-          }
-        }
-        const p = await tx.payment.create({
-          data: {
-            instituteId: ctx.instituteId,
-            branchId: acc.branchId,
-            studentId: acc.enrollment.studentId,
-            feeAccountId: acc.id,
-            amount,
-            mode: dto.mode,
-            status: 'success',
-            upiReference: dto.mode === 'upi' ? dto.upiReference : null,
-            collectedById: ctx.userId,
-            idempotencyKey: key,
-            receivedAt: now,
-            note: dto.note ?? null,
-          },
-          select: { id: true },
-        });
-        const parts = await allocate(tx, acc.id, amount);
-        await tx.paymentAllocation.createMany({
-          data: parts.map((x) => ({
-            paymentId: p.id,
-            installmentId: x.installmentId,
-            amount: x.amount,
-          })),
-        });
-        const after = await changePaid(tx, acc, amount);
-        const receiptNo = await this.nextReceiptNo(tx, acc.branchId, Number(today.slice(0, 4)));
-        await tx.receipt.create({ data: { paymentId: p.id, branchId: acc.branchId, receiptNo } });
-        await this.audit.log(
-          {
-            action: 'payment.collected',
-            entityType: 'payment',
-            entityId: p.id,
-            instituteId: ctx.instituteId,
-            branchId: acc.branchId,
-            actorUserId: ctx.userId,
-            before: { balance: fmt(acc.balanceAmount) },
-            after: { amount: fmt(amount), mode: dto.mode, receiptNo, balance: fmt(after.balance) },
-            requestId: rid,
-          },
-          tx,
-        );
-        return p.id;
-      });
+      paymentId = await this.prisma.$transaction((tx) =>
+        this.collectInTx(tx, ctx, dto, key, now, today, rid),
+      );
     } catch (e) {
       if (!isUniqueViolation(e)) throw e;
       // do request ek saath aaye: jo jeeta uska result lautao
@@ -273,6 +201,94 @@ export class PaymentsService {
       );
     }
     return { payment: await this.get(ctx, paymentId), replayed: false };
+  }
+
+  /** Payment + allocation + receipt + audit; caller ka transaction (admission bhi use karta hai) */
+  async collectInTx(
+    tx: Tx,
+    ctx: AccessContext,
+    dto: CreatePaymentDto,
+    key: string,
+    now: Date,
+    today: string,
+    rid?: string,
+  ): Promise<string> {
+    const amount = money(dto.amount);
+    if (dto.mode === 'upi' && !dto.upiReference) {
+      throw ApiError.unprocessable('UPI_REFERENCE_REQUIRED', 'UPI reference (UTR) is required');
+    }
+    const acc = await lockAccount(tx, dto.feeAccountId);
+    if (acc.status !== 'open') {
+      throw ApiError.unprocessable('FEE_ACCOUNT_CLOSED', `Fee account is ${acc.status}`);
+    }
+    if (amount.gt(acc.balanceAmount)) {
+      throw ApiError.unprocessable(
+        'AMOUNT_EXCEEDS_BALANCE',
+        `Amount ${fmt(amount)} is more than the pending fees ${fmt(acc.balanceAmount)}`,
+      );
+    }
+    if (dto.mode === 'cash' && (await this.cashDayClosed(tx, acc.branchId, today))) {
+      throw ApiError.unprocessable('CASH_DAY_CLOSED', `Cash for ${today} is already closed`);
+    }
+    if (dto.upiReference) {
+      const dup = await tx.payment.findFirst({
+        where: {
+          instituteId: ctx.instituteId,
+          upiReference: dto.upiReference,
+          status: { not: 'voided' },
+        },
+        select: { id: true },
+      });
+      if (dup) {
+        throw ApiError.conflict(
+          'DUPLICATE_UPI_REFERENCE',
+          'This UPI reference is already recorded',
+        );
+      }
+    }
+    const p = await tx.payment.create({
+      data: {
+        instituteId: ctx.instituteId,
+        branchId: acc.branchId,
+        studentId: acc.enrollment.studentId,
+        feeAccountId: acc.id,
+        amount,
+        mode: dto.mode,
+        status: 'success',
+        upiReference: dto.mode === 'upi' ? dto.upiReference : null,
+        collectedById: ctx.userId,
+        idempotencyKey: key,
+        receivedAt: now,
+        note: dto.note ?? null,
+      },
+      select: { id: true },
+    });
+    const parts = await allocate(tx, acc.id, amount);
+    await tx.paymentAllocation.createMany({
+      data: parts.map((x) => ({
+        paymentId: p.id,
+        installmentId: x.installmentId,
+        amount: x.amount,
+      })),
+    });
+    const after = await changePaid(tx, acc, amount);
+    const receiptNo = await this.nextReceiptNo(tx, acc.branchId, Number(today.slice(0, 4)));
+    await tx.receipt.create({ data: { paymentId: p.id, branchId: acc.branchId, receiptNo } });
+    await this.audit.log(
+      {
+        action: 'payment.collected',
+        entityType: 'payment',
+        entityId: p.id,
+        instituteId: ctx.instituteId,
+        branchId: acc.branchId,
+        actorUserId: ctx.userId,
+        before: { balance: fmt(acc.balanceAmount) },
+        after: { amount: fmt(amount), mode: dto.mode, receiptNo, balance: fmt(after.balance) },
+        requestId: rid,
+      },
+      tx,
+    );
+    return p.id;
   }
 
   // ------------------------------------------------------------------ reads

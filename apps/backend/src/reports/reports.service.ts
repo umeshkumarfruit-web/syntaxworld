@@ -5,7 +5,8 @@ import { ApiError } from '../common/api-error';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { localDayRange, localYmd } from '../fees/local-time';
-import { fmt, type Money, money, ZERO } from '../fees/money';
+import { fmt, type Money, money, parseYmd, ZERO } from '../fees/money';
+import { AttendanceService } from '../attendance/attendance.service';
 
 type Ids = string[] | null; // null = institute ki saari branches
 
@@ -17,7 +18,10 @@ const sumOf = (v: Money | null | undefined) => v ?? ZERO;
  */
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attendance: AttendanceService,
+  ) {}
 
   private async tz(instituteId: string) {
     const s = await this.prisma.instituteSettings.findUnique({
@@ -74,7 +78,7 @@ export class ReportsService {
     const inst = ctx.instituteId;
     const today = localDayRange(tz, localYmd(tz));
     const month = localDayRange(tz, `${localYmd(tz).slice(0, 8)}01`);
-    const staffIn = (type: 'trainer' | 'branch_admin') =>
+    const staffIn = (type: 'trainer' | 'branch_admin' | 'receptionist' | 'accountant') =>
       this.prisma.staffProfile.count({
         where: {
           instituteId: inst,
@@ -97,6 +101,8 @@ export class ReportsService {
       batches,
       admissionsToday,
       enrollToday,
+      receptionists,
+      accountants,
     ] = await Promise.all([
       this.prisma.branch.groupBy({
         by: ['isActive'],
@@ -140,6 +146,8 @@ export class ReportsService {
           createdAt: { gte: today.start, lt: today.end },
         },
       }),
+      staffIn('receptionist'),
+      staffIn('accountant'),
     ]);
 
     const count = <T extends { _count: number }>(rows: T[], pick: (r: T) => boolean = () => true) =>
@@ -147,7 +155,9 @@ export class ReportsService {
 
     let finance: Record<string, string> | null = null;
     if (ctx.permissions.has('reports.finance')) {
-      const [all, thisMonth, pending, refunded] = await Promise.all([
+      const todayYmd = localYmd(tz);
+      const in7 = new Date(parseYmd(todayYmd).getTime() + 7 * 86_400_000);
+      const [all, thisMonth, pending, refunded, todayPaid, upcoming] = await Promise.all([
         this.prisma.payment.aggregate({
           where: { instituteId: inst, branchId: this.inIds(ids), status: 'success' },
           _sum: { amount: true },
@@ -169,8 +179,33 @@ export class ReportsService {
           where: { status: 'paid', payment: { instituteId: inst, branchId: this.inIds(ids) } },
           _sum: { amount: true },
         }),
+        this.prisma.payment.aggregate({
+          where: {
+            instituteId: inst,
+            branchId: this.inIds(ids),
+            status: 'success',
+            receivedAt: { gte: today.start, lt: today.end },
+          },
+          _sum: { amount: true },
+          _count: true,
+        }),
+        this.prisma.feeInstallment.aggregate({
+          where: {
+            status: { in: ['pending', 'partial'] },
+            dueDate: { gte: parseYmd(todayYmd), lte: in7 },
+            feeAccount: { instituteId: inst, branchId: this.inIds(ids), status: 'open' },
+          },
+          _sum: { amountDue: true, amountPaid: true },
+          _count: true,
+        }),
       ]);
       finance = {
+        collectedToday: fmt(sumOf(todayPaid._sum.amount)),
+        paymentsToday: String(todayPaid._count),
+        upcomingInstallments7d: fmt(
+          sumOf(upcoming._sum.amountDue).minus(sumOf(upcoming._sum.amountPaid)),
+        ),
+        upcomingInstallmentCount7d: String(upcoming._count),
         totalCollected: fmt(sumOf(all._sum.amount)),
         collectedThisMonth: fmt(sumOf(thisMonth._sum.amount)),
         pendingFees: fmt(sumOf(pending._sum.balanceAmount)),
@@ -189,6 +224,7 @@ export class ReportsService {
       students: { total: students, active: activeStudents },
       trainers,
       branchAdmins,
+      employees: { receptionists, accountants },
       courses: {
         total: count(courses),
         published: count(courses, (r) => r.status === 'published'),
@@ -200,8 +236,10 @@ export class ReportsService {
       },
       today: { admissions: admissionsToday, enrollments: enrollToday },
       finance,
-      // Attendance module (Phase 3 M7) abhi nahi bana - jhootha number nahi dikhate
-      attendance: null,
+      // attendance.read wale ko aaj ka asli hisaab (student sessions + staff check-in)
+      attendance: ctx.permissions.has('attendance.read')
+        ? await this.attendance.todaySummary(ctx, branchId)
+        : null,
     };
   }
 
@@ -246,8 +284,16 @@ export class ReportsService {
     const e = by(enrollments);
     const c = by(collection);
     const canMoney = ctx.permissions.has('reports.finance');
+    const att = ctx.permissions.has('attendance.read')
+      ? await this.attendance.monthlyPct(
+          ctx,
+          keys.map((k) => ({ month: k })),
+          branchId,
+        )
+      : null;
     return {
-      months: keys.map((k) => ({
+      months: keys.map((k, i) => ({
+        attendancePct: att ? att[i].pct : null,
         month: k,
         admissions: Number(a.get(k)?.n ?? 0),
         enrollments: Number(e.get(k)?.n ?? 0),

@@ -56,9 +56,23 @@ export class NotificationsService {
       },
       select: { userId: true },
     });
-    const ids = [...new Set(holders.map((h) => h.userId))].filter(
-      (id) => id !== input.excludeUserId,
-    );
+    return this.notifyUsers(tx, { ...input, userIds: holders.map((h) => h.userId) });
+  }
+
+  /** Diye gaye users ko in-app notification (opt-out wale chhod kar) */
+  async notifyUsers(
+    tx: Tx,
+    input: {
+      userIds: string[];
+      category: NotificationCategory;
+      type?: NotificationType;
+      title: string;
+      body: string;
+      data?: Record<string, string>;
+      excludeUserId?: string;
+    },
+  ) {
+    const ids = [...new Set(input.userIds)].filter((id) => id !== input.excludeUserId);
     if (!ids.length) return 0;
     const off = await tx.notificationPreference.findMany({
       where: { userId: { in: ids }, channel: 'in_app', category: input.category, enabled: false },

@@ -132,7 +132,8 @@ describe('Phase 4 Super Admin APIs: reports, audit, notifications, admin reset (
       branchAdmins: 1,
       batches: { total: 1 },
       today: { admissions: 2, enrollments: 1 },
-      attendance: null,
+      // Phase 5: aaj ki asli attendance (koi session nahi = 0, pct null)
+      attendance: { students: { total: 0, pct: null }, staff: { staff: 2, present: 0 } },
     });
     expect(sa.finance).toMatchObject({ totalCollected: '5000.00', pendingFees: '7000.00' });
 

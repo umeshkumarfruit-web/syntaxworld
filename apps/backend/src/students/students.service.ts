@@ -160,6 +160,12 @@ export class StudentsService {
       });
     if (q.status === 'active') filters.push({ enrollments: { some: { status: 'active' } } });
     if (q.status === 'inactive') filters.push({ enrollments: { none: { status: 'active' } } });
+    // Admission date (UTC din; report ke liye kaafi)
+    if (q.from) filters.push({ createdAt: { gte: new Date(`${q.from}T00:00:00+05:30`) } });
+    if (q.to)
+      filters.push({
+        createdAt: { lt: new Date(new Date(`${q.to}T00:00:00+05:30`).getTime() + 86_400_000) },
+      });
     if (q.q) {
       filters.push({
         OR: [
@@ -224,7 +230,8 @@ export class StudentsService {
     });
   }
 
-  async create(ctx: AccessContext, dto: CreateStudentDto, requestId?: string) {
+  /** Transaction se pehle ki saari jaanch (admission flow bhi yahi use karta hai) */
+  async prepareCreate(ctx: AccessContext, dto: CreateStudentDto) {
     const branch = await this.prisma.branch.findFirst({
       where: { id: dto.branchId, deletedAt: null, isActive: true },
       select: { id: true, instituteId: true, code: true },
@@ -264,65 +271,89 @@ export class StudentsService {
       where: { instituteId: null, key: 'student' },
     });
 
-    try {
-      const studentId = await this.prisma.$transaction(async (tx) => {
-        let userId: string;
-        if (existing) {
-          userId = existing.id;
-        } else {
-          const u = await tx.user.create({
-            data: {
-              instituteId: ctx.instituteId,
-              email: dto.email ?? null,
-              phone,
-              passwordHash: passwordHash as string,
-              status: 'active',
-            },
-            select: { id: true },
-          });
-          userId = u.id;
-          await tx.userRole.create({
-            data: {
-              instituteId: ctx.instituteId,
-              userId,
-              roleId: studentRole.id,
-              branchId: null,
-              grantedById: ctx.userId,
-            },
-          });
-        }
-        const studentCode = await this.nextStudentCode(tx, branch.id, branch.code);
-        await tx.studentProfile.create({
-          data: {
-            userId,
-            instituteId: ctx.instituteId,
-            homeBranchId: branch.id,
-            studentCode,
-            fullName: dto.fullName,
-            dob: dto.dob ? new Date(dto.dob) : null,
-            gender: dto.gender ?? null,
-            address: dto.address ?? null,
-          },
-        });
-        if (dto.guardian) {
-          await this.setPrimaryGuardian(tx, userId, { ...dto.guardian, isPrimary: true });
-        }
-        await this.audit.log(
-          {
-            action: 'student.admitted',
-            entityType: 'student',
-            entityId: userId,
-            instituteId: ctx.instituteId,
-            branchId: branch.id,
-            actorUserId: ctx.userId,
-            after: { studentCode, fullName: dto.fullName, fromRegistration: Boolean(existing) },
-            requestId,
-          },
-          tx,
-        );
-        return userId;
+    return {
+      branch,
+      existing,
+      phone,
+      passwordHash,
+      temporaryPassword,
+      studentRoleId: studentRole.id,
+    };
+  }
+
+  /** Student user + profile + guardian + audit; caller ka transaction */
+  async createInTx(
+    tx: Tx,
+    ctx: AccessContext,
+    prep: Awaited<ReturnType<StudentsService['prepareCreate']>>,
+    dto: CreateStudentDto,
+    requestId?: string,
+  ): Promise<string> {
+    const { branch, existing, phone, passwordHash } = prep;
+    let userId: string;
+    if (existing) {
+      userId = existing.id;
+    } else {
+      const u = await tx.user.create({
+        data: {
+          instituteId: ctx.instituteId,
+          email: dto.email ?? null,
+          phone,
+          passwordHash: passwordHash as string,
+          status: 'active',
+        },
+        select: { id: true },
       });
-      return { student: await this.get(ctx, studentId), temporaryPassword };
+      userId = u.id;
+      await tx.userRole.create({
+        data: {
+          instituteId: ctx.instituteId,
+          userId,
+          roleId: prep.studentRoleId,
+          branchId: null,
+          grantedById: ctx.userId,
+        },
+      });
+    }
+    const studentCode = await this.nextStudentCode(tx, branch.id, branch.code);
+    await tx.studentProfile.create({
+      data: {
+        userId,
+        instituteId: ctx.instituteId,
+        homeBranchId: branch.id,
+        studentCode,
+        fullName: dto.fullName,
+        dob: dto.dob ? new Date(dto.dob) : null,
+        gender: dto.gender ?? null,
+        address: dto.address ?? null,
+      },
+    });
+    if (dto.guardian) {
+      await this.setPrimaryGuardian(tx, userId, { ...dto.guardian, isPrimary: true });
+    }
+    await this.audit.log(
+      {
+        action: 'student.admitted',
+        entityType: 'student',
+        entityId: userId,
+        instituteId: ctx.instituteId,
+        branchId: branch.id,
+        actorUserId: ctx.userId,
+        after: { studentCode, fullName: dto.fullName, fromRegistration: Boolean(existing) },
+        requestId,
+      },
+      tx,
+    );
+    return userId;
+  }
+
+  async create(ctx: AccessContext, dto: CreateStudentDto, requestId?: string) {
+    const prep = await this.prepareCreate(ctx, dto);
+    try {
+      const studentId = await this.prisma.$transaction((tx) =>
+        this.createInTx(tx, ctx, prep, dto, requestId),
+      );
+      return { student: await this.get(ctx, studentId), temporaryPassword: prep.temporaryPassword };
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         throw ApiError.conflict('ACCOUNT_EXISTS', 'A user with this email or phone already exists');

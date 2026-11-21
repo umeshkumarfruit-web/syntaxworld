@@ -18,7 +18,7 @@
 // =====================================================================
 
 generator client {
-  provider = "prisma-client"
+  provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "cjs"
 }
@@ -81,6 +81,8 @@ enum VerifyStatus {
 enum StaffType {
   branch_admin
   trainer
+  receptionist
+  accountant
 }
 
 enum CourseStatus {
@@ -248,6 +250,12 @@ enum AttemptStatus {
   graded
 }
 
+enum AnnouncementAudience {
+  all
+  students
+  staff
+}
+
 enum AnnouncementScope {
   institute
   branch
@@ -312,14 +320,16 @@ model Institute {
 }
 
 model InstituteSettings {
-  instituteId                String   @id @map("institute_id") @db.Uuid
-  currency                   String   @default("INR") @db.Char(3)
-  timezone                   String   @default("Asia/Kolkata") @db.VarChar(40)
-  branchAdminMaxDiscountPct  Decimal  @default(20) @map("branch_admin_max_discount_pct") @db.Decimal(5, 2)
-  geofenceDefaultRadiusM     Int      @default(100) @map("geofence_default_radius_m")
-  receiptFooter              String?  @map("receipt_footer") @db.VarChar(500)
-  branding                   Json?    // { logoFileId, primaryColor, ... }
-  updatedAt                  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  instituteId               String   @id @map("institute_id") @db.Uuid
+  currency                  String   @default("INR") @db.Char(3)
+  timezone                  String   @default("Asia/Kolkata") @db.VarChar(40)
+  branchAdminMaxDiscountPct Decimal  @default(20) @map("branch_admin_max_discount_pct") @db.Decimal(5, 2)
+  geofenceDefaultRadiusM    Int      @default(100) @map("geofence_default_radius_m")
+  staffShiftStart           String   @default("09:00") @map("staff_shift_start") @db.VarChar(5)
+  lateGraceMin              Int      @default(10) @map("late_grace_min")
+  receiptFooter             String?  @map("receipt_footer") @db.VarChar(500)
+  branding                  Json? // { logoFileId, primaryColor, ... }
+  updatedAt                 DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   institute Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
 
@@ -385,7 +395,7 @@ model User {
   id               String     @id @default(uuid(7)) @db.Uuid
   instituteId      String     @map("institute_id") @db.Uuid
   email            String?    @db.VarChar(254) // stored lower-case
-  phone            String?    @db.VarChar(15)  // E.164, e.g. +9198xxxxxxx
+  phone            String?    @db.VarChar(15) // E.164, e.g. +9198xxxxxxx
   passwordHash     String     @map("password_hash") @db.VarChar(255) // argon2id
   status           UserStatus @default(active)
   failedLoginCount Int        @default(0) @map("failed_login_count")
@@ -395,8 +405,8 @@ model User {
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt        DateTime?  @map("deleted_at") @db.Timestamptz(6)
 
-  institute      Institute               @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  roles          UserRole[]              @relation("UserRoleUser")
+  institute      Institute                @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  roles          UserRole[]               @relation("UserRoleUser")
   devices        Device[]
   sessions       AuthSession[]
   studentProfile StudentProfile?
@@ -465,7 +475,7 @@ model Permission {
 model RolePermission {
   roleId       String @map("role_id") @db.Uuid
   permissionId String @map("permission_id") @db.Uuid
-  limits       Json?  // { "maxDiscountPct": 20 }
+  limits       Json? // { "maxDiscountPct": 20 }
 
   role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Restrict)
@@ -569,18 +579,18 @@ model StudentProfile {
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  institute          Institute              @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  user               User                   @relation(fields: [instituteId, userId], references: [instituteId, id], onDelete: Restrict)
-  homeBranch         Branch                 @relation(fields: [instituteId, homeBranchId], references: [instituteId, id], onDelete: Restrict)
-  photo              File?                  @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: Restrict)
-  guardians          StudentGuardian[]
-  documents          StudentDocument[]
-  enrollments        StudentEnrollment[]
-  payments           Payment[]
-  attendance         StudentAttendance[]
-  materialProgress   MaterialProgress[]
-  attempts           AssessmentAttempt[]
-  submissions        AssignmentSubmission[]
+  institute        Institute              @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  user             User                   @relation(fields: [instituteId, userId], references: [instituteId, id], onDelete: Restrict)
+  homeBranch       Branch                 @relation(fields: [instituteId, homeBranchId], references: [instituteId, id], onDelete: Restrict)
+  photo            File?                  @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: Restrict)
+  guardians        StudentGuardian[]
+  documents        StudentDocument[]
+  enrollments      StudentEnrollment[]
+  payments         Payment[]
+  attendance       StudentAttendance[]
+  materialProgress MaterialProgress[]
+  attempts         AssessmentAttempt[]
+  submissions      AssignmentSubmission[]
 
   @@unique([instituteId, userId])
   @@unique([instituteId, studentCode])
@@ -705,7 +715,7 @@ model Batch {
   startDate   DateTime    @map("start_date") @db.Date
   endDate     DateTime?   @map("end_date") @db.Date
   capacity    Int?
-  schedule    Json?       // { days: ["MON","WED"], start: "07:00", end: "09:00" }
+  schedule    Json? // { days: ["MON","WED"], start: "07:00", end: "09:00" }
   status      BatchStatus @default(upcoming)
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -831,8 +841,8 @@ model StudentFeeAccount {
   grossAmount    Decimal          @map("gross_amount") @db.Decimal(12, 2)
   discountAmount Decimal          @default(0) @map("discount_amount") @db.Decimal(12, 2)
   netAmount      Decimal          @map("net_amount") @db.Decimal(12, 2)
-  paidAmount     Decimal          @default(0) @map("paid_amount") @db.Decimal(12, 2)    // maintained in payment transaction
-  balanceAmount  Decimal          @map("balance_amount") @db.Decimal(12, 2)             // pending fees
+  paidAmount     Decimal          @default(0) @map("paid_amount") @db.Decimal(12, 2) // maintained in payment transaction
+  balanceAmount  Decimal          @map("balance_amount") @db.Decimal(12, 2) // pending fees
   status         FeeAccountStatus @default(open)
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1107,25 +1117,25 @@ model StudentAttendance {
 
 /// Location captured ONLY at check-in / check-out. No continuous tracking.
 model StaffAttendance {
-  id            String            @id @default(uuid(7)) @db.Uuid
-  instituteId   String            @map("institute_id") @db.Uuid
-  branchId      String            @map("branch_id") @db.Uuid
-  staffId       String            @map("staff_id") @db.Uuid
-  workDate      DateTime          @map("work_date") @db.Date
-  checkInAt     DateTime          @map("check_in_at") @db.Timestamptz(6) // server time
-  checkOutAt    DateTime?         @map("check_out_at") @db.Timestamptz(6)
-  checkInLat    Decimal?          @map("check_in_lat") @db.Decimal(9, 6)
-  checkInLng    Decimal?          @map("check_in_lng") @db.Decimal(9, 6)
-  checkOutLat   Decimal?          @map("check_out_lat") @db.Decimal(9, 6)
-  checkOutLng   Decimal?          @map("check_out_lng") @db.Decimal(9, 6)
-  accuracyM     Decimal?          @map("accuracy_m") @db.Decimal(7, 1)
-  distanceM     Int?              @map("distance_m")
-  deviceId      String?           @map("device_id") @db.Uuid
-  clientTime    DateTime?         @map("client_time") @db.Timestamptz(6)
-  verdict       AttendanceVerdict
-  riskFlags     Json?             @map("risk_flags") // ["mock_location","time_drift","new_device"]
-  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String            @id @default(uuid(7)) @db.Uuid
+  instituteId String            @map("institute_id") @db.Uuid
+  branchId    String            @map("branch_id") @db.Uuid
+  staffId     String            @map("staff_id") @db.Uuid
+  workDate    DateTime          @map("work_date") @db.Date
+  checkInAt   DateTime          @map("check_in_at") @db.Timestamptz(6) // server time
+  checkOutAt  DateTime?         @map("check_out_at") @db.Timestamptz(6)
+  checkInLat  Decimal?          @map("check_in_lat") @db.Decimal(9, 6)
+  checkInLng  Decimal?          @map("check_in_lng") @db.Decimal(9, 6)
+  checkOutLat Decimal?          @map("check_out_lat") @db.Decimal(9, 6)
+  checkOutLng Decimal?          @map("check_out_lng") @db.Decimal(9, 6)
+  accuracyM   Decimal?          @map("accuracy_m") @db.Decimal(7, 1)
+  distanceM   Int?              @map("distance_m")
+  deviceId    String?           @map("device_id") @db.Uuid
+  clientTime  DateTime?         @map("client_time") @db.Timestamptz(6)
+  verdict     AttendanceVerdict
+  riskFlags   Json?             @map("risk_flags") // ["mock_location","time_drift","new_device"]
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   branch Branch       @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
   staff  StaffProfile @relation(fields: [instituteId, staffId], references: [instituteId, userId], onDelete: Restrict)
@@ -1259,11 +1269,11 @@ model LearningMaterial {
 }
 
 model MaterialProgress {
-  studentId   String   @map("student_id") @db.Uuid
-  materialId  String   @map("material_id") @db.Uuid
-  watchedSec  Int      @default(0) @map("watched_sec")
-  completed   Boolean  @default(false)
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  studentId  String   @map("student_id") @db.Uuid
+  materialId String   @map("material_id") @db.Uuid
+  watchedSec Int      @default(0) @map("watched_sec")
+  completed  Boolean  @default(false)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   student  StudentProfile   @relation(fields: [studentId], references: [userId], onDelete: Restrict)
   material LearningMaterial @relation(fields: [materialId], references: [id], onDelete: Restrict)
@@ -1438,17 +1448,18 @@ model AssignmentSubmission {
 // ---------------------------------------------------------------------
 
 model Announcement {
-  id          String            @id @default(uuid(7)) @db.Uuid
-  instituteId String            @map("institute_id") @db.Uuid
+  id          String               @id @default(uuid(7)) @db.Uuid
+  instituteId String               @map("institute_id") @db.Uuid
   scope       AnnouncementScope
-  branchId    String?           @map("branch_id") @db.Uuid
-  batchId     String?           @map("batch_id") @db.Uuid
-  title       String            @db.VarChar(200)
+  audience    AnnouncementAudience @default(all)
+  branchId    String?              @map("branch_id") @db.Uuid
+  batchId     String?              @map("batch_id") @db.Uuid
+  title       String               @db.VarChar(200)
   body        String
-  publishAt   DateTime          @default(now()) @map("publish_at") @db.Timestamptz(6)
-  createdById String            @map("created_by") @db.Uuid
-  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  deletedAt   DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  publishAt   DateTime             @default(now()) @map("publish_at") @db.Timestamptz(6)
+  createdById String               @map("created_by") @db.Uuid
+  createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  deletedAt   DateTime?            @map("deleted_at") @db.Timestamptz(6)
 
   institute Institute @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   branch    Branch?   @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)

@@ -20,7 +20,8 @@ export function activeAssignmentWhere(trainerId: string): Prisma.TrainerAssignme
  */
 export function batchScopeWhere(ctx: AccessContext): Prisma.BatchWhereInput {
   const base: Prisma.BatchWhereInput = { instituteId: ctx.instituteId, deletedAt: null };
-  if (ctx.permissions.has('batches.update')) {
+  // Branch staff (BA, receptionist: admission karte hain) -> apni branch ke saare batches
+  if (ctx.permissions.has('batches.update') || ctx.permissions.has('enrollments.create')) {
     return { ...base, branchId: branchIdsWhere(ctx) };
   }
   const or: Prisma.BatchWhereInput[] = [];

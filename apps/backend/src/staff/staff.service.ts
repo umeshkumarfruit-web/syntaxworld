@@ -138,6 +138,58 @@ export class StaffService {
     return this.view(ctx, s);
   }
 
+  /** Trainer ke batches (abhi + purane) aur abhi ke batches ke active students */
+  async assignments(ctx: AccessContext, id: string) {
+    await this.get(ctx, id); // scope check
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const rows = await this.prisma.trainerAssignment.findMany({
+      where: { trainerId: id, batch: { deletedAt: null, branchId: branchIdsWhere(ctx) } },
+      select: {
+        id: true,
+        fromDate: true,
+        toDate: true,
+        course: { select: { id: true, code: true, title: true } },
+        batch: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            status: true,
+            branch: { select: { code: true } },
+            _count: { select: { enrollments: { where: { status: 'active' } } } },
+          },
+        },
+      },
+      orderBy: { fromDate: 'desc' },
+    });
+    const current = rows.filter((r) => r.fromDate <= today && (!r.toDate || r.toDate >= today));
+    const students = await this.prisma.studentEnrollment.findMany({
+      where: { status: 'active', batchId: { in: current.map((r) => r.batch.id) } },
+      select: {
+        batch: { select: { code: true } },
+        student: { select: { userId: true, studentCode: true, fullName: true } },
+      },
+      orderBy: { student: { fullName: 'asc' } },
+      take: 500,
+    });
+    const d = (x: Date | null) => x?.toISOString().slice(0, 10) ?? null;
+    return {
+      assignments: rows.map((r) => ({
+        id: r.id,
+        current: current.includes(r),
+        fromDate: d(r.fromDate),
+        toDate: d(r.toDate),
+        course: r.course,
+        batch: { ...r.batch, enrolled: r.batch._count.enrollments, _count: undefined },
+      })),
+      students: students.map((e) => ({
+        ...e.student,
+        id: e.student.userId,
+        batchCode: e.batch.code,
+      })),
+    };
+  }
+
   async create(ctx: AccessContext, dto: CreateStaffDto, requestId?: string) {
     // Branch Admin sirf Trainer bana sakta hai; Branch Admin banana role-assign authority hai (SA)
     if (dto.staffType === 'branch_admin' && !ctx.permissions.has('roles.assign')) {
@@ -321,7 +373,7 @@ export class StaffService {
   private async assertCanManage(ctx: AccessContext, target: { roles: { key: string }[] }) {
     if (ctx.permissions.has('roles.assign')) return;
     if (target.roles.some((r) => r.key === 'branch_admin' || r.key === 'super_admin')) {
-      throw forbidden('You can only manage trainers');
+      throw forbidden('You can only manage trainers and branch employees');
     }
   }
 

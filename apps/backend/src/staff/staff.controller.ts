@@ -60,6 +60,13 @@ export class StaffController {
     return { data: await this.staff.get(ctx, id) };
   }
 
+  @RequirePermissions('staff.read')
+  @Get(':id/assignments')
+  @ApiOperation({ summary: 'Trainer ke batches aur abhi ke students' })
+  async assignments(@CurrentUser() ctx: AccessContext, @Param('id', uuid()) id: string) {
+    return { data: await this.staff.assignments(ctx, id) };
+  }
+
   @RequirePermissions('staff.update')
   @Patch(':id')
   @ApiOperation({ summary: 'Naam, phone, subjects; salary sirf SA' })

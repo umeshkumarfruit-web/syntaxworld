@@ -32,6 +32,6 @@ import {
     CashClosingsController,
   ],
   providers: [FeePlansService, FeeAccountsService, PaymentsService],
-  exports: [FeeAccountsService],
+  exports: [FeeAccountsService, PaymentsService],
 })
 export class FeesModule {}
