@@ -153,6 +153,19 @@ export class StudentListQueryDto extends PageQueryDto {
   @IsOptional()
   @IsUUID()
   batchId?: string;
+
+  @ApiPropertyOptional({ description: 'Is course ke kisi batch mein active enrollment' })
+  @IsOptional()
+  @IsUUID()
+  courseId?: string;
+
+  @ApiPropertyOptional({
+    enum: ['active', 'inactive'],
+    description: 'active = koi active enrollment hai',
+  })
+  @IsOptional()
+  @IsIn(['active', 'inactive'])
+  status?: 'active' | 'inactive';
 }
 
 export class AddDocumentDto {

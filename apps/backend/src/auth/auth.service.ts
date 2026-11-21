@@ -530,6 +530,56 @@ export class AuthService implements OnModuleInit {
     });
   }
 
+  /**
+   * Admin ke kehne par reset link bhejna (password admin ko kabhi nahi dikhta).
+   * Link user ke apne email / phone par jaata hai; admin ko sirf channel pata chalta hai.
+   */
+  async sendResetLinkFor(
+    actor: AccessContext,
+    userId: string,
+    requestId?: string,
+  ): Promise<{ channel: 'email' | 'sms' }> {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, instituteId: actor.instituteId, deletedAt: null },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        status: true,
+        passwordHash: true,
+        institute: { select: { slug: true } },
+      },
+    });
+    if (!user) throw ApiError.notFound('User not found');
+    if (user.status !== 'active') {
+      throw ApiError.unprocessable('USER_NOT_ACTIVE', 'Only active accounts can get a reset link');
+    }
+    if (!this.messages.enabled) {
+      throw ApiError.unprocessable(
+        'MESSAGING_DISABLED',
+        'No SMS/email provider is configured, so a reset link cannot be sent',
+      );
+    }
+    const channel = user.email ? 'email' : 'sms';
+    const token = await this.tokens.signReset(user.id, actor.instituteId, user.passwordHash);
+    await this.messages.send({
+      channel,
+      to: (channel === 'email' ? user.email : user.phone) ?? '',
+      template: 'password_reset',
+      vars: { token, instituteSlug: user.institute.slug, expiresInMinutes: '15' },
+    });
+    await this.audit.log({
+      action: 'auth.password_reset_sent_by_admin',
+      entityType: 'user',
+      entityId: user.id,
+      instituteId: actor.instituteId,
+      actorUserId: actor.userId,
+      after: { channel },
+      requestId,
+    });
+    return { channel };
+  }
+
   // --------------------------------------------------------------- sessions
   async listSessions(ctx: AccessContext) {
     const rows = await this.prisma.authSession.findMany({

@@ -14,6 +14,8 @@ import { UsersModule } from './users/users.module';
 import { StudentsModule } from './students/students.module';
 import { AcademicModule } from './batches/academic.module';
 import { FeesModule } from './fees/fees.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { ReportsModule } from './reports/reports.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { SwThrottlerGuard } from './auth/guards/sw-throttler.guard';
@@ -59,6 +61,8 @@ import { HealthModule } from './health/health.module';
     StudentsModule,
     AcademicModule,
     FeesModule,
+    NotificationsModule,
+    ReportsModule,
   ],
   providers: [
     // Order zaroori hai: rate limit -> login check -> permission check

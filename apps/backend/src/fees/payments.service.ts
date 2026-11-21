@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { AccessContext } from '../access/access-context';
 import { assertBranchInScope, branchIdsWhere } from '../access/scope';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
 import { PrismaService } from '../database/prisma.service';
@@ -95,6 +96,7 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notify: NotificationsService,
   ) {}
 
   private async timezone(instituteId: string): Promise<string> {
@@ -497,6 +499,15 @@ export class PaymentsService {
         const r = await tx.refund.create({
           data: { paymentId, amount, reason: dto.reason, requestedById: ctx.userId },
           select: { id: true },
+        });
+        await this.notify.notifyRoles(tx, {
+          instituteId: ctx.instituteId,
+          roles: ['super_admin'],
+          category: 'fees',
+          title: 'Refund approval pending',
+          body: `Refund ${fmt(amount)} requested: ${dto.reason}`,
+          data: { refundId: r.id, paymentId },
+          excludeUserId: ctx.userId,
         });
         await this.audit.log(
           {

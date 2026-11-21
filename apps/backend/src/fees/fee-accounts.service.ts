@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { AccessContext } from '../access/access-context';
 import { assertBranchInScope, branchIdsWhere } from '../access/scope';
 import { AuditService } from '../audit/audit.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { today } from '../batches/batch-scope';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
@@ -207,6 +208,7 @@ export class FeeAccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly notify: NotificationsService,
   ) {}
 
   // ------------------------------------------------------------------ create
@@ -454,6 +456,17 @@ export class FeeAccountsService {
       select: { id: true },
     });
     if (status === 'approved') await this.applyApprovedAmount(tx, accountId, amount);
+    else {
+      await this.notify.notifyRoles(tx, {
+        instituteId: ctx.instituteId,
+        roles: ['super_admin'],
+        category: 'fees',
+        title: 'Discount approval pending',
+        body: `Discount ${fmt(amount)} needs your approval`,
+        data: { discountId: d.id, feeAccountId: accountId },
+        excludeUserId: ctx.userId,
+      });
+    }
     await this.audit.log(
       {
         action: status === 'approved' ? 'discount.applied' : 'discount.requested',

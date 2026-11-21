@@ -72,6 +72,20 @@ export class StaffController {
     return { data: await this.staff.update(ctx, id, dto, req.requestId) };
   }
 
+  @RequirePermissions('staff.update')
+  @Post(':id/password-reset')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Reset link user ke apne email/SMS par. Password kabhi admin ko nahi dikhta',
+  })
+  async passwordReset(
+    @CurrentUser() ctx: AccessContext,
+    @Param('id', uuid()) id: string,
+    @Req() req: Request,
+  ) {
+    return { data: await this.staff.sendPasswordReset(ctx, id, req.requestId) };
+  }
+
   @RequirePermissions('staff.block')
   @Patch(':id/status')
   @ApiOperation({ summary: 'Activate / block. Block par saare sessions band' })

@@ -152,6 +152,14 @@ export class StudentsService {
     if (q.branchId) filters.push({ homeBranchId: q.branchId });
     if (q.batchId)
       filters.push({ enrollments: { some: { batchId: q.batchId, status: 'active' } } });
+    if (q.courseId)
+      filters.push({
+        enrollments: {
+          some: { status: 'active', batch: { courses: { some: { courseId: q.courseId } } } },
+        },
+      });
+    if (q.status === 'active') filters.push({ enrollments: { some: { status: 'active' } } });
+    if (q.status === 'inactive') filters.push({ enrollments: { none: { status: 'active' } } });
     if (q.q) {
       filters.push({
         OR: [

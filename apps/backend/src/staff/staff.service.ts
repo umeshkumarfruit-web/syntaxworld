@@ -4,7 +4,7 @@ import type { AccessContext } from '../access/access-context';
 import { assertBranchInScope, branchIdsWhere } from '../access/scope';
 import { AuditService } from '../audit/audit.service';
 import { generatePassword, hashPassword } from '../auth/password';
-import { normalizePhone } from '../auth/auth.service';
+import { AuthService, normalizePhone } from '../auth/auth.service';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
 import { PrismaService } from '../database/prisma.service';
@@ -53,6 +53,7 @@ export class StaffService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly auth: AuthService,
   ) {}
 
   private view(ctx: AccessContext, s: StaffRow) {
@@ -306,6 +307,14 @@ export class StaffService {
       );
     });
     return this.get(ctx, id);
+  }
+
+  /** Staff ko reset link bhejna (SA: koi bhi staff; BA: sirf apni branch ke trainers). Khud ke liye nahi. */
+  async sendPasswordReset(ctx: AccessContext, id: string, requestId?: string) {
+    if (id === ctx.userId) throw forbidden('Use change-password for your own account');
+    const target = await this.get(ctx, id);
+    await this.assertCanManage(ctx, target);
+    return this.auth.sendResetLinkFor(ctx, id, requestId);
   }
 
   /** Branch Admin sirf trainers ko manage kar sakta hai (doosre admins / super admin ko nahi) */

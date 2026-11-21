@@ -42,7 +42,9 @@ export function buildPdf(lines: PdfLine[]): Buffer {
     ops.push(`BT /${font} ${size} Tf ${M} ${y.toFixed(1)} Td (${pdfText(l.text)}) Tj ET`);
     if (l.right) {
       const x = W - M - approxWidth(l.right, size);
-      ops.push(`BT /${font} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfText(l.right)}) Tj ET`);
+      ops.push(
+        `BT /${font} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfText(l.right)}) Tj ET`,
+      );
     }
   }
   const content = ops.join('\n');
