@@ -78,7 +78,7 @@ export default function AnnouncementsPage() {
     setBusy(true);
     try {
       await api(`/announcements/${edit.id}`, { method: 'PATCH', body: { title: edit.title, body: edit.body } });
-      toast('Update ho gaya');
+      toast('Updated');
       setEdit(null);
       list.reload();
     } catch (err) {
@@ -93,7 +93,7 @@ export default function AnnouncementsPage() {
     setBusy(true);
     try {
       await api(`/announcements/${del.id}`, { method: 'DELETE' });
-      toast('Hata diya');
+      toast('Deleted');
       setDel(null);
       list.reload();
     } catch (err) {

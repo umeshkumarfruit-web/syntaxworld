@@ -67,7 +67,7 @@ function BatchList() {
           </Button>
           {courseId && (
             <Link href="/batches" className="self-center text-sm text-indigo">
-              Course filter hatayein
+              Clear course filter
             </Link>
           )}
         </form>

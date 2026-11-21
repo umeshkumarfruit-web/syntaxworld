@@ -126,7 +126,7 @@ export default function StaffDetailPage() {
             ))}
           {can(me, 'staff.update') && st.status === 'active' && (
             <Button variant="ghost" onClick={() => setConfirm('reset')}>
-              Password reset link bhejein
+              Send password reset link
             </Button>
           )}
         </div>
@@ -324,7 +324,7 @@ export default function StaffDetailPage() {
         </Card>
       )}
       {tab === 'changes' && (
-        <Card title="Is account par hue changes">
+        <Card title="Changes to this account">
           <ActivityList filters={{ entityId: st.id }} />
         </Card>
       )}
@@ -373,20 +373,20 @@ export default function StaffDetailPage() {
       />
       <ConfirmDialog
         open={confirm === 'reset'}
-        title="Reset link bhejein?"
+        title="Send reset link?"
         message={`A link will be sent to ${st.email ?? st.phone} (valid for 15 minutes). You will never see the password.`}
         busy={busy}
         onClose={() => setConfirm(null)}
         onConfirm={() =>
           run(
             () => api<{ data: { channel: string } }>(`/staff/${st.id}/password-reset`, { method: 'POST' }),
-            'Reset link bhej diya',
+            'Reset link sent',
           )
         }
       />
       <ConfirmDialog
         open={typeof confirm === 'object' && confirm !== null}
-        title="Role hatayein?"
+        title="Remove role?"
         message={
           typeof confirm === 'object' && confirm
             ? `${confirm.label} will be removed. The user loses access to that branch.`

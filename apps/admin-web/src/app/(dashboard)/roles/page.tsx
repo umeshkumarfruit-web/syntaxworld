@@ -61,7 +61,7 @@ export default function RolesPage() {
                           {rs.map((r) => (
                             <td key={r.id} className="text-center">
                               {r.permissions.includes(p.key) ? (
-                                <span className="text-success" aria-label="haan">
+                                <span className="text-success" aria-label="yes">
                                   ✓
                                 </span>
                               ) : (

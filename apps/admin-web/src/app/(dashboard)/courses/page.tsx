@@ -66,7 +66,7 @@ export default function CoursesPage() {
             setSearch(q.trim());
           }}
         >
-          <Input className="max-w-xs" placeholder="Title ya code" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input className="max-w-xs" placeholder="Title or code" value={q} onChange={(e) => setQ(e.target.value)} />
           <Select className="max-w-40" value={status} onChange={(e) => (setPage(1), setStatus(e.target.value))}>
             <option value="">All statuses</option>
             <option value="published">Published</option>

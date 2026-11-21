@@ -149,7 +149,7 @@ function CollectForm({ accountId, balance, onDone }: { accountId: string; balanc
   }
 
   return (
-    <Card title="Fees lein">
+    <Card title="Collect fee">
       <form onSubmit={submit} className="space-y-4">
         <Field label="Amount (₹)" hint={`Balance: ₹${balance}`}>
           <Input
@@ -188,7 +188,7 @@ function CollectForm({ accountId, balance, onDone }: { accountId: string; balanc
           <Alert tone="success">
             {last.receiptNo} · ₹{last.amount} mil gaye.{' '}
             <a className="underline" href={`/api/proxy/payments/${last.id}/receipt.pdf`} target="_blank" rel="noopener">
-              Receipt kholein
+              Open receipt
             </a>
           </Alert>
         )}

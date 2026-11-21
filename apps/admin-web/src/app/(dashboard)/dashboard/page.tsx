@@ -69,7 +69,7 @@ export default function DashboardPage() {
   const notices = useLoad(
     () =>
       api<{ data: Notice[] }>(
-        can(me, 'announcements.create') ? '/announcements?pageSize=5' : '/me/announcements?pageSize=5',
+        can(me, 'announcements.create') ? '/announcements?status=published&pageSize=5' : '/me/announcements?pageSize=5',
       ).then((r) => r.data.slice(0, 5)),
     [],
   );

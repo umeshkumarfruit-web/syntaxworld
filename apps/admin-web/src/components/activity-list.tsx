@@ -65,7 +65,7 @@ export function ActivityList({
               <Td>
                 {(r.before != null || r.after != null) && (
                   <button className="text-xs text-indigo" onClick={() => setOpen(open === r.id ? null : r.id)}>
-                    {open === r.id ? 'Chhupayein' : 'Details'}
+                    {open === r.id ? 'Hide' : 'Details'}
                   </button>
                 )}
               </Td>

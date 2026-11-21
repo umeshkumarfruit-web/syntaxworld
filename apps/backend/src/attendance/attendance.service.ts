@@ -897,7 +897,7 @@ export class AttendanceService {
       month: q.month,
       from: first,
       to: end,
-      note: 'Working days = Sunday aur holidays chhod kar (aaj tak)',
+      note: 'Working days exclude Sundays and holidays (up to today)',
       staff: staff.map((s) => {
         const branchIds = s.user.roles.map((r) => r.branchId);
         const work = days.filter(

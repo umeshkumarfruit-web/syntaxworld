@@ -222,7 +222,7 @@ export default function StaffAttendancePage() {
                   `staff-attendance-${monthly.data.month}`,
                   [
                     'Code',
-                    'Naam',
+                    'Name',
                     'Role',
                     'Branch',
                     'Working days',

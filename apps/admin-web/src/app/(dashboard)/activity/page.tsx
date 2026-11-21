@@ -67,7 +67,7 @@ export default function ActivityPage() {
             </Select>
           </Field>
           <Field label="Record type">
-            <Input value={form.entityType} onChange={set('entityType')} placeholder="jaise payment" />
+            <Input value={form.entityType} onChange={set('entityType')} placeholder="e.g. payment" />
           </Field>
           <Field label="From">
             <Input type="date" value={form.from} onChange={set('from')} />

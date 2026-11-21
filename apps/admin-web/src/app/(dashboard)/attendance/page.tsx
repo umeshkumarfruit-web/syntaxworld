@@ -240,7 +240,7 @@ function SessionModal({ id, onClose }: { id: string; onClose: () => void }) {
                   Cancel
                 </Button>
                 <Button onClick={correct} disabled={busy || reason.trim().length < 3}>
-                  Correction save
+                  Save correction
                 </Button>
               </div>
             </div>

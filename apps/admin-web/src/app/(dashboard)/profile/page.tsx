@@ -52,7 +52,7 @@ export default function ProfilePage() {
             <dd>{me.roles.map((r) => (r.branch ? `${r.name} (${r.branch.code})` : r.name)).join(', ')}</dd>
           </dl>
         </Card>
-        <Card title="Password badlein">
+        <Card title="Change password">
           <form onSubmit={submit} className="space-y-4">
             <Field label="Current password">
               <Input

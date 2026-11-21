@@ -301,7 +301,7 @@ export default function FinancePage() {
                                   kind: 'refund',
                                   id: r.id,
                                   action: 'approve',
-                                  label: 'Refund approve',
+                                  label: 'Approve refund',
                                 })
                               }
                             >
@@ -314,7 +314,7 @@ export default function FinancePage() {
                                   kind: 'refund',
                                   id: r.id,
                                   action: 'reject',
-                                  label: 'Refund reject',
+                                  label: 'Reject refund',
                                 })
                               }
                             >
@@ -330,7 +330,7 @@ export default function FinancePage() {
                                 kind: 'refund',
                                 id: r.id,
                                 action: 'mark-paid',
-                                label: 'Refund paid',
+                                label: 'Mark refund paid',
                               })
                             }
                           >
@@ -378,7 +378,7 @@ export default function FinancePage() {
                                   kind: 'discount',
                                   id: x.id,
                                   action: 'approve',
-                                  label: 'Discount approve',
+                                  label: 'Approve discount',
                                 })
                               }
                             >
@@ -391,7 +391,7 @@ export default function FinancePage() {
                                   kind: 'discount',
                                   id: x.id,
                                   action: 'reject',
-                                  label: 'Discount reject',
+                                  label: 'Reject discount',
                                 })
                               }
                             >

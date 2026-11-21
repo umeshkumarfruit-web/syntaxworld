@@ -50,7 +50,7 @@ async function uploadFile(file: File): Promise<string> {
   fd.append('file', file);
   const r = await fetch('/api/proxy/files', { method: 'POST', body: fd, headers: { 'x-csrf': '1' } });
   const j = (await r.json().catch(() => ({}))) as { data?: { id: string }; error?: { message?: string } };
-  if (!r.ok || !j.data) throw new Error(j.error?.message ?? `Upload fail (${r.status})`);
+  if (!r.ok || !j.data) throw new Error(j.error?.message ?? `Upload failed (${r.status})`);
   return j.data.id;
 }
 

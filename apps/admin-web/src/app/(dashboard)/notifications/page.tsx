@@ -157,7 +157,7 @@ export default function NotificationsPage() {
                               onChange={() => toggle(p)}
                               aria-label={`${cat} ${ch}`}
                             />
-                            {!p.delivered && <div className="text-[10px] text-muted">jald</div>}
+                            {!p.delivered && <div className="text-[10px] text-muted">coming soon</div>}
                           </td>
                         );
                       })}

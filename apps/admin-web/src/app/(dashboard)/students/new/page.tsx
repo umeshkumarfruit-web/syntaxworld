@@ -174,7 +174,7 @@ export default function AdmissionPage() {
             )}
             <div className="flex flex-wrap gap-2">
               <Link href={`/students/${done.student.id}`}>
-                <Button>Profile kholein</Button>
+                <Button>Open profile</Button>
               </Link>
               {done.feeAccountId && (
                 <Link href={`/fees/${done.feeAccountId}`}>
@@ -285,7 +285,7 @@ export default function AdmissionPage() {
                 <>
                   <Field label="Discount">
                     <Select value={f.discKind} onChange={set('discKind')}>
-                      <option value="">Nahi</option>
+                      <option value="">None</option>
                       <option value="percent">% percent</option>
                       <option value="flat">₹ flat</option>
                     </Select>
@@ -316,7 +316,7 @@ export default function AdmissionPage() {
               )}
               {can(me, 'fees.collect') && f.feePlanId && (
                 <>
-                  <Field label="Pehli payment (₹, optional)">
+                  <Field label="First payment (₹, optional)">
                     <Input type="number" min="1" step="0.01" value={f.payAmount} onChange={set('payAmount')} />
                   </Field>
                   {f.payAmount && (

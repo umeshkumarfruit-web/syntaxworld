@@ -230,7 +230,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-card px-4 py-3 md:px-8">
               <button
                 className="rounded-lg border border-line px-2.5 py-1.5 lg:hidden"
-                aria-label="Menu kholein"
+                aria-label="Open menu"
                 onClick={() => setMenuOpen(true)}
               >
                 ☰
@@ -241,7 +241,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <div className="ml-auto flex items-center gap-2 text-sm">
                 <button
                   className="rounded-lg border border-line px-2.5 py-1.5"
-                  aria-label="Theme badlein"
+                  aria-label="Toggle theme"
                   title="Light / dark"
                   onClick={() => {
                     const t = theme === 'dark' ? 'light' : 'dark';

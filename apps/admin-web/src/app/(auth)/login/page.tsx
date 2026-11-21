@@ -52,7 +52,7 @@ function LoginForm() {
       <Field label="Institute">
         <Input value={slug} onChange={(e) => setSlug(e.target.value)} required autoComplete="organization" />
       </Field>
-      <Field label="Email ya phone">
+      <Field label="Email or phone">
         <Input
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
