@@ -2,6 +2,12 @@ import { Module } from '@nestjs/common';
 import { FeeAccountsService } from './fee-accounts.service';
 import { FeePlansService } from './fee-plans.service';
 import {
+  CashClosingsController,
+  PaymentsController,
+  RefundsController,
+} from './payments.controller';
+import { PaymentsService } from './payments.service';
+import {
   DiscountsController,
   FeeAccountsController,
   FeeInstallmentsController,
@@ -11,7 +17,7 @@ import {
   StudentFeesController,
 } from './fees.controller';
 
-/** Fee plans, fee accounts + EMI, discounts, dues. Payments/receipts/refunds: Step 3b */
+/** Fee plans, fee accounts + EMI, discounts, dues. Payments, receipts, refunds, cash closing (Step 3b) */
 @Module({
   controllers: [
     FeePlansController,
@@ -21,8 +27,11 @@ import {
     FeesController,
     StudentFeesController,
     MyFeesController,
+    PaymentsController,
+    RefundsController,
+    CashClosingsController,
   ],
-  providers: [FeePlansService, FeeAccountsService],
+  providers: [FeePlansService, FeeAccountsService, PaymentsService],
   exports: [FeeAccountsService],
 })
 export class FeesModule {}

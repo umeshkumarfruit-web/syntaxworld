@@ -41,5 +41,5 @@ Saari amounts **rupaye (INR)** mein, 2 decimal tak (paise), API mein string: `"2
 ## Tests
 `test/fees.e2e-spec.ts`: 9 tests. Plan validation, EMI copy, rollback, discount limit/approval, ek saath 3 requests par sirf 1 pending, purane enrollment ko plan, overdue/dues/summary, reschedule, student/tenant/branch isolation, DB CHECK.
 
-## Abhi baaki (Step 3b)
+## Step 3b (ho gaya) - dekhein `03b-payments-refunds-cash.md`
 Payment lena (cash/UPI, `Idempotency-Key`), EMI allocation (purani EMI pehle), receipt number, void, refund, cash closing. Discounts par `Idempotency-Key` abhi nahi hai; duplicate se bachav row lock aur "ek pending" niyam se hota hai.
