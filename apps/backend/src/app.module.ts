@@ -13,6 +13,7 @@ import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
 import { StudentsModule } from './students/students.module';
 import { AcademicModule } from './batches/academic.module';
+import { FeesModule } from './fees/fees.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { SwThrottlerGuard } from './auth/guards/sw-throttler.guard';
@@ -57,6 +58,7 @@ import { HealthModule } from './health/health.module';
     UsersModule,
     StudentsModule,
     AcademicModule,
+    FeesModule,
   ],
   providers: [
     // Order zaroori hai: rate limit -> login check -> permission check

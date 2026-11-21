@@ -3,10 +3,13 @@ import type { AccessContext } from '../access/access-context';
 import { assertBranchInScope, branchIdsWhere } from '../access/scope';
 import { AuditService } from '../audit/audit.service';
 import { batchScopeWhere } from '../batches/batch-scope';
+import { FeeAccountsService } from '../fees/fee-accounts.service';
+import { parseYmd } from '../fees/money';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
 import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
+import type { CreateFeeAccountDto } from '../fees/fees.dto';
 import type {
   CreateEnrollmentDto,
   EnrollmentListQueryDto,
@@ -56,14 +59,16 @@ function view(e: EnrollmentRow) {
 }
 
 /**
- * Student ko batch mein jodna. Fee plan + EMI schedule Step 3 (fees module) mein
- * isi enrollment se judega - tab tak feeAccount null rehta hai.
+ * Student ko batch mein jodna. feePlanId diya ho toh usi transaction mein fee account +
+ * EMI schedule (aur optional discount) banta hai - kuch bhi fail hua toh poora rollback.
+ * Purane enrollments (bina fee account) ko POST /enrollments/{id}/fee-account se joda jaata hai.
  */
 @Injectable()
 export class EnrollmentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly feeAccounts: FeeAccountsService,
   ) {}
 
   private scopeWhere(ctx: AccessContext): Prisma.StudentEnrollmentWhereInput {
@@ -116,6 +121,12 @@ export class EnrollmentsService {
   }
 
   async create(ctx: AccessContext, dto: CreateEnrollmentDto, requestId?: string) {
+    if (dto.discount && !dto.feePlanId) {
+      throw ApiError.unprocessable('FEE_PLAN_REQUIRED', 'A discount needs a feePlanId');
+    }
+    if (dto.discount && !ctx.permissions.has('fees.discount.apply')) {
+      throw ApiError.forbidden();
+    }
     // Batch actor ke scope mein (BA: apni branch)
     const batch = await this.prisma.batch.findFirst({
       where: { AND: [batchScopeWhere(ctx), { id: dto.batchId }] },
@@ -174,6 +185,23 @@ export class EnrollmentsService {
         });
         enrollmentId = e.id;
       }
+      if (dto.feePlanId) {
+        const accountId = await this.feeAccounts.createInTx(
+          tx,
+          ctx,
+          {
+            enrollmentId,
+            branchId: batch.branchId,
+            batchId: batch.id,
+            feePlanId: dto.feePlanId,
+            scheduleFrom: parseYmd(new Date().toISOString().slice(0, 10)),
+          },
+          requestId,
+        );
+        if (dto.discount) {
+          await this.feeAccounts.applyDiscountInTx(tx, ctx, accountId, dto.discount, requestId);
+        }
+      }
       await this.audit.log(
         {
           action: existing ? 'enrollment.reactivated' : 'enrollment.created',
@@ -188,6 +216,39 @@ export class EnrollmentsService {
         tx,
       );
       return enrollmentId;
+    });
+    return view(await this.getScoped(ctx, id));
+  }
+
+  /** Pehle se bane enrollment (bina fee account) ko fee plan se jodna */
+  async attachFeePlan(
+    ctx: AccessContext,
+    id: string,
+    dto: CreateFeeAccountDto,
+    requestId?: string,
+  ) {
+    const e = await this.prisma.studentEnrollment.findFirst({
+      where: { AND: [this.scopeWhere(ctx), { id }] },
+      select: { id: true, status: true, branchId: true, batchId: true, enrolledOn: true },
+    });
+    if (!e) throw ApiError.notFound('Enrollment not found');
+    if (e.status !== 'active') {
+      throw ApiError.unprocessable('ENROLLMENT_NOT_ACTIVE', `Enrollment is ${e.status}`);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM student_enrollments WHERE id = ${id}::uuid FOR UPDATE`;
+      await this.feeAccounts.createInTx(
+        tx,
+        ctx,
+        {
+          enrollmentId: e.id,
+          branchId: e.branchId,
+          batchId: e.batchId,
+          feePlanId: dto.feePlanId,
+          scheduleFrom: dto.scheduleFrom ? parseYmd(dto.scheduleFrom) : e.enrolledOn,
+        },
+        requestId,
+      );
     });
     return view(await this.getScoped(ctx, id));
   }

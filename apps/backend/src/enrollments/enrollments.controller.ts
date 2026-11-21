@@ -13,6 +13,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import type { AccessContext } from '../access/access-context';
 import { CurrentUser, RequirePermissions } from '../common/decorators';
+import { CreateFeeAccountDto } from '../fees/fees.dto';
 import {
   CreateEnrollmentDto,
   EnrollmentListQueryDto,
@@ -29,7 +30,8 @@ export class EnrollmentsController {
   @RequirePermissions('enrollments.create')
   @Post()
   @ApiOperation({
-    summary: 'Student ko batch mein jodna. Capacity check; fee plan Step 3 (fees module) se judega',
+    summary:
+      'Student ko batch mein jodna. feePlanId (+ discount) diya ho toh fee account + EMI ek hi transaction mein',
   })
   async create(
     @CurrentUser() ctx: AccessContext,
@@ -44,6 +46,21 @@ export class EnrollmentsController {
   @ApiOperation({ summary: '?branchId&batchId&studentId&status' })
   list(@CurrentUser() ctx: AccessContext, @Query() q: EnrollmentListQueryDto) {
     return this.enrollments.list(ctx, q);
+  }
+
+  @RequirePermissions('fees.reschedule')
+  @Post(':id/fee-account')
+  @ApiOperation({
+    summary:
+      'Purane enrollment ko fee plan se jodna. EMI dates scheduleFrom (default: enrolledOn) se',
+  })
+  async attachFeePlan(
+    @CurrentUser() ctx: AccessContext,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: CreateFeeAccountDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.enrollments.attachFeePlan(ctx, id, dto, req.requestId) };
   }
 
   @RequirePermissions('enrollments.update')

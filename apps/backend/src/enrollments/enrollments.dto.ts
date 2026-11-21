@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsOptional, IsString, IsUUID, MaxLength, ValidateNested } from 'class-validator';
+import { DiscountInputDto } from '../fees/fees.dto';
 import { PageQueryDto } from '../common/pagination';
 
 export class CreateEnrollmentDto {
@@ -10,6 +12,24 @@ export class CreateEnrollmentDto {
   @ApiProperty()
   @IsUUID()
   batchId: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Batch ke course ka fee plan. Diya ho toh usi transaction mein fee account + EMI banta hai',
+  })
+  @IsOptional()
+  @IsUUID()
+  feePlanId?: string;
+
+  @ApiPropertyOptional({
+    type: DiscountInputDto,
+    description:
+      'feePlanId ke saath hi. Limit se zyada ho toh 422 (baad mein approval ke liye bhejein)',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DiscountInputDto)
+  discount?: DiscountInputDto;
 }
 
 export class EnrollmentListQueryDto extends PageQueryDto {
