@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { CourseModal, type CourseForm } from '@/components/academic-forms';
 import { Skeleton } from '@/components/ui/overlay';
 import { Alert, Button, Card, Input, Money, PageTitle, Pager, Select, StatusChip, Table, Td } from '@/components/ui';
 import { api, type Paged, qs } from '@/lib/api';
@@ -25,6 +26,7 @@ export default function CoursesPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [form, setForm] = useState<CourseForm | null>(null);
   const list = useLoad(
     () => api<Paged<Course>>(`/courses${qs({ q: search, status, page, pageSize: 20 })}`),
     [search, status, page],
@@ -41,7 +43,20 @@ export default function CoursesPage() {
 
   return (
     <>
-      <PageTitle title="Courses" />
+      <PageTitle
+        title="Courses"
+        action={
+          can(me, 'courses.create') && (
+            <Button
+              onClick={() =>
+                setForm({ code: '', title: '', description: '', baseFee: '', durationDays: '', status: 'draft' })
+              }
+            >
+              Naya course
+            </Button>
+          )
+        }
+      />
       <Card>
         <form
           className="mb-4 flex flex-wrap gap-2"
@@ -67,7 +82,7 @@ export default function CoursesPage() {
           <Skeleton />
         ) : (
           <Table
-            head={['Code', 'Course', 'Base fee', 'Duration', 'Modules', 'Batches', 'Active students', 'Status']}
+            head={['Code', 'Course', 'Base fee', 'Duration', 'Modules', 'Batches', 'Active students', 'Status', '']}
             empty={list.data?.data.length === 0}
           >
             {list.data?.data.map((c) => (
@@ -88,15 +103,45 @@ export default function CoursesPage() {
                 <Td>
                   <StatusChip status={c.status} />
                 </Td>
+                <Td>
+                  {can(me, 'courses.update') && (
+                    <button
+                      className="text-xs text-indigo"
+                      onClick={() =>
+                        setForm({
+                          id: c.id,
+                          code: c.code,
+                          title: c.title,
+                          description: '',
+                          baseFee: c.baseFee,
+                          durationDays: c.durationDays ? String(c.durationDays) : '',
+                          status: c.status,
+                        })
+                      }
+                    >
+                      Edit
+                    </button>
+                  )}
+                </Td>
               </tr>
             ))}
           </Table>
         )}
         {list.data && <Pager {...list.data.meta} onPage={setPage} />}
         <p className="mt-3 text-xs text-muted">
-          Course banana/edit karna, modules aur content (LMS) agle phase mein UI mein aayega; API pehle se hai.
+          Course banana/edit sirf Super Admin. Modules aur content (LMS) agle phase mein.
         </p>
       </Card>
+      {form && (
+        <CourseModal
+          initial={form}
+          onClose={() => setForm(null)}
+          onSaved={() => {
+            setForm(null);
+            list.reload();
+          }}
+        />
+      )}
     </>
   );
 }

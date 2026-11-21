@@ -1,0 +1,279 @@
+'use client';
+
+import { useState } from 'react';
+import { Modal, useToast } from '@/components/ui/overlay';
+import { Alert, Button, Field, Input, Select } from '@/components/ui';
+import { api, type Paged } from '@/lib/api';
+import type { Branch } from '@/lib/types';
+import { useLoad } from '@/lib/use-load';
+
+export type CourseForm = {
+  id?: string;
+  code: string;
+  title: string;
+  description: string;
+  baseFee: string;
+  durationDays: string;
+  status: string;
+};
+
+/** Course create/edit (Super Admin). Fee string mein jaati hai, hisaab backend karta hai. */
+export function CourseModal({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial: CourseForm;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [f, setF] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const set = (k: keyof CourseForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+
+  async function save() {
+    setBusy(true);
+    setError('');
+    const body = {
+      title: f.title.trim(),
+      ...(f.description.trim() ? { description: f.description.trim() } : {}),
+      baseFee: Number(f.baseFee),
+      ...(f.durationDays ? { durationDays: Number(f.durationDays) } : {}),
+      status: f.status,
+    };
+    try {
+      if (f.id) await api(`/courses/${f.id}`, { method: 'PATCH', body });
+      else await api('/courses', { method: 'POST', body: { ...body, code: f.code.trim().toUpperCase() } });
+      toast(f.id ? 'Course update ho gaya' : 'Course ban gaya');
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open title={f.id ? `Course edit: ${f.code}` : 'Naya course'} onClose={onClose}>
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Code (A-Z, 0-9, -)">
+            <Input value={f.code} onChange={set('code')} disabled={!!f.id} maxLength={20} />
+          </Field>
+          <Field label="Status">
+            <Select value={f.status} onChange={set('status')}>
+              <option value="draft">Draft</option>
+              <option value="published">Published</option>
+              <option value="archived">Archived</option>
+            </Select>
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Title">
+              <Input value={f.title} onChange={set('title')} maxLength={200} />
+            </Field>
+          </div>
+          <Field label="Base fee (₹)">
+            <Input type="number" min="0" step="0.01" value={f.baseFee} onChange={set('baseFee')} />
+          </Field>
+          <Field label="Duration (din)">
+            <Input type="number" min="1" value={f.durationDays} onChange={set('durationDays')} />
+          </Field>
+          <div className="sm:col-span-2">
+            <Field label="Description">
+              <Input value={f.description} onChange={set('description')} maxLength={2000} />
+            </Field>
+          </div>
+        </div>
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={busy || !f.code || f.title.trim().length < 2 || f.baseFee === ''}>
+            Save
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+const DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as const;
+
+export type BatchForm = {
+  id?: string;
+  branchId: string;
+  code: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  capacity: string;
+  days: string[];
+  start: string;
+  end: string;
+  status: string;
+  courseIds: string[];
+};
+
+/** Batch create/edit. Branch scope backend check karta hai (doosri branch = 403). */
+export function BatchModal({
+  initial,
+  onClose,
+  onSaved,
+}: {
+  initial: BatchForm;
+  onClose: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const toast = useToast();
+  const [f, setF] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const branches = useLoad(() => api<Paged<Branch>>('/branches?pageSize=100').then((r) => r.data), []);
+  const courses = useLoad(
+    () =>
+      api<Paged<{ id: string; code: string; title: string; status: string }>>('/courses?pageSize=100').then(
+        (r) => r.data,
+      ),
+    [],
+  );
+  const set = (k: keyof BatchForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const toggle = (k: 'days' | 'courseIds', v: string) =>
+    setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
+
+  async function save() {
+    setBusy(true);
+    setError('');
+    const schedule = f.days.length && f.start && f.end ? { days: f.days, start: f.start, end: f.end } : undefined;
+    const common = {
+      name: f.name.trim(),
+      ...(f.endDate ? { endDate: f.endDate } : {}),
+      ...(f.capacity ? { capacity: Number(f.capacity) } : {}),
+      ...(schedule ? { schedule } : {}),
+      courseIds: f.courseIds,
+    };
+    try {
+      let id = f.id;
+      if (id) {
+        await api(`/batches/${id}`, { method: 'PATCH', body: { ...common, status: f.status } });
+      } else {
+        const r = await api<{ data: { id: string } }>('/batches', {
+          method: 'POST',
+          body: { ...common, branchId: f.branchId, code: f.code.trim().toUpperCase(), startDate: f.startDate },
+        });
+        id = r.data.id;
+      }
+      toast(f.id ? 'Batch update ho gaya' : 'Batch ban gaya');
+      onSaved(id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open wide title={f.id ? `Batch edit: ${f.code}` : 'Naya batch'} onClose={onClose}>
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Branch">
+            <Select value={f.branchId} onChange={set('branchId')} disabled={!!f.id}>
+              <option value="">Chunein</option>
+              {branches.data?.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.code} · {b.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Code">
+            <Input value={f.code} onChange={set('code')} disabled={!!f.id} maxLength={20} />
+          </Field>
+          <Field label="Naam">
+            <Input value={f.name} onChange={set('name')} maxLength={120} />
+          </Field>
+          <Field label="Start date">
+            <Input type="date" value={f.startDate} onChange={set('startDate')} disabled={!!f.id} />
+          </Field>
+          <Field label="End date">
+            <Input type="date" value={f.endDate} onChange={set('endDate')} />
+          </Field>
+          <Field label="Capacity">
+            <Input type="number" min="1" value={f.capacity} onChange={set('capacity')} />
+          </Field>
+          <Field label="Class start">
+            <Input type="time" value={f.start} onChange={set('start')} />
+          </Field>
+          <Field label="Class end">
+            <Input type="time" value={f.end} onChange={set('end')} />
+          </Field>
+          {f.id && (
+            <Field label="Status">
+              <Select value={f.status} onChange={set('status')}>
+                <option value="upcoming">Upcoming</option>
+                <option value="running">Running</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </Select>
+            </Field>
+          )}
+        </div>
+        <Field label="Din">
+          <div className="flex flex-wrap gap-1">
+            {DAYS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => toggle('days', d)}
+                className={`rounded-md border px-2 py-1 text-xs ${f.days.includes(d) ? 'border-indigo bg-indigo text-white' : 'border-line'}`}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Courses">
+          <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
+            {courses.data
+              ?.filter((c) => c.status !== 'archived' || f.courseIds.includes(c.id))
+              .map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => toggle('courseIds', c.id)}
+                  className={`rounded-md border px-2 py-1 text-xs ${f.courseIds.includes(c.id) ? 'border-indigo bg-indigo text-white' : 'border-line'}`}
+                >
+                  {c.code} · {c.title}
+                </button>
+              ))}
+          </div>
+        </Field>
+        {error && <Alert>{error}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={busy || !f.branchId || !f.code || f.name.trim().length < 2 || !f.startDate}>
+            Save
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+export const emptyBatch = (): BatchForm => ({
+  branchId: '',
+  code: '',
+  name: '',
+  startDate: '',
+  endDate: '',
+  capacity: '',
+  days: [],
+  start: '',
+  end: '',
+  status: 'upcoming',
+  courseIds: [],
+});

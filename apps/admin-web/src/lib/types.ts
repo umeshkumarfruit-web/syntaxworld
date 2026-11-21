@@ -100,7 +100,7 @@ export type StaffMember = {
   id: string;
   employeeCode: string;
   fullName: string;
-  staffType: 'branch_admin' | 'trainer';
+  staffType: 'branch_admin' | 'trainer' | 'receptionist' | 'accountant';
   subjects: string | null;
   joinedOn: string | null;
   email: string | null;

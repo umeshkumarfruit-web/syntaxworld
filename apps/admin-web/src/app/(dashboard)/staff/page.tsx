@@ -11,7 +11,7 @@ import { can, useMe } from '@/lib/session-context';
 import type { Branch, StaffMember } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
-type Kind = 'branch_admin' | 'trainer';
+type Kind = 'branch_admin' | 'trainer' | 'receptionist' | 'accountant';
 
 function CreateStaff({
   branches,
@@ -66,6 +66,8 @@ function CreateStaff({
         <Select value={staffType} onChange={(e) => setType(e.target.value as Kind)}>
           {can(me, 'roles.assign') && <option value="branch_admin">Branch Admin</option>}
           <option value="trainer">Trainer</option>
+          <option value="receptionist">Receptionist</option>
+          <option value="accountant">Accountant</option>
         </Select>
       </Field>
       <Field label="Branch">
@@ -103,7 +105,9 @@ function StaffList() {
   const me = useMe();
   const toast = useToast();
   const sp = useSearchParams();
-  const [kind, setKind] = useState<Kind>((sp.get('create') as Kind) ?? 'branch_admin');
+  const [kind, setKind] = useState<Kind>(
+    (sp.get('create') as Kind) ?? (can(me, 'roles.assign') ? 'branch_admin' : 'trainer'),
+  );
   const [branchId, setBranchId] = useState(sp.get('branchId') ?? '');
   const [status, setStatus] = useState('');
   const [q, setQ] = useState('');
@@ -126,7 +130,7 @@ function StaffList() {
   return (
     <>
       <PageTitle
-        title="Admins & Trainers"
+        title="Staff & Employees"
         action={can(me, 'staff.create') && <Button onClick={() => setCreating(true)}>+ Naya account</Button>}
       />
       <Tabs
@@ -135,6 +139,8 @@ function StaffList() {
         tabs={[
           { key: 'branch_admin', label: 'Branch Admins' },
           { key: 'trainer', label: 'Trainers' },
+          { key: 'receptionist', label: 'Receptionists' },
+          { key: 'accountant', label: 'Accountants' },
         ]}
       />
       <Card>

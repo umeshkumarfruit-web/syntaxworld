@@ -27,16 +27,18 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Organisation',
     items: [
       { href: '/branches', label: 'Branches', perm: 'branches.read' },
-      { href: '/staff', label: 'Admins & Trainers', perm: 'staff.read' },
+      { href: '/staff', label: 'Staff & Employees', perm: 'staff.read' },
       { href: '/roles', label: 'Roles & Permissions', perm: 'roles.read' },
     ],
   },
   {
     group: 'Academics',
     items: [
+      { href: '/students/new', label: 'New admission', perm: 'students.create' },
       { href: '/students', label: 'Students', perm: 'students.read' },
       { href: '/courses', label: 'Courses', perm: 'courses.read' },
       { href: '/batches', label: 'Batches', perm: 'batches.read' },
+      { href: '/attendance', label: 'Student attendance', perm: 'attendance.read' },
     ],
   },
   {
@@ -52,6 +54,15 @@ const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
+    group: 'Operations',
+    items: [
+      { href: '/staff-attendance', label: 'Staff attendance', perm: 'attendance.staff.read' },
+      { href: '/holidays', label: 'Holidays', perm: 'holidays.manage' },
+      { href: '/announcements', label: 'Announcements', perm: 'announcements.create' },
+      { href: '/expenses', label: 'Expenses', perm: 'expenses.read' },
+    ],
+  },
+  {
     group: 'Monitoring',
     items: [
       { href: '/activity', label: 'Admin activity', perm: 'audit.read' },
@@ -60,7 +71,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-const STAFF_ROLES = ['super_admin', 'branch_admin'];
+const STAFF_ROLES = ['super_admin', 'branch_admin', 'receptionist', 'accountant'];
 
 function applyTheme(t: 'light' | 'dark') {
   document.documentElement.classList.toggle('dark', t === 'dark');
@@ -133,7 +144,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (denied) {
     return (
       <div className="p-10">
-        <p className="mb-4 text-sm">Yeh panel sirf Super Admin aur Branch Admin ke liye hai. Mobile app use karein.</p>
+        <p className="mb-4 text-sm">
+          Yeh panel sirf office staff (Admin, Receptionist, Accountant) ke liye hai. Trainer aur student mobile app use
+          karein.
+        </p>
         <button className="text-indigo underline" onClick={logout}>
           Logout
         </button>
@@ -142,7 +156,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   const isSA = me.roles.some((r) => r.key === 'super_admin');
-  const panel = isSA ? 'Super Admin' : 'Admin';
+  const panel = isSA ? 'Super Admin' : me.roles.some((r) => r.key === 'branch_admin') ? 'Admin' : 'Staff';
   const roleLabel = me.roles.map((r) => (r.branch ? `${r.name} · ${r.branch.code}` : r.name)).join(', ');
   const initials = me.institute.name
     .split(/\s+/)
@@ -176,7 +190,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   key={n.href}
                   href={n.href}
                   className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm ${
-                    path === n.href || path.startsWith(`${n.href}/`)
+                    path === n.href || (path.startsWith(`${n.href}/`) && path !== '/students/new')
                       ? 'bg-white/15 font-medium text-white'
                       : 'text-white/75 hover:bg-white/10'
                   }`}

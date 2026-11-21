@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
+import { BatchModal, emptyBatch } from '@/components/academic-forms';
 import { Skeleton } from '@/components/ui/overlay';
 import { Alert, Button, Card, Input, PageTitle, Pager, Select, StatusChip, Table, Td } from '@/components/ui';
 import { api, type Paged, qs } from '@/lib/api';
 import { date } from '@/lib/format';
+import { can, useMe } from '@/lib/session-context';
 import type { Batch, Branch } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
@@ -20,6 +22,9 @@ function BatchList() {
   const [branchId, setBranchId] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [creating, setCreating] = useState(false);
+  const me = useMe();
+  const router = useRouter();
   const branches = useLoad(() => api<Paged<Branch>>('/branches?pageSize=100').then((r) => r.data), []);
   const list = useLoad(
     () => api<Paged<BatchRow>>(`/batches${qs({ q: search, branchId, status, courseId, page, pageSize: 20 })}`),
@@ -28,7 +33,10 @@ function BatchList() {
 
   return (
     <>
-      <PageTitle title="Batches" />
+      <PageTitle
+        title="Batches"
+        action={can(me, 'batches.create') && <Button onClick={() => setCreating(true)}>Naya batch</Button>}
+      />
       <Card>
         <form
           className="mb-4 flex flex-wrap gap-2"
@@ -95,6 +103,17 @@ function BatchList() {
         )}
         {list.data && <Pager {...list.data.meta} onPage={setPage} />}
       </Card>
+      {creating && (
+        <BatchModal
+          initial={{
+            ...emptyBatch(),
+            branchId: branches.data?.length === 1 ? branches.data[0].id : '',
+            courseIds: courseId ? [courseId] : [],
+          }}
+          onClose={() => setCreating(false)}
+          onSaved={(id) => router.push(`/batches/${id}`)}
+        />
+      )}
     </>
   );
 }

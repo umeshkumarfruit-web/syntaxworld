@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { AdmissionsReport } from '@/components/admissions-report';
 import { Skeleton, Tabs } from '@/components/ui/overlay';
 import { Alert, Button, Card, Field, Input, Money, PageTitle, StatusChip, Table, Td } from '@/components/ui';
 import { api, qs } from '@/lib/api';
@@ -16,7 +17,7 @@ const ymd = (d: Date) =>
 export default function ReportsPage() {
   const me = useMe();
   const money = can(me, 'reports.finance');
-  const [tab, setTab] = useState<'branches' | 'batches' | 'courses'>('branches');
+  const [tab, setTab] = useState<'branches' | 'batches' | 'courses' | 'admissions'>('branches');
   const [from, setFrom] = useState(ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
   const [to, setTo] = useState(ymd(new Date()));
   const [range, setRange] = useState({ from, to });
@@ -73,9 +74,11 @@ export default function ReportsPage() {
       <PageTitle
         title="Reports"
         action={
-          <Button variant="ghost" onClick={exportCsv}>
-            CSV export
-          </Button>
+          tab !== 'admissions' && (
+            <Button variant="ghost" onClick={exportCsv}>
+              CSV export
+            </Button>
+          )
         }
       />
       <Tabs
@@ -85,6 +88,7 @@ export default function ReportsPage() {
           { key: 'branches', label: 'Branch-wise' },
           { key: 'batches', label: 'Batch-wise' },
           { key: 'courses', label: 'Course-wise' },
+          ...(can(me, 'students.read') ? [{ key: 'admissions' as const, label: 'Admissions' }] : []),
         ]}
       />
       {tab === 'branches' && (
@@ -200,9 +204,13 @@ export default function ReportsPage() {
               ))}
             </Table>
           )}
-          <p className="mt-3 text-xs text-muted">Attendance aur result reports M7/LMS ke baad aayenge.</p>
+          <p className="mt-3 text-xs text-muted">
+            Attendance report: Student attendance page · Expenses: Expenses page · Discounts/refunds: Finance page (sab
+            mein CSV).
+          </p>
         </Card>
       )}
+      {tab === 'admissions' && <AdmissionsReport initialFrom={range.from} initialTo={range.to} />}
     </>
   );
 }

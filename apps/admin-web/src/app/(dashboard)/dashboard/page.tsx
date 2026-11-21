@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { BarChart, LineChart, monthLabel } from '@/components/ui/charts';
 import { Empty, Skeleton } from '@/components/ui/overlay';
 import { Alert, Card, Money, PageTitle, StatCard, StatusChip, Table, Td } from '@/components/ui';
-import { api } from '@/lib/api';
+import { api, type Paged, qs } from '@/lib/api';
 import { date, inr } from '@/lib/format';
-import { type BranchSummary, num, type Overview, type Trends } from '@/lib/reports';
+import { ActivityList } from '@/components/activity-list';
+import { type Academic, type BranchSummary, num, type Overview, type Trends } from '@/lib/reports';
 import { can, useMe } from '@/lib/session-context';
 import { useLoad } from '@/lib/use-load';
 
@@ -19,6 +20,12 @@ type Due = {
   feeAccountId: string;
   student: { id: string; studentCode: string; fullName: string };
 };
+
+type Admission = { id: string; studentCode: string; fullName: string; createdAt: string; homeBranch: { code: string } };
+type Holiday = { id: string; holidayDate: string; title: string; branch: { code: string } | null };
+type Notice = { id: string; title: string; publishAt: string; scope: string };
+const ymd = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export default function DashboardPage() {
   const me = useMe();
@@ -39,7 +46,35 @@ export default function DashboardPage() {
         : Promise.resolve([] as Due[]),
     [],
   );
+  const academic = useLoad(
+    () =>
+      can(me, 'reports.academic')
+        ? api<{ data: Academic }>('/reports/academic').then((r) => r.data)
+        : Promise.resolve(null),
+    [],
+  );
+  const recent = useLoad(
+    () =>
+      can(me, 'students.read')
+        ? api<Paged<Admission>>(
+            `/students${qs({ from: ymd(new Date(Date.now() - 30 * 86_400_000)), pageSize: 6 })}`,
+          ).then((r) => r.data)
+        : Promise.resolve(null),
+    [],
+  );
+  const holidays = useLoad(
+    () => api<{ data: Holiday[] }>(`/holidays${qs({ from: ymd(new Date()) })}`).then((r) => r.data.slice(0, 5)),
+    [],
+  );
+  const notices = useLoad(
+    () =>
+      api<{ data: Notice[] }>(
+        can(me, 'announcements.create') ? '/announcements?pageSize=5' : '/me/announcements?pageSize=5',
+      ).then((r) => r.data.slice(0, 5)),
+    [],
+  );
   const o = ov.data;
+  const isSA = me.branchScope === 'all';
   const months = tr.data?.months ?? [];
 
   return (
@@ -54,11 +89,19 @@ export default function DashboardPage() {
       {o && (
         <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              label="Branches"
-              value={String(o.branches.total)}
-              sub={`${o.branches.active} active · ${o.branches.inactive} inactive`}
-            />
+            {isSA ? (
+              <StatCard
+                label="Branches"
+                value={String(o.branches.total)}
+                sub={`${o.branches.active} active · ${o.branches.inactive} inactive`}
+              />
+            ) : (
+              <StatCard
+                label="Employees"
+                value={String(o.employees.receptionists + o.employees.accountants)}
+                sub={`${o.employees.receptionists} reception · ${o.employees.accountants} accounts`}
+              />
+            )}
             <StatCard
               label="Students"
               value={String(o.students.total)}
@@ -90,6 +133,34 @@ export default function DashboardPage() {
                   money
                   sub={`Refunded ${inr(o.finance.refundedTotal)}`}
                 />
+                <StatCard
+                  label="Aaj ka collection"
+                  value={o.finance.collectedToday}
+                  money
+                  sub={`${o.finance.paymentsToday} payments aaj`}
+                />
+                <StatCard
+                  label="Agle 7 din ki EMI"
+                  value={o.finance.upcomingInstallments7d}
+                  money
+                  sub={`${o.finance.upcomingInstallmentCount7d} installments`}
+                />
+              </>
+            )}
+            {o.attendance && (
+              <>
+                <StatCard
+                  label="Aaj student attendance"
+                  value={o.attendance.students.pct == null ? '-' : `${o.attendance.students.pct}%`}
+                  sub={`${o.attendance.students.marked}/${o.attendance.students.batches} batches marked · ${o.attendance.students.absent} absent`}
+                />
+                {o.attendance.staff && (
+                  <StatCard
+                    label="Aaj staff attendance"
+                    value={`${o.attendance.staff.present}/${o.attendance.staff.staff}`}
+                    sub={`${o.attendance.staff.late} late · ${o.attendance.staff.absent} absent · ${o.attendance.staff.onLeave} leave`}
+                  />
+                )}
               </>
             )}
           </div>
@@ -123,7 +194,7 @@ export default function DashboardPage() {
                 />
               )}
             </Card>
-            {br.data && (
+            {br.data && br.data.branches.length > 1 && (
               <>
                 <Card title="Branch-wise students">
                   <BarChart
@@ -143,12 +214,49 @@ export default function DashboardPage() {
                 </Card>
               </>
             )}
-            <Card title="Attendance overview">
-              <Empty
-                text="Attendance module abhi nahi bana"
-                hint="Roadmap M7 mein aayega. Tab tak yahan koi number nahi dikhaya jaata (jhootha data nahi)."
-              />
-            </Card>
+            {o.attendance && (
+              <Card title="Mahine-wise student attendance %">
+                {months.every((m) => m.attendancePct == null) ? (
+                  <Empty text="Abhi tak koi attendance nahi lagi" />
+                ) : (
+                  <BarChart
+                    data={months.map((m) => ({
+                      label: monthLabel(m.month),
+                      value: m.attendancePct ?? 0,
+                      display: m.attendancePct == null ? '-' : `${m.attendancePct}%`,
+                    }))}
+                  />
+                )}
+              </Card>
+            )}
+            {academic.data && (
+              <>
+                <Card title="Course-wise enrollment (active)">
+                  {academic.data.courses.length === 0 ? (
+                    <Empty text="Koi course batch mein nahi" />
+                  ) : (
+                    <BarChart
+                      data={academic.data.courses
+                        .slice(0, 8)
+                        .map((c) => ({ label: c.code, value: c.activeEnrollments }))}
+                    />
+                  )}
+                </Card>
+                <Card title="Batch-wise students (running / upcoming)">
+                  {academic.data.batches.filter((b) => b.status === 'running' || b.status === 'upcoming').length ===
+                  0 ? (
+                    <Empty text="Koi running batch nahi" />
+                  ) : (
+                    <BarChart
+                      data={academic.data.batches
+                        .filter((b) => b.status === 'running' || b.status === 'upcoming')
+                        .slice(0, 10)
+                        .map((b) => ({ label: b.code, value: b.enrolled }))}
+                    />
+                  )}
+                </Card>
+              </>
+            )}
             {money && (
               <Card title="Revenue trend">
                 <LineChart
@@ -161,6 +269,83 @@ export default function DashboardPage() {
               </Card>
             )}
           </div>
+
+          <div className="grid gap-6 xl:grid-cols-3">
+            {recent.data && (
+              <Card
+                title="Recent admissions (30 din)"
+                action={
+                  <Link href="/students" className="text-sm text-indigo">
+                    Sab
+                  </Link>
+                }
+              >
+                {recent.data.length === 0 ? (
+                  <Empty text="Koi naya admission nahi" />
+                ) : (
+                  <ul className="divide-y divide-line text-sm">
+                    {recent.data.map((a) => (
+                      <li key={a.id} className="flex justify-between gap-2 py-2">
+                        <Link href={`/students/${a.id}`} className="text-indigo">
+                          {a.fullName}
+                        </Link>
+                        <span className="text-xs text-muted">
+                          {a.homeBranch.code} · {date(a.createdAt)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            )}
+            <Card title="Aane wali holidays">
+              {!holidays.data ? (
+                <Skeleton rows={3} />
+              ) : holidays.data.length === 0 ? (
+                <Empty text="Koi holiday nahi" />
+              ) : (
+                <ul className="divide-y divide-line text-sm">
+                  {holidays.data.map((h) => (
+                    <li key={h.id} className="flex justify-between gap-2 py-2">
+                      <span>{h.title}</span>
+                      <span className="text-xs text-muted">
+                        {date(h.holidayDate)} · {h.branch?.code ?? 'Sab'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+            <Card title="Announcements">
+              {!notices.data ? (
+                <Skeleton rows={3} />
+              ) : notices.data.length === 0 ? (
+                <Empty text="Koi announcement nahi" />
+              ) : (
+                <ul className="divide-y divide-line text-sm">
+                  {notices.data.map((n) => (
+                    <li key={n.id} className="py-2">
+                      <div>{n.title}</div>
+                      <div className="text-xs text-muted">{date(n.publishAt)}</div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Card>
+          </div>
+
+          {can(me, 'audit.read') && (
+            <Card
+              title="Recent activity"
+              action={
+                <Link href="/activity" className="text-sm text-indigo">
+                  Sab
+                </Link>
+              }
+            >
+              <ActivityList filters={{}} pageSize={6} />
+            </Card>
+          )}
 
           {can(me, 'fees.read') && (
             <Card

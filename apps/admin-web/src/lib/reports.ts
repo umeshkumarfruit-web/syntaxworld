@@ -13,8 +13,25 @@ export type Overview = {
     collectedThisMonth: string;
     pendingFees: string;
     refundedTotal: string;
+    collectedToday: string;
+    paymentsToday: string;
+    upcomingInstallments7d: string;
+    upcomingInstallmentCount7d: string;
   } | null;
-  attendance: null;
+  employees: { receptionists: number; accountants: number };
+  attendance: {
+    students: {
+      date: string;
+      batches: number;
+      marked: number;
+      present: number;
+      late: number;
+      absent: number;
+      total: number;
+      pct: number | null;
+    };
+    staff: { date: string; staff: number; present: number; late: number; absent: number; onLeave: number } | null;
+  } | null;
 };
 
 export type Trends = {
@@ -23,6 +40,7 @@ export type Trends = {
     admissions: number;
     enrollments: number;
     collection: string | null;
+    attendancePct?: number | null;
   }[];
 };
 

@@ -323,7 +323,7 @@ export const PERMISSIONS = [
     key: 'files.upload',
     module: 'files',
     description: 'File upload karna',
-    roles: ['super_admin', 'branch_admin', 'trainer', 'student'],
+    roles: ['super_admin', 'branch_admin', 'trainer', 'student', 'receptionist'],
   },
   {
     key: 'holidays.manage',
