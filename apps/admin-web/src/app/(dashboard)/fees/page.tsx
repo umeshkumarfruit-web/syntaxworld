@@ -39,19 +39,19 @@ function FeesList() {
         >
           <Input
             className="max-w-xs"
-            placeholder="Student naam ya ID"
+            placeholder="Student name or ID"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
           <Select className="max-w-40" value={status} onChange={(e) => (setPage(1), setStatus(e.target.value))}>
-            <option value="">Sab status</option>
+            <option value="">All statuses</option>
             <option value="open">Open</option>
             <option value="settled">Settled</option>
             <option value="refunded">Refunded</option>
           </Select>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={overdue} onChange={(e) => (setPage(1), setOverdue(e.target.checked))} />
-            Sirf overdue
+            Overdue only
           </label>
           <Button variant="ghost" type="submit">
             Search
@@ -59,7 +59,7 @@ function FeesList() {
         </form>
         {list.error && <Alert>{list.error}</Alert>}
         <Table
-          head={['Student', 'Batch', 'Net', 'Paid', 'Baaki', 'Agli EMI', 'Status']}
+          head={['Student', 'Batch', 'Net', 'Paid', 'Balance', 'Next EMI', 'Status']}
           empty={list.data?.data.length === 0}
         >
           {list.data?.data.map((a) => (

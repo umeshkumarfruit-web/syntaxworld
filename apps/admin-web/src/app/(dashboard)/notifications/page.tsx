@@ -47,7 +47,7 @@ export default function NotificationsPage() {
   }
   async function readAll() {
     await api('/me/notifications/read-all', { method: 'POST' });
-    toast('Sab read mark ho gaye');
+    toast('All marked as read');
     list.reload();
     bump();
   }
@@ -86,10 +86,10 @@ export default function NotificationsPage() {
           action={
             <div className="flex gap-2">
               <Button variant="ghost" onClick={() => (setPage(1), setUnreadOnly((x) => !x))}>
-                {unreadOnly ? 'Sab dikhayein' : 'Sirf unread'}
+                {unreadOnly ? 'Show all' : 'Unread only'}
               </Button>
               <Button variant="ghost" onClick={readAll} disabled={!list.data?.unreadCount}>
-                Sab read
+                Mark all read
               </Button>
             </div>
           }
@@ -98,7 +98,7 @@ export default function NotificationsPage() {
           {list.loading && !list.data ? (
             <Skeleton />
           ) : list.data?.data.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted">Koi notification nahi</p>
+            <p className="py-8 text-center text-sm text-muted">No notifications</p>
           ) : (
             <ul className="divide-y divide-line">
               {list.data?.data.map((n) => (
@@ -127,7 +127,7 @@ export default function NotificationsPage() {
         </Card>
       )}
       {tab === 'prefs' && (
-        <Card title="Kaun si notifications chahiye">
+        <Card title="Notification preferences">
           {!prefs.data ? (
             <Skeleton />
           ) : (
@@ -166,8 +166,8 @@ export default function NotificationsPage() {
                 </tbody>
               </table>
               <p className="mt-3 text-xs text-muted">
-                Abhi sirf in-app notifications deliver hoti hain. Email/SMS/push ki setting save hoti hai, delivery
-                Phase 10 mein.
+                Only in-app notifications are delivered right now. Email/SMS/push preferences are saved; delivery comes
+                in Phase 10.
               </p>
             </div>
           )}

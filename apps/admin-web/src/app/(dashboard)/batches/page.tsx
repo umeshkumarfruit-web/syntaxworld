@@ -35,7 +35,7 @@ function BatchList() {
     <>
       <PageTitle
         title="Batches"
-        action={can(me, 'batches.create') && <Button onClick={() => setCreating(true)}>Naya batch</Button>}
+        action={can(me, 'batches.create') && <Button onClick={() => setCreating(true)}>New batch</Button>}
       />
       <Card>
         <form
@@ -46,9 +46,9 @@ function BatchList() {
             setSearch(q.trim());
           }}
         >
-          <Input className="max-w-xs" placeholder="Naam ya code" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input className="max-w-xs" placeholder="Name or code" value={q} onChange={(e) => setQ(e.target.value)} />
           <Select className="max-w-48" value={branchId} onChange={(e) => (setPage(1), setBranchId(e.target.value))}>
-            <option value="">Sab branches</option>
+            <option value="">All branches</option>
             {branches.data?.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.code} · {b.name}
@@ -56,7 +56,7 @@ function BatchList() {
             ))}
           </Select>
           <Select className="max-w-40" value={status} onChange={(e) => (setPage(1), setStatus(e.target.value))}>
-            <option value="">Sab status</option>
+            <option value="">All statuses</option>
             <option value="upcoming">Upcoming</option>
             <option value="running">Running</option>
             <option value="completed">Completed</option>

@@ -52,7 +52,7 @@ export default function CoursesPage() {
                 setForm({ code: '', title: '', description: '', baseFee: '', durationDays: '', status: 'draft' })
               }
             >
-              Naya course
+              New course
             </Button>
           )
         }
@@ -68,7 +68,7 @@ export default function CoursesPage() {
         >
           <Input className="max-w-xs" placeholder="Title ya code" value={q} onChange={(e) => setQ(e.target.value)} />
           <Select className="max-w-40" value={status} onChange={(e) => (setPage(1), setStatus(e.target.value))}>
-            <option value="">Sab status</option>
+            <option value="">All statuses</option>
             <option value="published">Published</option>
             <option value="draft">Draft</option>
             <option value="archived">Archived</option>
@@ -96,7 +96,7 @@ export default function CoursesPage() {
                 <Td>
                   <Money v={c.baseFee} />
                 </Td>
-                <Td>{c.durationDays ? `${c.durationDays} din` : '-'}</Td>
+                <Td>{c.durationDays ? `${c.durationDays} days` : '-'}</Td>
                 <Td>{c.modules.length}</Td>
                 <Td>{statOf(c.id)?.batches ?? '-'}</Td>
                 <Td>{statOf(c.id)?.activeEnrollments ?? '-'}</Td>
@@ -129,7 +129,7 @@ export default function CoursesPage() {
         )}
         {list.data && <Pager {...list.data.meta} onPage={setPage} />}
         <p className="mt-3 text-xs text-muted">
-          Course banana/edit sirf Super Admin. Modules aur content (LMS) agle phase mein.
+          Only the Super Admin can create/edit courses. Modules and content (LMS) come in a later phase.
         </p>
       </Card>
       {form && (

@@ -61,7 +61,7 @@ export function BranchForm({
   return (
     <form onSubmit={submit} className="space-y-4">
       {!initial && (
-        <Field label="Branch code" hint="2-10 letters/numbers, jaise BR02. Baad mein nahi badalta.">
+        <Field label="Branch code" hint="2-10 letters/numbers, e.g. BR02. Cannot be changed later.">
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value)}
@@ -72,7 +72,7 @@ export function BranchForm({
           />
         </Field>
       )}
-      <Field label="Branch ka naam">
+      <Field label="Branch name">
         <Input value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} />
       </Field>
       <Field label="Address">
@@ -87,7 +87,7 @@ export function BranchForm({
           Cancel
         </Button>
         <Button type="submit" disabled={busy}>
-          {busy ? 'Save ho raha hai...' : 'Save'}
+          {busy ? 'Saving...' : 'Save'}
         </Button>
       </div>
     </form>

@@ -37,7 +37,7 @@ export function Modal({
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-display text-lg font-semibold">{title}</h2>
-          <button aria-label="Band karein" className="text-muted hover:text-ink" onClick={onClose}>
+          <button aria-label="Close" className="text-muted hover:text-ink" onClick={onClose}>
             ✕
           </button>
         </div>
@@ -52,7 +52,7 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = 'Haan, karein',
+  confirmLabel = 'Yes, continue',
   danger,
   busy,
   onConfirm,
@@ -79,7 +79,7 @@ export function ConfirmDialog({
             Cancel
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
-            {busy ? 'Ho raha hai...' : confirmLabel}
+            {busy ? 'Working...' : confirmLabel}
           </Button>
         </div>
       </div>
@@ -118,7 +118,7 @@ export const useToast = () => useContext(ToastCtx);
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="animate-pulse space-y-3" aria-label="Load ho raha hai">
+    <div className="animate-pulse space-y-3" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="h-4 rounded bg-line" style={{ width: `${90 - i * 12}%` }} />
       ))}

@@ -106,7 +106,7 @@ export default function ReportsPage() {
             <Field label="To">
               <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
-            <Button type="submit">Dikhayein</Button>
+            <Button type="submit">Apply</Button>
           </form>
           {br.error && <Alert>{br.error}</Alert>}
           {!br.data ? (
@@ -114,7 +114,7 @@ export default function ReportsPage() {
           ) : (
             <>
               <p className="mb-2 text-xs text-muted">
-                Admissions aur collection {date(br.data.from)} – {date(br.data.to)} ke; baaki aaj ki sthiti.
+                Admissions and collection for {date(br.data.from)} – {date(br.data.to)}; everything else is as of today.
               </p>
               <Table
                 head={[
@@ -205,8 +205,8 @@ export default function ReportsPage() {
             </Table>
           )}
           <p className="mt-3 text-xs text-muted">
-            Attendance report: Student attendance page · Expenses: Expenses page · Discounts/refunds: Finance page (sab
-            mein CSV).
+            Attendance report: Student attendance page · Expenses: Expenses page · Discounts/refunds: Finance page (all
+            have CSV).
           </p>
         </Card>
       )}

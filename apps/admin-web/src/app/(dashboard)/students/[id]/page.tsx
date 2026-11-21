@@ -126,7 +126,7 @@ export default function StudentDetailPage() {
     if (Object.keys(body).length === 0) return setEdit(null);
     void run(
       () => api(`/students/${id}`, { method: 'PATCH', body }),
-      'Profile update ho gaya (audit mein before/after)',
+      'Profile updated (before/after saved in audit)',
       () => setEdit(null),
     );
   }
@@ -156,7 +156,7 @@ export default function StudentDetailPage() {
             )}
             {can(me, 'enrollments.create') && (
               <Button variant="ghost" onClick={() => setEnrollOpen(true)}>
-                Batch mein jodein
+                Enroll in batch
               </Button>
             )}
             {can(me, 'staff.block') && can(me, 'students.update') && (
@@ -189,7 +189,7 @@ export default function StudentDetailPage() {
             <dt className="text-muted">Address</dt>
             <dd>{st.address ?? '-'}</dd>
             <dt className="text-muted">Last app login</dt>
-            <dd>{st.lastLoginAt ? date(st.lastLoginAt) : 'Kabhi nahi'}</dd>
+            <dd>{st.lastLoginAt ? date(st.lastLoginAt) : 'Never'}</dd>
           </dl>
           {!!st.guardians?.length && (
             <div className="mt-4 border-t border-line pt-3 text-sm">
@@ -205,7 +205,7 @@ export default function StudentDetailPage() {
 
         <Card title="Enrollment history">
           {enr.data ? (
-            <Table head={['Batch', 'Enrolled', 'Status', 'Fee baaki']} empty={enr.data.length === 0}>
+            <Table head={['Batch', 'Enrolled', 'Status', 'Fee balance']} empty={enr.data.length === 0}>
               {enr.data.map((e) => (
                 <tr key={e.id}>
                   <Td>
@@ -222,14 +222,14 @@ export default function StudentDetailPage() {
                     {e.feeAccount ? (
                       <Money v={e.feeAccount.balanceAmount} />
                     ) : (
-                      <span className="text-xs text-muted">plan nahi</span>
+                      <span className="text-xs text-muted">no plan</span>
                     )}
                   </Td>
                 </tr>
               ))}
             </Table>
           ) : st.batches.length === 0 ? (
-            <Empty text="Koi active enrollment nahi" />
+            <Empty text="No active enrollments" />
           ) : (
             <Table head={['Batch', 'Code']}>
               {st.batches.map((b) => (
@@ -244,13 +244,13 @@ export default function StudentDetailPage() {
 
         <Card title="Attendance">
           {!can(me, 'attendance.read') ? (
-            <Empty text="Aapko attendance dekhne ki permission nahi" />
+            <Empty text="You do not have permission to view attendance" />
           ) : att.error ? (
             <Alert>{att.error}</Alert>
           ) : !att.data ? (
             <Skeleton />
           ) : att.data.summary.total === 0 ? (
-            <Empty text="Abhi tak koi attendance record nahi" />
+            <Empty text="No attendance records yet" />
           ) : (
             <>
               <p className="mb-3 text-sm">
@@ -264,7 +264,7 @@ export default function StudentDetailPage() {
                   · {att.data.summary.total} sessions
                 </span>
               </p>
-              <Table head={['Din', 'Batch', 'Status']}>
+              <Table head={['Date', 'Batch', 'Status']}>
                 {att.data.recent.slice(0, 10).map((r) => (
                   <tr key={r.sessionId}>
                     <Td>
@@ -283,7 +283,7 @@ export default function StudentDetailPage() {
 
         {fees.data && (
           <Card title="Fee summary">
-            <Table head={['Batch', 'Net', 'Paid', 'Baaki', 'Status', '']} empty={fees.data.length === 0}>
+            <Table head={['Batch', 'Net', 'Paid', 'Balance', 'Status', '']} empty={fees.data.length === 0}>
               {fees.data.map((a) => (
                 <tr key={a.id}>
                   <Td>{a.batch?.name}</Td>
@@ -301,7 +301,7 @@ export default function StudentDetailPage() {
                   </Td>
                   <Td>
                     <Link href={`/fees/${a.id}`} className="text-indigo">
-                      Kholein
+                      Open
                     </Link>
                   </Td>
                 </tr>
@@ -360,7 +360,7 @@ export default function StudentDetailPage() {
                         const fileId = await uploadFile(doc.file as File);
                         await api(`/students/${id}/documents`, { method: 'POST', body: { fileId, docType: doc.type } });
                       },
-                      'Document upload ho gaya',
+                      'Document uploaded',
                       () => setDoc({ ...doc, file: null }),
                     )
                   }
@@ -373,12 +373,12 @@ export default function StudentDetailPage() {
         )}
       </div>
 
-      <Modal open={!!edit} title="Profile edit" onClose={() => setEdit(null)}>
+      <Modal open={!!edit} title="Edit profile" onClose={() => setEdit(null)}>
         {edit && (
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <Field label="Naam">
+                <Field label="Name">
                   <Input value={edit.fullName} onChange={(e) => setEdit({ ...edit, fullName: e.target.value })} />
                 </Field>
               </div>
@@ -405,7 +405,9 @@ export default function StudentDetailPage() {
                 </Field>
               </div>
             </div>
-            <p className="text-xs text-muted">Student ID kabhi nahi badalti. Har badlaav audit log mein jaata hai.</p>
+            <p className="text-xs text-muted">
+              The Student ID never changes. Every change is recorded in the audit log.
+            </p>
             <div className="flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setEdit(null)}>
                 Cancel
@@ -418,11 +420,11 @@ export default function StudentDetailPage() {
         )}
       </Modal>
 
-      <Modal open={enrollOpen} title="Naye batch mein enroll" onClose={() => setEnrollOpen(false)}>
+      <Modal open={enrollOpen} title="Enroll in a new batch" onClose={() => setEnrollOpen(false)}>
         <div className="space-y-3">
           <Field label="Batch">
             <Select value={enrollBatch} onChange={(e) => setEnrollBatch(e.target.value)}>
-              <option value="">Chunein</option>
+              <option value="">Select</option>
               {batches.data
                 ?.filter((b) => !st.batches.some((x) => x.id === b.id))
                 .map((b) => (
@@ -434,7 +436,7 @@ export default function StudentDetailPage() {
             </Select>
           </Field>
           <p className="text-xs text-muted">
-            Fee plan baad mein enrollment par lagta hai (Fees page se), ya naya admission form use karein.
+            Attach a fee plan to the enrollment later (from the Fees page), or use the new admission form.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setEnrollOpen(false)}>
@@ -445,7 +447,7 @@ export default function StudentDetailPage() {
               onClick={() =>
                 run(
                   () => api('/enrollments', { method: 'POST', body: { studentId: id, batchId: enrollBatch } }),
-                  'Enroll ho gaya',
+                  'Enrolled',
                   () => {
                     setEnrollOpen(false);
                     setEnrollBatch('');
@@ -462,11 +464,11 @@ export default function StudentDetailPage() {
 
       <ConfirmDialog
         open={statusDlg}
-        title={blocked ? 'Student activate karein?' : 'Student deactivate karein?'}
+        title={blocked ? 'Activate student?' : 'Deactivate student?'}
         message={
           blocked
-            ? 'Student phir se app mein login kar payega.'
-            : 'Student app mein login nahi kar payega; saare sessions band. Fee aur attendance record waise hi rahenge.'
+            ? 'The student will be able to log in to the app again.'
+            : 'The student will not be able to log in to the app; all sessions end. Fee and attendance records stay as they are.'
         }
         danger={!blocked}
         busy={busy}
@@ -481,7 +483,7 @@ export default function StudentDetailPage() {
                   ...(statusReason.trim() ? { reason: statusReason.trim() } : {}),
                 },
               }),
-            blocked ? 'Activate ho gaya' : 'Deactivate ho gaya',
+            blocked ? 'Activated' : 'Deactivated',
             () => {
               setStatusDlg(false);
               setStatusReason('');

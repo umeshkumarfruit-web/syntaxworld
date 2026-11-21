@@ -41,7 +41,7 @@ export default function FeeAccountPage() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Net fees" value={a.netAmount} money sub={`Discount ₹${a.discountAmount}`} />
             <StatCard label="Paid" value={a.paidAmount} money />
-            <StatCard label="Baaki" value={a.balanceAmount} money />
+            <StatCard label="Balance" value={a.balanceAmount} money />
             <StatCard label="Overdue EMI" value={String(a.installments.filter((i) => i.status === 'overdue').length)} />
           </div>
           <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
@@ -151,7 +151,7 @@ function CollectForm({ accountId, balance, onDone }: { accountId: string; balanc
   return (
     <Card title="Fees lein">
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Amount (₹)" hint={`Baaki: ₹${balance}`}>
+        <Field label="Amount (₹)" hint={`Balance: ₹${balance}`}>
           <Input
             type="number"
             inputMode="decimal"
@@ -193,7 +193,7 @@ function CollectForm({ accountId, balance, onDone }: { accountId: string; balanc
           </Alert>
         )}
         <Button type="submit" disabled={busy} className="w-full">
-          {busy ? 'Save ho raha hai...' : 'Payment save karein'}
+          {busy ? 'Saving...' : 'Save payment'}
         </Button>
       </form>
     </Card>

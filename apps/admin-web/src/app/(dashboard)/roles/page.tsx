@@ -20,9 +20,9 @@ export default function RolesPage() {
     <>
       <PageTitle title="Roles & Permissions" />
       <Alert tone="success">
-        Yeh matrix database se hai (read-only). System roles sabhi institutes ke liye common hain, isliye inki
-        permissions UI se nahi badalti; custom roles aage ke phase mein. Har API backend par yahi permission check karti
-        hai.
+        This matrix comes from the database (read-only). System roles are shared by all institutes, so their permissions
+        cannot be changed from the UI; custom roles come in a later phase. Every API checks these permissions on the
+        backend.
       </Alert>
       <div className="mt-4">
         <Card>
@@ -65,7 +65,7 @@ export default function RolesPage() {
                                   ✓
                                 </span>
                               ) : (
-                                <span className="text-line" aria-label="nahi">
+                                <span className="text-line" aria-label="no">
                                   –
                                 </span>
                               )}

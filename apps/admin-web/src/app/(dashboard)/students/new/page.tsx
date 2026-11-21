@@ -111,9 +111,9 @@ export default function AdmissionPage() {
   function review(e: FormEvent) {
     e.preventDefault();
     setError('');
-    if (!f.phone.trim() && !f.email.trim()) return setError('Phone ya email mein se ek zaroori hai');
-    if (f.payAmount && !f.feePlanId) return setError('Payment ke liye fee plan chunein');
-    if (f.discKind && f.discReason.trim().length < 3) return setError('Discount ka reason likhein');
+    if (!f.phone.trim() && !f.email.trim()) return setError('Either phone or email is required');
+    if (f.payAmount && !f.feePlanId) return setError('Select a fee plan to take a payment');
+    if (f.discKind && f.discReason.trim().length < 3) return setError('Enter a reason for the discount');
     setConfirm(true);
   }
 
@@ -145,7 +145,7 @@ export default function AdmissionPage() {
   if (done) {
     return (
       <>
-        <PageTitle title="Admission ho gaya" />
+        <PageTitle title="Admission completed" />
         <Card>
           <div className="space-y-3 text-sm">
             <p>
@@ -168,7 +168,7 @@ export default function AdmissionPage() {
             )}
             {done.temporaryPassword && (
               <Alert tone="success">
-                App login ka temporary password (sirf ek baar dikhega):{' '}
+                Temporary app login password (shown only once):{' '}
                 <span className="font-mono font-semibold">{done.temporaryPassword}</span>
               </Alert>
             )}
@@ -182,7 +182,7 @@ export default function AdmissionPage() {
                 </Link>
               )}
               <Button variant="ghost" onClick={() => location.reload()}>
-                Naya admission
+                New admission
               </Button>
             </div>
           </div>
@@ -198,7 +198,7 @@ export default function AdmissionPage() {
         <Card title="1. Student details">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <Field label="Poora naam *">
+              <Field label="Full name *">
                 <Input value={f.fullName} onChange={set('fullName')} required minLength={2} maxLength={120} />
               </Field>
             </div>
@@ -224,7 +224,7 @@ export default function AdmissionPage() {
                 <Input value={f.address} onChange={set('address')} maxLength={500} />
               </Field>
             </div>
-            <Field label="Guardian ka naam">
+            <Field label="Guardian name">
               <Input value={f.gName} onChange={set('gName')} />
             </Field>
             <Field label="Guardian phone">
@@ -244,13 +244,13 @@ export default function AdmissionPage() {
           <Card title="2. Course & batch">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <Field label="Batch * (branch batch se tay hoti hai)">
+                <Field label="Batch * (branch is taken from the batch)">
                   <Select
                     value={f.batchId}
                     onChange={(e) => setF((x) => ({ ...x, batchId: e.target.value, feePlanId: '' }))}
                     required
                   >
-                    <option value="">Chunein</option>
+                    <option value="">Select</option>
                     {batches.data?.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.branch.code} · {b.code} · {b.name} ({b.courses.map((c) => c.code).join(', ')}) —{' '}
@@ -260,7 +260,7 @@ export default function AdmissionPage() {
                     ))}
                   </Select>
                 </Field>
-                {full && <Alert>Batch full hai. Backend admission rok dega.</Alert>}
+                {full && <Alert>This batch is full. The backend will block the admission.</Alert>}
               </div>
               <Field label="Admission date">
                 <Input type="date" value={f.admissionDate} onChange={set('admissionDate')} max={today()} required />
@@ -272,7 +272,7 @@ export default function AdmissionPage() {
               <div className="sm:col-span-2">
                 <Field label="Fee plan">
                   <Select value={f.feePlanId} onChange={set('feePlanId')} disabled={!batch}>
-                    <option value="">Abhi nahi</option>
+                    <option value="">Not now</option>
                     {plans.data?.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} · {inr(p.totalAmount)} · {p.installmentCount} EMI
@@ -305,7 +305,7 @@ export default function AdmissionPage() {
                       <div className="sm:col-span-2">
                         <Field
                           label="Discount reason"
-                          hint="Limit se zyada discount Super Admin approval par rukta hai."
+                          hint="A discount above the limit waits for Super Admin approval."
                         >
                           <Input value={f.discReason} onChange={set('discReason')} required minLength={3} />
                         </Field>
@@ -338,20 +338,20 @@ export default function AdmissionPage() {
               )}
             </div>
             <p className="mt-3 text-xs text-muted">
-              Total, discount aur baaki ka hisaab backend karta hai. Card number / CVV kabhi nahi liya jaata.
+              Total, discount and balance are calculated by the backend. Card number / CVV is never collected.
             </p>
           </Card>
           {error && <Alert>{error}</Alert>}
           <Button type="submit" className="w-full" disabled={busy || !f.batchId}>
-            Review karein
+            Review
           </Button>
         </div>
       </form>
 
       <ConfirmDialog
         open={confirm}
-        title="Admission confirm karein"
-        confirmLabel="Haan, admission karein"
+        title="Confirm admission"
+        confirmLabel="Yes, complete admission"
         busy={busy}
         onClose={() => setConfirm(false)}
         onConfirm={() => submit(false)}
@@ -364,7 +364,7 @@ export default function AdmissionPage() {
               Batch: <b>{batch ? `${batch.code} · ${batch.name}` : '-'}</b> · branch {batch?.branch.code}
             </li>
             <li>Admission date: {f.admissionDate}</li>
-            <li>Fee plan: {plan ? `${plan.name} (${inr(plan.totalAmount)})` : 'abhi nahi'}</li>
+            <li>Fee plan: {plan ? `${plan.name} (${inr(plan.totalAmount)})` : 'not now'}</li>
             {body.discount && (
               <li>
                 Discount: {f.discKind === 'percent' ? `${f.discValue}%` : inr(f.discValue)} — {f.discReason}
@@ -376,16 +376,16 @@ export default function AdmissionPage() {
               </li>
             )}
             <li className="pt-2 text-xs text-muted">
-              Sab ek saath save hoga; koi step fail hua toh kuch bhi save nahi hoga.
+              Everything is saved together; if any step fails, nothing is saved.
             </li>
           </ul>
         }
       />
       <ConfirmDialog
         open={dupConfirm}
-        title="Shayad duplicate student"
+        title="Possible duplicate student"
         message={error}
-        confirmLabel="Phir bhi admission karein"
+        confirmLabel="Admit anyway"
         danger
         busy={busy}
         onClose={() => setDupConfirm(false)}

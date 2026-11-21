@@ -34,14 +34,14 @@ export default function PaymentsPage() {
           </Field>
           <Field label="Mode">
             <Select value={mode} onChange={(e) => (setPage(1), setMode(e.target.value))}>
-              <option value="">Sab</option>
+              <option value="">All</option>
               <option value="cash">Cash</option>
               <option value="upi">UPI</option>
             </Select>
           </Field>
           {list.data && (
             <div className="ml-auto text-right">
-              <div className="text-xs text-muted">Kul collection</div>
+              <div className="text-xs text-muted">Total collection</div>
               <Money v={list.data.totals.collected} className="text-xl font-semibold text-money" />
             </div>
           )}

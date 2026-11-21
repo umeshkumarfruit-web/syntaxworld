@@ -54,7 +54,7 @@ export default function ExpensesPage() {
           ...(f.description.trim() ? { description: f.description.trim() } : {}),
         },
       });
-      toast('Expense record ho gaya');
+      toast('Expense recorded');
       setF({ ...f, amount: '', description: '' });
       list.reload();
     } catch (err) {
@@ -68,7 +68,7 @@ export default function ExpensesPage() {
     setBusy(true);
     try {
       await api(`/expenses/${voiding.id}/void`, { method: 'POST', body: { reason: reason.trim() } });
-      toast('Void ho gaya (record audit mein)');
+      toast('Voided (record kept in audit)');
       setVoiding(null);
       setReason('');
       list.reload();
@@ -103,7 +103,7 @@ export default function ExpensesPage() {
               )
             }
           >
-            CSV (is page ka)
+            CSV (this page)
           </Button>
         }
       />
@@ -130,7 +130,7 @@ export default function ExpensesPage() {
               </Field>
               <Field label="Category">
                 <Select value={filter.category} onChange={(e) => setFilter({ ...filter, category: e.target.value })}>
-                  <option value="">Sab</option>
+                  <option value="">All</option>
                   {CATS.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -141,7 +141,7 @@ export default function ExpensesPage() {
               {(branches.data?.length ?? 0) > 1 && (
                 <Field label="Branch">
                   <Select value={filter.branchId} onChange={(e) => setFilter({ ...filter, branchId: e.target.value })}>
-                    <option value="">Sab</option>
+                    <option value="">All</option>
                     {branches.data?.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.code}
@@ -150,7 +150,7 @@ export default function ExpensesPage() {
                   </Select>
                 </Field>
               )}
-              <Button type="submit">Dikhayein</Button>
+              <Button type="submit">Apply</Button>
             </form>
             {list.error && <Alert>{list.error}</Alert>}
             {!list.data ? (
@@ -159,7 +159,7 @@ export default function ExpensesPage() {
               <>
                 <div className="mb-4 flex flex-wrap gap-3 text-sm">
                   <span>
-                    Kul: <Money v={list.data.totals.amount} className="font-semibold text-money" />
+                    Total: <Money v={list.data.totals.amount} className="font-semibold text-money" />
                   </span>
                   {list.data.totals.byCategory.map((c) => (
                     <span key={c.category} className="rounded bg-pearl px-2 py-0.5 text-xs">
@@ -197,12 +197,12 @@ export default function ExpensesPage() {
           </Card>
         </div>
         {can(me, 'expenses.create') && (
-          <Card title="Naya expense">
+          <Card title="New expense">
             <form onSubmit={add} className="space-y-3">
               {(branches.data?.length ?? 0) > 1 && (
                 <Field label="Branch">
                   <Select value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} required>
-                    <option value="">Chunein</option>
+                    <option value="">Select</option>
                     {branches.data?.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.code} · {b.name}
@@ -250,7 +250,7 @@ export default function ExpensesPage() {
                 Save
               </Button>
               <p className="text-xs text-muted">
-                Galat entry delete nahi hoti; Super Admin reason ke saath void karta hai. Salary yahan nahi (Phase 9).
+                Wrong entries are not deleted; the Super Admin voids them with a reason. Salary is not here (Phase 9).
               </p>
             </form>
           </Card>
@@ -258,8 +258,8 @@ export default function ExpensesPage() {
       </div>
       <ConfirmDialog
         open={!!voiding}
-        title="Expense void karein?"
-        message="Total se hat jayega; record audit log mein reason ke saath rahega."
+        title="Void expense?"
+        message="It will be removed from the total; the record stays in the audit log with the reason."
         danger
         busy={busy || reason.trim().length < 3}
         onConfirm={doVoid}

@@ -23,7 +23,7 @@ type Ann = {
   createdBy: { email: string | null; phone: string | null };
 };
 
-const AUD: Record<string, string> = { all: 'Sab', students: 'Students', staff: 'Staff / trainers' };
+const AUD: Record<string, string> = { all: 'Everyone', students: 'Students', staff: 'Staff / trainers' };
 
 export default function AnnouncementsPage() {
   const me = useMe();
@@ -63,9 +63,7 @@ export default function AnnouncementsPage() {
           ...(f.publishAt ? { publishAt: new Date(f.publishAt).toISOString() } : {}),
         },
       });
-      toast(
-        r.data.published ? `Publish ho gaya · ${r.data.notified} logon ko in-app notification` : 'Schedule ho gaya',
-      );
+      toast(r.data.published ? `Published · in-app notification sent to ${r.data.notified} people` : 'Scheduled');
       setF({ ...f, title: '', body: '', publishAt: '' });
       list.reload();
     } catch (err) {
@@ -123,7 +121,7 @@ export default function AnnouncementsPage() {
             {!list.data ? (
               <Skeleton />
             ) : list.data.data.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted">Koi announcement nahi</p>
+              <p className="py-8 text-center text-sm text-muted">No announcements</p>
             ) : (
               <ul className="divide-y divide-line">
                 {list.data.data.map((a) => (
@@ -153,7 +151,7 @@ export default function AnnouncementsPage() {
                           </button>
                           {can(me, 'announcements.delete') && (
                             <button className="text-danger" onClick={() => setDel(a)}>
-                              Hatayein
+                              Remove
                             </button>
                           )}
                         </>
@@ -166,7 +164,7 @@ export default function AnnouncementsPage() {
             {list.data && <Pager {...list.data.meta} onPage={setPage} />}
           </Card>
         </div>
-        <Card title="Naya notice">
+        <Card title="New announcement">
           <form onSubmit={create} className="space-y-3">
             <Field label="Title">
               <Input
@@ -187,17 +185,17 @@ export default function AnnouncementsPage() {
                 maxLength={5000}
               />
             </Field>
-            <Field label="Kisko">
+            <Field label="Send to">
               <Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value })}>
-                {isSA && <option value="institute">Poora institute</option>}
-                <option value="branch">Ek branch</option>
-                <option value="batch">Ek batch</option>
+                {isSA && <option value="institute">Whole institute</option>}
+                <option value="branch">One branch</option>
+                <option value="batch">One batch</option>
               </Select>
             </Field>
             {f.scope === 'branch' && (
               <Field label="Branch">
                 <Select value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} required>
-                  <option value="">Chunein</option>
+                  <option value="">Select</option>
                   {branches.data?.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.code} · {b.name}
@@ -209,7 +207,7 @@ export default function AnnouncementsPage() {
             {f.scope === 'batch' && (
               <Field label="Batch">
                 <Select value={f.batchId} onChange={(e) => setF({ ...f, batchId: e.target.value })} required>
-                  <option value="">Chunein</option>
+                  <option value="">Select</option>
                   {batches.data?.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.code} · {b.name}
@@ -220,14 +218,14 @@ export default function AnnouncementsPage() {
             )}
             <Field label="Audience">
               <Select value={f.audience} onChange={(e) => setF({ ...f, audience: e.target.value })}>
-                <option value="all">Sab</option>
-                <option value="students">Sirf students</option>
-                <option value="staff">Sirf staff / trainers</option>
+                <option value="all">Everyone</option>
+                <option value="students">Students only</option>
+                <option value="staff">Staff / trainers only</option>
               </Select>
             </Field>
             <Field
               label="Schedule (optional)"
-              hint="Khali = abhi publish. Scheduled notice apne time par app feed mein dikhega."
+              hint="Leave empty to publish now. A scheduled notice appears in the app feed at its time."
             >
               <Input
                 type="datetime-local"
@@ -236,15 +234,15 @@ export default function AnnouncementsPage() {
               />
             </Field>
             <Button type="submit" className="w-full" disabled={busy}>
-              {f.publishAt ? 'Schedule karein' : 'Publish karein'}
+              {f.publishAt ? 'Schedule' : 'Publish'}
             </Button>
             <p className="text-xs text-muted">
-              Abhi sirf in-app notification jaati hai (turant wale notice par). Push / SMS / email baad ke phase mein.
+              Only in-app notifications are sent (for immediate notices). Push / SMS / email will come in a later phase.
             </p>
           </form>
         </Card>
       </div>
-      <Modal open={!!edit} title="Announcement edit" onClose={() => setEdit(null)}>
+      <Modal open={!!edit} title="Edit announcement" onClose={() => setEdit(null)}>
         {edit && (
           <div className="space-y-3">
             <Field label="Title">
@@ -270,8 +268,8 @@ export default function AnnouncementsPage() {
       </Modal>
       <ConfirmDialog
         open={!!del}
-        title="Announcement hatayein?"
-        message="Feed se hat jayega (record audit ke liye rehta hai)."
+        title="Delete announcement?"
+        message="It will be removed from the feed (the record is kept for audit)."
         danger
         busy={busy}
         onConfirm={remove}

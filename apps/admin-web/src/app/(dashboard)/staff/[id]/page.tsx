@@ -110,7 +110,7 @@ export default function StaffDetailPage() {
         <span>{TYPE[st.staffType] ?? st.staffType}</span>
         <span>{st.email}</span>
         {st.phone && <span>{st.phone}</span>}
-        <span>Last login: {st.lastLoginAt ? dateTime(st.lastLoginAt) : 'kabhi nahi'}</span>
+        <span>Last login: {st.lastLoginAt ? dateTime(st.lastLoginAt) : 'never'}</span>
       </div>
       {!self && (
         <div className="mb-6 flex flex-wrap gap-2">
@@ -148,7 +148,7 @@ export default function StaffDetailPage() {
             : []),
           ...(can(me, 'audit.read')
             ? [
-                { key: 'activity' as const, label: 'Inhone kya kiya' },
+                { key: 'activity' as const, label: 'Actions by this user' },
                 { key: 'changes' as const, label: 'Account changes' },
               ]
             : []),
@@ -161,7 +161,7 @@ export default function StaffDetailPage() {
               {st.roles.map((r) => (
                 <tr key={r.id}>
                   <Td>{r.name}</Td>
-                  <Td>{r.branch ? `${r.branch.code} · ${r.branch.name}` : 'Saari branches'}</Td>
+                  <Td>{r.branch ? `${r.branch.code} · ${r.branch.name}` : 'All branches'}</Td>
                   <Td className="text-right">
                     {can(me, 'roles.assign') && !self && (
                       <button
@@ -173,7 +173,7 @@ export default function StaffDetailPage() {
                           })
                         }
                       >
-                        Hatayein
+                        Remove
                       </button>
                     )}
                   </Td>
@@ -181,12 +181,12 @@ export default function StaffDetailPage() {
               ))}
             </Table>
             <p className="mt-3 text-xs text-muted">
-              Joined: {date(st.joinedOn)} · Account bana: {date(st.createdAt)}
+              Joined: {date(st.joinedOn)} · Account created: {date(st.createdAt)}
               {st.subjects && ` · Subjects: ${st.subjects}`}
             </p>
           </Card>
           {can(me, 'roles.assign') && !self && (
-            <Card title="Branch / role assign karein">
+            <Card title="Assign branch / role">
               <form
                 className="space-y-3"
                 onSubmit={(e) => {
@@ -197,13 +197,13 @@ export default function StaffDetailPage() {
                         method: 'POST',
                         body: { roleId, branchId: roleBranch },
                       }),
-                    'Role assign ho gaya',
+                    'Role assigned',
                   );
                 }}
               >
                 <Field label="Role">
                   <Select value={roleId} onChange={(e) => setRoleId(e.target.value)} required>
-                    <option value="">Chunein</option>
+                    <option value="">Select</option>
                     {assignable.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.name}
@@ -213,7 +213,7 @@ export default function StaffDetailPage() {
                 </Field>
                 <Field label="Branch">
                   <Select value={roleBranch} onChange={(e) => setRoleBranch(e.target.value)} required>
-                    <option value="">Chunein</option>
+                    <option value="">Select</option>
                     {branches.data?.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.code} · {b.name}
@@ -225,8 +225,8 @@ export default function StaffDetailPage() {
                   Assign
                 </Button>
                 <p className="text-xs text-muted">
-                  Branch badalni ho: pehle naya assign karein, phir purana role hatayein. Super Admin role yahan se nahi
-                  diya jaata (privilege escalation se bachav).
+                  To change the branch: assign the new one first, then remove the old role. The Super Admin role cannot
+                  be given from here (prevents privilege escalation).
                 </p>
               </form>
             </Card>
@@ -249,7 +249,7 @@ export default function StaffDetailPage() {
                       </Link>{' '}
                       <span className="text-xs text-muted">{a.batch.name}</span>
                     </Td>
-                    <Td>{a.course?.title ?? 'Saare'}</Td>
+                    <Td>{a.course?.title ?? 'All'}</Td>
                     <Td>{a.batch.enrolled}</Td>
                     <Td>{date(a.fromDate)}</Td>
                     <Td>{a.toDate ? date(a.toDate) : '-'}</Td>
@@ -278,19 +278,19 @@ export default function StaffDetailPage() {
         </div>
       )}
       {tab === 'attendance' && (
-        <Card title="Is mahine ki attendance">
+        <Card title="Attendance this month">
           {att.error && <Alert>{att.error}</Alert>}
           {!att.data ? (
             !att.error && <Skeleton />
           ) : att.data.records.length === 0 ? (
-            <Empty text="Is mahine koi check-in nahi" />
+            <Empty text="No check-ins this month" />
           ) : (
             <>
               <p className="mb-3 text-sm text-muted">
-                {att.data.summary.present} din present · {att.data.summary.late} late · {att.data.summary.flagged}{' '}
+                {att.data.summary.present} days present · {att.data.summary.late} late · {att.data.summary.flagged}{' '}
                 flagged
               </p>
-              <Table head={['Din', 'In', 'Out', 'Late', 'Verdict / flags']}>
+              <Table head={['Date', 'In', 'Out', 'Late', 'Verdict / flags']}>
                 {att.data.records.map((r) => (
                   <tr key={r.id}>
                     <Td>{date(r.date)}</Td>
@@ -308,7 +308,7 @@ export default function StaffDetailPage() {
         </Card>
       )}
       {tab === 'permissions' && (
-        <Card title="Effective permissions (roles se)">
+        <Card title="Effective permissions (from roles)">
           <div className="flex flex-wrap gap-2">
             {perms.map((p) => (
               <span key={p} className="rounded-md bg-pearl px-2 py-1 font-mono text-xs">
@@ -319,7 +319,7 @@ export default function StaffDetailPage() {
         </Card>
       )}
       {tab === 'activity' && (
-        <Card title="Is user ke actions">
+        <Card title="Actions by this user">
           <ActivityList filters={{ actorUserId: st.id }} />
         </Card>
       )}
@@ -331,8 +331,8 @@ export default function StaffDetailPage() {
 
       <ConfirmDialog
         open={confirm === 'block'}
-        title="Access revoke karein?"
-        message="Account block ho jayega aur saare devices se turant logout ho jayega."
+        title="Revoke access?"
+        message="The account will be blocked and logged out of all devices immediately."
         danger
         busy={busy}
         onClose={() => setConfirm(null)}
@@ -346,18 +346,18 @@ export default function StaffDetailPage() {
                   ...(reason.trim() ? { reason: reason.trim() } : {}),
                 },
               }),
-            'Account block ho gaya',
+            'Account blocked',
           )
         }
       >
-        <Field label="Reason (audit log mein jayega)">
+        <Field label="Reason (saved in the audit log)">
           <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
         </Field>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm === 'activate'}
-        title="Account activate karein?"
-        message="User phir se login kar payega."
+        title="Activate account?"
+        message="The user will be able to log in again."
         busy={busy}
         onClose={() => setConfirm(null)}
         onConfirm={() =>
@@ -367,14 +367,14 @@ export default function StaffDetailPage() {
                 method: 'PATCH',
                 body: { status: 'active' },
               }),
-            'Account active ho gaya',
+            'Account activated',
           )
         }
       />
       <ConfirmDialog
         open={confirm === 'reset'}
         title="Reset link bhejein?"
-        message={`Link ${st.email ?? st.phone} par jayega (15 minute valid). Password aapko kabhi nahi dikhega.`}
+        message={`A link will be sent to ${st.email ?? st.phone} (valid for 15 minutes). You will never see the password.`}
         busy={busy}
         onClose={() => setConfirm(null)}
         onConfirm={() =>
@@ -389,7 +389,7 @@ export default function StaffDetailPage() {
         title="Role hatayein?"
         message={
           typeof confirm === 'object' && confirm
-            ? `${confirm.label} hat jayega. User ka us branch ka access khatam.`
+            ? `${confirm.label} will be removed. The user loses access to that branch.`
             : ''
         }
         danger
@@ -402,7 +402,7 @@ export default function StaffDetailPage() {
                   api(`/staff/${st.id}/roles/${confirm.removeRole}`, {
                     method: 'DELETE',
                   }),
-                'Role hat gaya',
+                'Role removed',
               )
             : undefined
         }

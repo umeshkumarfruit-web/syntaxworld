@@ -96,18 +96,18 @@ export default function DashboardPage() {
                 sub={`${o.branches.active} active · ${o.branches.inactive} inactive`}
               />
             ) : (
-              <StatCard label="Accountants" value={String(o.employees.accountants)} sub="Branch ke fee/expense staff" />
+              <StatCard label="Accountants" value={String(o.employees.accountants)} sub="Branch fee/expense staff" />
             )}
             <StatCard
               label="Students"
               value={String(o.students.total)}
-              sub={`${o.students.active} active enrollment ke saath`}
+              sub={`${o.students.active} with active enrollment`}
             />
             <StatCard label="Trainers" value={String(o.trainers)} sub={`${o.branchAdmins} branch admins`} />
             <StatCard
-              label="Aaj ke admissions"
+              label="Admissions today"
               value={String(o.today.admissions)}
-              sub={`${o.today.enrollments} enrollments aaj`}
+              sub={`${o.today.enrollments} enrollments today`}
             />
             <StatCard label="Courses" value={String(o.courses.total)} sub={`${o.courses.published} published`} />
             <StatCard
@@ -118,10 +118,10 @@ export default function DashboardPage() {
             {o.finance && (
               <>
                 <StatCard
-                  label="Kul fee collection"
+                  label="Total fee collection"
                   value={o.finance.totalCollected}
                   money
-                  sub={`Is mahine ${inr(o.finance.collectedThisMonth)}`}
+                  sub={`This month ${inr(o.finance.collectedThisMonth)}`}
                 />
                 <StatCard
                   label="Pending fees"
@@ -130,13 +130,13 @@ export default function DashboardPage() {
                   sub={`Refunded ${inr(o.finance.refundedTotal)}`}
                 />
                 <StatCard
-                  label="Aaj ka collection"
+                  label="Collection today"
                   value={o.finance.collectedToday}
                   money
-                  sub={`${o.finance.paymentsToday} payments aaj`}
+                  sub={`${o.finance.paymentsToday} payments today`}
                 />
                 <StatCard
-                  label="Agle 7 din ki EMI"
+                  label="EMI due in next 7 days"
                   value={o.finance.upcomingInstallments7d}
                   money
                   sub={`${o.finance.upcomingInstallmentCount7d} installments`}
@@ -146,13 +146,13 @@ export default function DashboardPage() {
             {o.attendance && (
               <>
                 <StatCard
-                  label="Aaj student attendance"
+                  label="Student attendance today"
                   value={o.attendance.students.pct == null ? '-' : `${o.attendance.students.pct}%`}
                   sub={`${o.attendance.students.marked}/${o.attendance.students.batches} batches marked · ${o.attendance.students.absent} absent`}
                 />
                 {o.attendance.staff && (
                   <StatCard
-                    label="Aaj staff attendance"
+                    label="Staff attendance today"
                     value={`${o.attendance.staff.present}/${o.attendance.staff.staff}`}
                     sub={`${o.attendance.staff.late} late · ${o.attendance.staff.absent} absent · ${o.attendance.staff.onLeave} leave`}
                   />
@@ -163,7 +163,7 @@ export default function DashboardPage() {
 
           <div className="grid gap-6 xl:grid-cols-2">
             {money && (
-              <Card title="Mahine-wise fee collection">
+              <Card title="Monthly fee collection">
                 {tr.loading ? (
                   <Skeleton />
                 ) : (
@@ -178,7 +178,7 @@ export default function DashboardPage() {
                 )}
               </Card>
             )}
-            <Card title="Mahine-wise admissions">
+            <Card title="Monthly admissions">
               {tr.loading ? (
                 <Skeleton />
               ) : (
@@ -211,9 +211,9 @@ export default function DashboardPage() {
               </>
             )}
             {o.attendance && (
-              <Card title="Mahine-wise student attendance %">
+              <Card title="Monthly student attendance %">
                 {months.every((m) => m.attendancePct == null) ? (
-                  <Empty text="Abhi tak koi attendance nahi lagi" />
+                  <Empty text="No attendance marked yet" />
                 ) : (
                   <BarChart
                     data={months.map((m) => ({
@@ -229,7 +229,7 @@ export default function DashboardPage() {
               <>
                 <Card title="Course-wise enrollment (active)">
                   {academic.data.courses.length === 0 ? (
-                    <Empty text="Koi course batch mein nahi" />
+                    <Empty text="No courses in batches" />
                   ) : (
                     <BarChart
                       data={academic.data.courses
@@ -241,7 +241,7 @@ export default function DashboardPage() {
                 <Card title="Batch-wise students (running / upcoming)">
                   {academic.data.batches.filter((b) => b.status === 'running' || b.status === 'upcoming').length ===
                   0 ? (
-                    <Empty text="Koi running batch nahi" />
+                    <Empty text="No running batches" />
                   ) : (
                     <BarChart
                       data={academic.data.batches
@@ -269,15 +269,15 @@ export default function DashboardPage() {
           <div className="grid gap-6 xl:grid-cols-3">
             {recent.data && (
               <Card
-                title="Recent admissions (30 din)"
+                title="Recent admissions (30 days)"
                 action={
                   <Link href="/students" className="text-sm text-indigo">
-                    Sab
+                    View all
                   </Link>
                 }
               >
                 {recent.data.length === 0 ? (
-                  <Empty text="Koi naya admission nahi" />
+                  <Empty text="No new admissions" />
                 ) : (
                   <ul className="divide-y divide-line text-sm">
                     {recent.data.map((a) => (
@@ -294,18 +294,18 @@ export default function DashboardPage() {
                 )}
               </Card>
             )}
-            <Card title="Aane wali holidays">
+            <Card title="Upcoming holidays">
               {!holidays.data ? (
                 <Skeleton rows={3} />
               ) : holidays.data.length === 0 ? (
-                <Empty text="Koi holiday nahi" />
+                <Empty text="No holidays" />
               ) : (
                 <ul className="divide-y divide-line text-sm">
                   {holidays.data.map((h) => (
                     <li key={h.id} className="flex justify-between gap-2 py-2">
                       <span>{h.title}</span>
                       <span className="text-xs text-muted">
-                        {date(h.holidayDate)} · {h.branch?.code ?? 'Sab'}
+                        {date(h.holidayDate)} · {h.branch?.code ?? 'All'}
                       </span>
                     </li>
                   ))}
@@ -316,7 +316,7 @@ export default function DashboardPage() {
               {!notices.data ? (
                 <Skeleton rows={3} />
               ) : notices.data.length === 0 ? (
-                <Empty text="Koi announcement nahi" />
+                <Empty text="No announcements" />
               ) : (
                 <ul className="divide-y divide-line text-sm">
                   {notices.data.map((n) => (
@@ -335,7 +335,7 @@ export default function DashboardPage() {
               title="Recent activity"
               action={
                 <Link href="/activity" className="text-sm text-indigo">
-                  Sab
+                  View all
                 </Link>
               }
             >
@@ -348,12 +348,12 @@ export default function DashboardPage() {
               title="Overdue EMI"
               action={
                 <Link href="/fees?overdue=true" className="text-sm text-indigo">
-                  Sab dekhein
+                  View all
                 </Link>
               }
             >
               {dues.error && <Alert>{dues.error}</Alert>}
-              <Table head={['Student', 'EMI', 'Due date', 'Baaki', 'Status']} empty={dues.data?.length === 0}>
+              <Table head={['Student', 'EMI', 'Due date', 'Balance', 'Status']} empty={dues.data?.length === 0}>
                 {dues.data?.map((d) => (
                   <tr key={d.id}>
                     <Td>

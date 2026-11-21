@@ -93,7 +93,7 @@ function MarkModal({
           records: (st.data ?? []).map((s) => ({ studentId: s.id, status: marks[s.id] ?? 'present' })),
         },
       });
-      toast('Attendance save ho gayi');
+      toast('Attendance saved');
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -106,18 +106,18 @@ function MarkModal({
       {st.loading ? (
         <Skeleton />
       ) : st.data?.length === 0 ? (
-        <Empty text="Is batch mein koi active student nahi" />
+        <Empty text="No active students in this batch" />
       ) : (
         <>
           <div className="mb-3 flex gap-2 text-xs">
             <button className="text-indigo" onClick={() => setMarks({})}>
-              Sab present
+              All present
             </button>
             <button
               className="text-danger"
               onClick={() => setMarks(Object.fromEntries((st.data ?? []).map((s) => [s.id, 'absent'])))}
             >
-              Sab absent
+              All absent
             </button>
           </div>
           <ul className="max-h-[55vh] divide-y divide-line overflow-y-auto">
@@ -148,7 +148,7 @@ function MarkModal({
               Cancel
             </Button>
             <Button onClick={save} disabled={busy}>
-              {busy ? 'Save ho raha hai...' : 'Save'}
+              {busy ? 'Saving...' : 'Save'}
             </Button>
           </div>
         </>
@@ -172,7 +172,7 @@ function SessionModal({ id, onClose }: { id: string; onClose: () => void }) {
         method: 'PUT',
         body: { status: edit.status, reason: reason.trim() },
       });
-      toast('Correction save (audit mein purani value ke saath)');
+      toast('Correction saved (old value kept in audit)');
       setEdit(null);
       setReason('');
       s.reload();
@@ -222,7 +222,7 @@ function SessionModal({ id, onClose }: { id: string; onClose: () => void }) {
           {edit && (
             <div className="mt-4 space-y-3 rounded-xl border border-line p-3">
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Nayi status">
+                <Field label="New status">
                   <Select value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}>
                     {STATUSES.map((x) => (
                       <option key={x} value={x}>
@@ -231,7 +231,7 @@ function SessionModal({ id, onClose }: { id: string; onClose: () => void }) {
                     ))}
                   </Select>
                 </Field>
-                <Field label="Reason (zaroori, audit mein)">
+                <Field label="Reason (required, saved in audit)">
                   <Input value={reason} onChange={(e) => setReason(e.target.value)} minLength={3} maxLength={300} />
                 </Field>
               </div>
@@ -285,7 +285,7 @@ export default function AttendancePage() {
     if (r.students) {
       downloadCsv(
         `attendance-students-${r.from}-${r.to}`,
-        ['Student ID', 'Naam', 'Present', 'Late', 'Absent', 'Excused', 'Total', '%'],
+        ['Student ID', 'Name', 'Present', 'Late', 'Absent', 'Excused', 'Total', '%'],
         r.students.map((s) => [s.studentCode, s.fullName, s.present, s.late, s.absent, s.excused, s.total, s.pct]),
       );
     } else {
@@ -312,7 +312,7 @@ export default function AttendancePage() {
       {tab === 'daily' && (
         <div className="space-y-6">
           <div className="flex flex-wrap items-end gap-3">
-            <Field label="Din">
+            <Field label="Date">
               <Input type="date" value={day} max={todayYmd()} onChange={(e) => setDay(e.target.value)} />
             </Field>
           </div>
@@ -322,11 +322,7 @@ export default function AttendancePage() {
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard
-                  label="Running batches"
-                  value={String(d.totals.batches)}
-                  sub={`${d.totals.marked} ki attendance lagi`}
-                />
+                <StatCard label="Running batches" value={String(d.totals.batches)} sub={`${d.totals.marked} marked`} />
                 <StatCard
                   label="Present + late"
                   value={String(d.totals.present + d.totals.late)}
@@ -353,7 +349,7 @@ export default function AttendancePage() {
                         {b.marked ? (
                           <StatusChip status="completed" />
                         ) : (
-                          <span className="text-xs text-warning">Nahi lagi</span>
+                          <span className="text-xs text-warning">Not marked</span>
                         )}
                       </Td>
                       <Td>{b.present}</Td>
@@ -368,7 +364,7 @@ export default function AttendancePage() {
                         ))}
                         {!b.marked && can(me, 'attendance.mark') && (
                           <Button variant="ghost" onClick={() => setMark(b.batch)}>
-                            Lagayein
+                            Mark
                           </Button>
                         )}
                       </Td>
@@ -399,7 +395,7 @@ export default function AttendancePage() {
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <Field label="Batch">
             <Select value={batchId} onChange={(e) => (setPage(1), setBatchId(e.target.value))}>
-              <option value="">Sab</option>
+              <option value="">All</option>
               {batches.data?.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code} · {b.name}
@@ -415,7 +411,7 @@ export default function AttendancePage() {
               <Field label="To">
                 <Input type="date" value={rf.to} onChange={(e) => setRf({ ...rf, to: e.target.value })} />
               </Field>
-              <Button onClick={() => setRange(rf)}>Dikhayein</Button>
+              <Button onClick={() => setRange(rf)}>Apply</Button>
               <Button variant="ghost" onClick={exportCsv} disabled={!report.data}>
                 CSV export
               </Button>
@@ -431,7 +427,7 @@ export default function AttendancePage() {
           ) : (
             <>
               <Table
-                head={['Din', 'Time', 'Batch', 'Present', 'Late', 'Absent', '%', 'Kisne']}
+                head={['Date', 'Time', 'Batch', 'Present', 'Late', 'Absent', '%', 'Taken by']}
                 empty={sessions.data.data.length === 0}
               >
                 {sessions.data.data.map((s) => (
@@ -451,8 +447,8 @@ export default function AttendancePage() {
             </>
           )}
           <p className="mt-3 text-xs text-muted">
-            Kisi row par click karke correction karein. Har correction ki purani value, reason aur aapka naam audit mein
-            save hota hai.
+            Click a row to make a correction. Every correction saves the old value, the reason and your name in the
+            audit log.
           </p>
         </Card>
       )}
@@ -503,7 +499,7 @@ export default function AttendancePage() {
             </Table>
           )}
           <p className="mt-3 text-xs text-muted">
-            Student-wise dekhne ke liye upar batch chunein. 75% se kam laal mein.
+            Select a batch above to see student-wise data. Below 75% is shown in red.
           </p>
         </Card>
       )}

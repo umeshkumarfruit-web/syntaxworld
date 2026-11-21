@@ -139,13 +139,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   if (!me) {
-    return <div className="flex min-h-screen items-center justify-center text-sm text-muted">Load ho raha hai...</div>;
+    return <div className="flex min-h-screen items-center justify-center text-sm text-muted">Loading...</div>;
   }
   if (denied) {
     return (
       <div className="p-10">
         <p className="mb-4 text-sm">
-          Yeh panel sirf office staff (Admin, Accountant) ke liye hai. Trainer aur student mobile app use karein.
+          This panel is only for office staff (Admin, Accountant). Trainers and students should use the mobile app.
         </p>
         <button className="text-indigo underline" onClick={logout}>
           Logout

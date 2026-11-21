@@ -39,7 +39,7 @@ export function AdmissionsReport({ initialFrom, initialTo }: { initialFrom: stri
       }
       downloadCsv(
         `admissions-${applied.from}-${applied.to}`,
-        ['Student ID', 'Naam', 'Branch', 'Batches', 'Status', 'Admission date'],
+        ['Student ID', 'Name', 'Branch', 'Batches', 'Status', 'Admission date'],
         rows.map((r) => [
           r.studentCode,
           r.fullName,
@@ -58,7 +58,7 @@ export function AdmissionsReport({ initialFrom, initialTo }: { initialFrom: stri
     <Card
       action={
         <Button variant="ghost" onClick={exportAll} disabled={busy || !list.data}>
-          {busy ? 'Ban raha hai...' : 'CSV (saare)'}
+          {busy ? 'Preparing...' : 'CSV (all)'}
         </Button>
       }
     >
@@ -77,16 +77,16 @@ export function AdmissionsReport({ initialFrom, initialTo }: { initialFrom: stri
           <Input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} />
         </Field>
         <Field label="Search">
-          <Input value={f.q} placeholder="Naam / ID / phone" onChange={(e) => setF({ ...f, q: e.target.value })} />
+          <Input value={f.q} placeholder="Name / ID / phone" onChange={(e) => setF({ ...f, q: e.target.value })} />
         </Field>
-        <Button type="submit">Dikhayein</Button>
+        <Button type="submit">Apply</Button>
       </form>
       {list.error && <Alert>{list.error}</Alert>}
       {!list.data ? (
         <Skeleton />
       ) : (
         <>
-          <p className="mb-2 text-sm text-muted">Kul admissions: {list.data.meta.total}</p>
+          <p className="mb-2 text-sm text-muted">Total admissions: {list.data.meta.total}</p>
           <Table head={['Student', 'ID', 'Branch', 'Batches', 'Status', 'Date']} empty={list.data.data.length === 0}>
             {list.data.data.map((r) => (
               <tr key={r.id}>

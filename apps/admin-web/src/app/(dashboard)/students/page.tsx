@@ -46,7 +46,7 @@ export default function StudentsPage() {
         action={
           can(me, 'students.create') && (
             <Link href="/students/new">
-              <Button>+ Naya admission</Button>
+              <Button>+ New admission</Button>
             </Link>
           )
         }
@@ -62,7 +62,7 @@ export default function StudentsPage() {
         >
           <Input
             className="lg:col-span-2"
-            placeholder="Naam, student ID ya phone"
+            placeholder="Name, student ID or phone"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -71,7 +71,7 @@ export default function StudentsPage() {
             onChange={(e) => (reset(), setBatchId(''), setBranchId(e.target.value))}
             aria-label="Branch"
           >
-            <option value="">Sab branches</option>
+            <option value="">All branches</option>
             {branches.data?.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.code} · {b.name}
@@ -79,7 +79,7 @@ export default function StudentsPage() {
             ))}
           </Select>
           <Select value={batchId} onChange={(e) => (reset(), setBatchId(e.target.value))} aria-label="Batch">
-            <option value="">Sab batches</option>
+            <option value="">All batches</option>
             {batches.data?.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.code} · {b.name}
@@ -87,7 +87,7 @@ export default function StudentsPage() {
             ))}
           </Select>
           <Select value={courseId} onChange={(e) => (reset(), setCourseId(e.target.value))} aria-label="Course">
-            <option value="">Sab courses</option>
+            <option value="">All courses</option>
             {courses.data?.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.code} · {c.title}
@@ -96,7 +96,7 @@ export default function StudentsPage() {
           </Select>
           <div className="flex gap-2">
             <Select value={status} onChange={(e) => (reset(), setStatus(e.target.value))} aria-label="Status">
-              <option value="">Sab</option>
+              <option value="">All</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </Select>

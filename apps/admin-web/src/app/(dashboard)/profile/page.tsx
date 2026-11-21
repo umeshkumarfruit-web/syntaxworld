@@ -18,7 +18,7 @@ export default function ProfilePage() {
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
-    if (next !== again) return setError('Dono naye password same nahi hain');
+    if (next !== again) return setError('The two new passwords do not match');
     setBusy(true);
     try {
       await api('/auth/change-password', {
@@ -28,7 +28,7 @@ export default function ProfilePage() {
       setCur('');
       setNext('');
       setAgain('');
-      toast('Password badal gaya. Baaki devices se logout ho gaye.');
+      toast('Password changed. Other devices have been logged out.');
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -54,7 +54,7 @@ export default function ProfilePage() {
         </Card>
         <Card title="Password badlein">
           <form onSubmit={submit} className="space-y-4">
-            <Field label="Abhi ka password">
+            <Field label="Current password">
               <Input
                 type="password"
                 autoComplete="current-password"
@@ -63,7 +63,7 @@ export default function ProfilePage() {
                 required
               />
             </Field>
-            <Field label="Naya password" hint="Kam se kam 10 characters; backend policy check karta hai.">
+            <Field label="New password" hint="At least 10 characters; the backend checks the policy.">
               <Input
                 type="password"
                 autoComplete="new-password"
@@ -73,7 +73,7 @@ export default function ProfilePage() {
                 minLength={10}
               />
             </Field>
-            <Field label="Naya password dobara">
+            <Field label="Confirm new password">
               <Input
                 type="password"
                 autoComplete="new-password"
@@ -84,7 +84,7 @@ export default function ProfilePage() {
             </Field>
             {error && <Alert>{error}</Alert>}
             <Button type="submit" disabled={busy}>
-              {busy ? 'Badal raha hai...' : 'Password badlein'}
+              {busy ? 'Changing...' : 'Change password'}
             </Button>
           </form>
         </Card>

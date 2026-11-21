@@ -109,7 +109,7 @@ export default function StaffAttendancePage() {
           },
         });
       }
-      toast('Save ho gaya (audit mein purani value ke saath)');
+      toast('Saved (old value kept in audit)');
       setEdit(null);
       daily.reload();
     } catch (e) {
@@ -133,7 +133,7 @@ export default function StaffAttendancePage() {
       />
       {tab === 'daily' && (
         <div className="space-y-6">
-          <Field label="Din">
+          <Field label="Date">
             <Input className="max-w-48" type="date" value={day} max={ymd()} onChange={(e) => setDay(e.target.value)} />
           </Field>
           {daily.error && <Alert>{daily.error}</Alert>}
@@ -150,7 +150,7 @@ export default function StaffAttendancePage() {
                 />
                 <StatCard label="Absent" value={String(d.totals.absent)} />
                 <StatCard label="Leave / holiday" value={`${d.totals.onLeave} / ${d.totals.holiday}`} />
-                <StatCard label="Check karne layak" value={String(d.totals.flagged)} sub="location / time flags" />
+                <StatCard label="Needs review" value={String(d.totals.flagged)} sub="location / time flags" />
               </div>
               <Card>
                 <Table
@@ -202,8 +202,8 @@ export default function StaffAttendancePage() {
                   ))}
                 </Table>
                 <p className="mt-3 text-xs text-muted">
-                  Check-in/out staff khud mobile app se karta hai (location sirf us waqt). Admin apni attendance khud
-                  edit nahi kar sakta.
+                  Staff check in/out themselves from the mobile app (location only at that moment). Admins cannot edit
+                  their own attendance.
                 </p>
               </Card>
             </>
@@ -253,7 +253,7 @@ export default function StaffAttendancePage() {
             </Button>
           }
         >
-          <Field label="Mahina">
+          <Field label="Month">
             <Input
               className="mb-4 max-w-48"
               type="month"
@@ -292,7 +292,7 @@ export default function StaffAttendancePage() {
         </Card>
       )}
       {tab === 'corrections' && (
-        <Card title="Staff attendance: manual entries aur corrections">
+        <Card title="Staff attendance: manual entries and corrections">
           <ActivityList filters={{ action: 'staff_attendance.' }} />
         </Card>
       )}
@@ -319,7 +319,7 @@ export default function StaffAttendancePage() {
               />
             </Field>
           </div>
-          <Field label="Reason (zaroori, audit mein)">
+          <Field label="Reason (required, saved in audit)">
             <Input
               value={form.reason}
               onChange={(e) => setForm({ ...form, reason: e.target.value })}

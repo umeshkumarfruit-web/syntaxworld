@@ -8,7 +8,7 @@ type Point = { label: string; value: number; display?: string };
 
 export function BarChart({ data, money, height = 180 }: { data: Point[]; money?: boolean; height?: number }) {
   if (!data.length || data.every((d) => d.value === 0)) {
-    return <p className="py-10 text-center text-sm text-muted">Is period mein koi data nahi</p>;
+    return <p className="py-10 text-center text-sm text-muted">No data for this period</p>;
   }
   const max = Math.max(...data.map((d) => d.value), 1);
   return (
@@ -32,7 +32,7 @@ export function BarChart({ data, money, height = 180 }: { data: Point[]; money?:
 
 export function LineChart({ data, height = 180 }: { data: Point[]; height?: number }) {
   if (!data.length || data.every((d) => d.value === 0)) {
-    return <p className="py-10 text-center text-sm text-muted">Is period mein koi data nahi</p>;
+    return <p className="py-10 text-center text-sm text-muted">No data for this period</p>;
   }
   const w = 600;
   const h = height;

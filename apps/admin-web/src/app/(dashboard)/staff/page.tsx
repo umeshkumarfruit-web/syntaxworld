@@ -78,10 +78,10 @@ function CreateStaff({
           ))}
         </Select>
       </Field>
-      <Field label="Poora naam">
+      <Field label="Full name">
         <Input value={fullName} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={120} />
       </Field>
-      <Field label="Email (login ke liye)">
+      <Field label="Email (for login)">
         <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
       </Field>
       <Field label="Phone (optional)">
@@ -93,7 +93,7 @@ function CreateStaff({
           Cancel
         </Button>
         <Button type="submit" disabled={busy || !b}>
-          {busy ? 'Ban raha hai...' : 'Account banayein'}
+          {busy ? 'Creating...' : 'Create account'}
         </Button>
       </div>
     </form>
@@ -130,7 +130,7 @@ function StaffList() {
     <>
       <PageTitle
         title="Staff & Employees"
-        action={can(me, 'staff.create') && <Button onClick={() => setCreating(true)}>+ Naya account</Button>}
+        action={can(me, 'staff.create') && <Button onClick={() => setCreating(true)}>+ New account</Button>}
       />
       <Tabs
         value={kind}
@@ -152,12 +152,12 @@ function StaffList() {
         >
           <Input
             className="max-w-xs"
-            placeholder="Naam, code ya email"
+            placeholder="Name, code or email"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
           <Select className="max-w-48" value={branchId} onChange={(e) => (setPage(1), setBranchId(e.target.value))}>
-            <option value="">Sab branches</option>
+            <option value="">All branches</option>
             {branches.data?.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.code} · {b.name}
@@ -165,7 +165,7 @@ function StaffList() {
             ))}
           </Select>
           <Select className="max-w-36" value={status} onChange={(e) => (setPage(1), setStatus(e.target.value))}>
-            <option value="">Sab status</option>
+            <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="blocked">Blocked</option>
           </Select>
@@ -177,7 +177,7 @@ function StaffList() {
         {list.loading && !list.data ? (
           <Skeleton />
         ) : (
-          <Table head={['Naam', 'Branch', 'Contact', 'Status', 'Last login']} empty={list.data?.data.length === 0}>
+          <Table head={['Name', 'Branch', 'Contact', 'Status', 'Last login']} empty={list.data?.data.length === 0}>
             {list.data?.data.map((s) => (
               <tr key={s.id}>
                 <Td>
@@ -191,7 +191,7 @@ function StaffList() {
                 <Td>
                   <StatusChip status={s.status} />
                 </Td>
-                <Td className="text-xs">{s.lastLoginAt ? date(s.lastLoginAt) : 'Kabhi nahi'}</Td>
+                <Td className="text-xs">{s.lastLoginAt ? date(s.lastLoginAt) : 'Never'}</Td>
               </tr>
             ))}
           </Table>
@@ -199,7 +199,7 @@ function StaffList() {
         {list.data && <Pager {...list.data.meta} onPage={setPage} />}
       </Card>
 
-      <Modal open={creating} title="Naya staff account" onClose={() => setCreating(false)}>
+      <Modal open={creating} title="New staff account" onClose={() => setCreating(false)}>
         {branches.data && (
           <CreateStaff
             branches={branches.data}
@@ -209,28 +209,28 @@ function StaffList() {
             onDone={(r) => {
               setCreating(false);
               setCreated(r);
-              toast('Account ban gaya');
+              toast('Account created');
               list.reload();
             }}
           />
         )}
       </Modal>
-      <Modal open={!!created} title="Account ban gaya" onClose={() => setCreated(null)}>
+      <Modal open={!!created} title="Account created" onClose={() => setCreated(null)}>
         {created && (
           <div className="space-y-3 text-sm">
             <p>
               <b>{created.staff.fullName}</b> ({created.staff.email})
             </p>
             <Alert tone="success">
-              Pehli login ka temporary password:{' '}
+              Temporary password for first login:{' '}
               <span className="font-mono font-semibold">{created.temporaryPassword}</span>
             </Alert>
             <p className="text-xs text-muted">
-              Yeh sirf ek baar dikhega aur kahin save nahi hota. User ko private tarike se dein; pehli login ke baad wo
-              password badal le. Bhool jaaye toh profile se &quot;Reset link bhejein&quot; use karein.
+              This is shown only once and is not saved anywhere. Share it privately; the user should change it after the
+              first login. If forgotten, use &quot;Send reset link&quot; from the profile.
             </p>
             <div className="flex justify-end">
-              <Button onClick={() => setCreated(null)}>Theek hai</Button>
+              <Button onClick={() => setCreated(null)}>OK</Button>
             </div>
           </div>
         )}

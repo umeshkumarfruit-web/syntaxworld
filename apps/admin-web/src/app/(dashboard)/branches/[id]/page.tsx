@@ -38,7 +38,7 @@ export default function BranchDetailPage() {
   const o = ov.data;
 
   const people = (rows: StaffMember[], empty: string) => (
-    <Table head={['Naam', 'Contact', 'Status', 'Last login']} empty={rows.length === 0}>
+    <Table head={['Name', 'Contact', 'Status', 'Last login']} empty={rows.length === 0}>
       {rows.map((s) => (
         <tr key={s.id}>
           <Td>
@@ -51,7 +51,7 @@ export default function BranchDetailPage() {
           <Td>
             <StatusChip status={s.status} />
           </Td>
-          <Td className="text-xs">{s.lastLoginAt ? date(s.lastLoginAt) : 'Kabhi nahi'}</Td>
+          <Td className="text-xs">{s.lastLoginAt ? date(s.lastLoginAt) : 'Never'}</Td>
         </tr>
       ))}
     </Table>
@@ -94,11 +94,11 @@ export default function BranchDetailPage() {
             <StatCard label="Students" value={String(o.students.total)} sub={`${o.students.active} active`} />
             <StatCard label="Trainers" value={String(o.trainers)} sub={`${o.branchAdmins} branch admins`} />
             <StatCard label="Batches" value={String(o.batches.total)} sub={`${o.batches.running} running`} />
-            <StatCard label="Aaj admissions" value={String(o.today.admissions)} />
+            <StatCard label="Admissions today" value={String(o.today.admissions)} />
             {o.finance && (
               <>
-                <StatCard label="Kul collection" value={o.finance.totalCollected} money />
-                <StatCard label="Is mahine" value={o.finance.collectedThisMonth} money />
+                <StatCard label="Total collection" value={o.finance.totalCollected} money />
+                <StatCard label="This month" value={o.finance.collectedThisMonth} money />
                 <StatCard label="Pending fees" value={o.finance.pendingFees} money />
               </>
             )}
@@ -120,8 +120,8 @@ export default function BranchDetailPage() {
           >
             {staff.loading ? <Skeleton /> : people(admins, '-')}
             <p className="mt-3 text-xs text-muted">
-              Admin badalna: purane admin ke profile se branch role hatayein, naye ko assign karein (dono audit hote
-              hain).
+              To change the admin: remove the branch role from the old admin's profile and assign it to the new one
+              (both are audited).
             </p>
           </Card>
           <Card title="Trainers">{staff.loading ? <Skeleton /> : people(trainers, '-')}</Card>
@@ -138,7 +138,7 @@ export default function BranchDetailPage() {
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
-            toast('Branch update ho gayi');
+            toast('Branch updated');
             b.reload();
           }}
         />

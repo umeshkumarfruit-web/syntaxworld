@@ -8,7 +8,7 @@ import type { Branch } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
 const ACTIONS = [
-  ['', 'Sab actions'],
+  ['', 'All actions'],
   ['auth.', 'Login / password'],
   ['branch.', 'Branch'],
   ['staff.', 'Staff'],
@@ -49,7 +49,7 @@ export default function ActivityPage() {
         >
           <Field label="Branch">
             <Select value={form.branchId} onChange={set('branchId')}>
-              <option value="">Sab</option>
+              <option value="">All</option>
               {branches.data?.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code}
@@ -83,8 +83,8 @@ export default function ActivityPage() {
         </form>
         <ActivityList filters={filters} pageSize={25} />
         <p className="mt-3 text-xs text-muted">
-          Audit log sirf padhne ke liye hai (badla/delete nahi hota). Password, token, OTP jaisi values backend hi
-          chhupa deta hai.
+          The audit log is read-only (entries cannot be edited or deleted). The backend hides values such as passwords,
+          tokens and OTPs.
         </p>
       </Card>
     </>

@@ -41,7 +41,7 @@ export function ActivityList({
   return (
     <>
       {list.error && <Alert>{list.error}</Alert>}
-      <Table head={['Kab', 'Kisne', 'Kya', 'Record', 'Branch', '']} empty={list.data?.data.length === 0}>
+      <Table head={['When', 'Who', 'Action', 'Record', 'Branch', '']} empty={list.data?.data.length === 0}>
         {list.data?.data.map((r) => (
           <Fragment key={r.id}>
             <tr>

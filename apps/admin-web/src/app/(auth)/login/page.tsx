@@ -33,15 +33,15 @@ function LoginForm() {
         };
         setError(
           j.error?.code === 'RATE_LIMITED'
-            ? 'Bahut baar koshish hui. 1 minute baad try karein.'
-            : (j.error?.message ?? 'Login nahi hua'),
+            ? 'Too many attempts. Please try again in 1 minute.'
+            : (j.error?.message ?? 'Login failed'),
         );
         return;
       }
       // sirf apne app ke andar wapas jaao (open redirect nahi)
       router.replace(next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard');
     } catch {
-      setError('Server se connect nahi hua');
+      setError('Could not connect to the server');
     } finally {
       setBusy(false);
     }
@@ -72,7 +72,7 @@ function LoginForm() {
       </Field>
       {error && <Alert>{error}</Alert>}
       <Button type="submit" disabled={busy} className="w-full">
-        {busy ? 'Login ho raha hai...' : 'Login'}
+        {busy ? 'Signing in...' : 'Login'}
       </Button>
     </form>
   );

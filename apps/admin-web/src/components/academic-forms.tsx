@@ -46,7 +46,7 @@ export function CourseModal({
     try {
       if (f.id) await api(`/courses/${f.id}`, { method: 'PATCH', body });
       else await api('/courses', { method: 'POST', body: { ...body, code: f.code.trim().toUpperCase() } });
-      toast(f.id ? 'Course update ho gaya' : 'Course ban gaya');
+      toast(f.id ? 'Course updated' : 'Course created');
       onSaved();
     } catch (e) {
       setError((e as Error).message);
@@ -56,7 +56,7 @@ export function CourseModal({
   }
 
   return (
-    <Modal open title={f.id ? `Course edit: ${f.code}` : 'Naya course'} onClose={onClose}>
+    <Modal open title={f.id ? `Course edit: ${f.code}` : 'New course'} onClose={onClose}>
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Code (A-Z, 0-9, -)">
@@ -77,7 +77,7 @@ export function CourseModal({
           <Field label="Base fee (₹)">
             <Input type="number" min="0" step="0.01" value={f.baseFee} onChange={set('baseFee')} />
           </Field>
-          <Field label="Duration (din)">
+          <Field label="Duration (days)">
             <Input type="number" min="1" value={f.durationDays} onChange={set('durationDays')} />
           </Field>
           <div className="sm:col-span-2">
@@ -165,7 +165,7 @@ export function BatchModal({
         });
         id = r.data.id;
       }
-      toast(f.id ? 'Batch update ho gaya' : 'Batch ban gaya');
+      toast(f.id ? 'Batch updated' : 'Batch created');
       onSaved(id);
     } catch (e) {
       setError((e as Error).message);
@@ -175,12 +175,12 @@ export function BatchModal({
   }
 
   return (
-    <Modal open wide title={f.id ? `Batch edit: ${f.code}` : 'Naya batch'} onClose={onClose}>
+    <Modal open wide title={f.id ? `Batch edit: ${f.code}` : 'New batch'} onClose={onClose}>
       <div className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Branch">
             <Select value={f.branchId} onChange={set('branchId')} disabled={!!f.id}>
-              <option value="">Chunein</option>
+              <option value="">Select</option>
               {branches.data?.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.code} · {b.name}
@@ -191,7 +191,7 @@ export function BatchModal({
           <Field label="Code">
             <Input value={f.code} onChange={set('code')} disabled={!!f.id} maxLength={20} />
           </Field>
-          <Field label="Naam">
+          <Field label="Name">
             <Input value={f.name} onChange={set('name')} maxLength={120} />
           </Field>
           <Field label="Start date">
@@ -220,7 +220,7 @@ export function BatchModal({
             </Field>
           )}
         </div>
-        <Field label="Din">
+        <Field label="Date">
           <div className="flex flex-wrap gap-1">
             {DAYS.map((d) => (
               <button

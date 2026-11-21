@@ -37,7 +37,7 @@ export default function HolidaysPage() {
         method: 'POST',
         body: { date: f.date, title: f.title.trim(), ...(f.branchId ? { branchId: f.branchId } : {}) },
       });
-      toast('Holiday jud gayi');
+      toast('Holiday added');
       setF({ ...f, date: '', title: '' });
       list.reload();
     } catch (err) {
@@ -51,7 +51,7 @@ export default function HolidaysPage() {
     setBusy(true);
     try {
       await api(`/holidays/${del.id}`, { method: 'DELETE' });
-      toast('Holiday hata di');
+      toast('Holiday deleted');
       setDel(null);
       list.reload();
     } catch (err) {
@@ -68,23 +68,23 @@ export default function HolidaysPage() {
       <PageTitle title="Holidays" />
       <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
         <Card title="Holiday list">
-          <Field label="Is tareekh se">
+          <Field label="From date">
             <Input className="mb-4 max-w-48" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           </Field>
           {list.error && <Alert>{list.error}</Alert>}
           {!list.data ? (
             <Skeleton />
           ) : (
-            <Table head={['Din', 'Holiday', 'Branch', '']} empty={list.data.length === 0}>
+            <Table head={['Date', 'Holiday', 'Branch', '']} empty={list.data.length === 0}>
               {list.data.map((h) => (
                 <tr key={h.id} className={h.holidayDate < ymd() ? 'opacity-60' : ''}>
                   <Td>{date(h.holidayDate)}</Td>
                   <Td className="font-medium">{h.title}</Td>
-                  <Td>{h.branch ? h.branch.code : 'Saari branches'}</Td>
+                  <Td>{h.branch ? h.branch.code : 'All branches'}</Td>
                   <Td className="text-right">
                     {canEdit(h) && (
                       <button className="text-xs text-danger" onClick={() => setDel(h)}>
-                        Hatayein
+                        Remove
                       </button>
                     )}
                   </Td>
@@ -93,15 +93,15 @@ export default function HolidaysPage() {
             </Table>
           )}
           <p className="mt-3 text-xs text-muted">
-            Holiday ke din attendance nahi lagti; staff report mein yeh working day nahi ginta.
+            Attendance cannot be marked on a holiday; it is not counted as a working day in staff reports.
           </p>
         </Card>
-        <Card title="Nayi holiday">
+        <Card title="New holiday">
           <form onSubmit={add} className="space-y-3">
-            <Field label="Din">
+            <Field label="Date">
               <Input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required />
             </Field>
-            <Field label="Naam">
+            <Field label="Name">
               <Input
                 value={f.title}
                 onChange={(e) => setF({ ...f, title: e.target.value })}
@@ -112,7 +112,7 @@ export default function HolidaysPage() {
             </Field>
             <Field label="Branch">
               <Select value={f.branchId} onChange={(e) => setF({ ...f, branchId: e.target.value })} required={!isSA}>
-                {isSA ? <option value="">Saari branches</option> : <option value="">Chunein</option>}
+                {isSA ? <option value="">All branches</option> : <option value="">Select</option>}
                 {branches.data?.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.code} · {b.name}
@@ -121,15 +121,15 @@ export default function HolidaysPage() {
               </Select>
             </Field>
             <Button type="submit" className="w-full" disabled={busy}>
-              Jodein
+              Add
             </Button>
           </form>
         </Card>
       </div>
       <ConfirmDialog
         open={!!del}
-        title="Holiday hatayein?"
-        message={`${del?.title} (${del ? date(del.holidayDate) : ''}) hat jayegi. Yeh audit log mein rahega.`}
+        title="Delete holiday?"
+        message={`${del?.title} (${del ? date(del.holidayDate) : ''}) will be deleted. This stays in the audit log.`}
         danger
         busy={busy}
         onConfirm={remove}

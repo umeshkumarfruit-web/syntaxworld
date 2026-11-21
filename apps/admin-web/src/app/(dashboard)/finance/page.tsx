@@ -117,7 +117,7 @@ export default function FinancePage() {
         method: 'POST',
         body: decide.action === 'reject' ? { reason: reason.trim() } : undefined,
       });
-      toast(`${decide.label}: ho gaya`);
+      toast(`${decide.label}: done`);
       setDecide(null);
       setReason('');
       refunds.reload();
@@ -141,8 +141,8 @@ export default function FinancePage() {
         ['Summary', 'Refunded (paid)', d.refundedPaid, ''],
         ['Summary', 'Net collection', d.netCollection, ''],
         ['Summary', 'Voided', d.voided.amount, d.voided.count],
-        ['Summary', 'Pending fees (abhi)', d.pendingFees.amount, d.pendingFees.accounts],
-        ['Summary', 'Overdue (abhi)', d.overdue.amount, d.overdue.installments],
+        ['Summary', 'Pending fees (now)', d.pendingFees.amount, d.pendingFees.accounts],
+        ['Summary', 'Overdue (now)', d.overdue.amount, d.overdue.installments],
         ...d.byMode.map((m) => ['By mode', m.mode, m.amount, m.count]),
         ...d.byBranch.map((b) => ['By branch', `${b.branch.code} ${b.branch.name}`, b.amount, b.count]),
         ...d.monthly.map((m) => ['Monthly', m.month, m.amount, m.count]),
@@ -177,8 +177,8 @@ export default function FinancePage() {
           <Field label="To">
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} required />
           </Field>
-          <Button type="submit">Dikhayein</Button>
-          <span className="text-xs text-muted">Saare totals backend calculate karta hai (Asia/Kolkata din).</span>
+          <Button type="submit">Apply</Button>
+          <span className="text-xs text-muted">All totals are calculated by the backend (Asia/Kolkata days).</span>
         </form>
       </Card>
       <div className="mt-6 space-y-6">
@@ -192,15 +192,15 @@ export default function FinancePage() {
               <StatCard label="Net collection" value={d.netCollection} money />
               <StatCard label="Voided" value={d.voided.amount} money sub={`${d.voided.count} payments`} />
               <StatCard
-                label="Pending fees (abhi)"
+                label="Pending fees (now)"
                 value={d.pendingFees.amount}
                 money
                 sub={`${d.pendingFees.accounts} accounts`}
               />
-              <StatCard label="Overdue (abhi)" value={d.overdue.amount} money sub={`${d.overdue.installments} EMI`} />
+              <StatCard label="Overdue (now)" value={d.overdue.amount} money sub={`${d.overdue.installments} EMI`} />
             </div>
             <div className="grid gap-6 xl:grid-cols-2">
-              <Card title="Mahine-wise collection">
+              <Card title="Monthly collection">
                 <BarChart
                   money
                   data={d.monthly.map((m) => ({
@@ -233,7 +233,7 @@ export default function FinancePage() {
                   ))}
                 </Table>
               </Card>
-              <Card title="EMI status (abhi)">
+              <Card title="EMI status (now)">
                 <Table head={['Status', 'EMI', 'Due', 'Paid']} empty={d.installments.length === 0}>
                   {d.installments.map((i) => (
                     <tr key={i.status}>
@@ -334,7 +334,7 @@ export default function FinancePage() {
                               })
                             }
                           >
-                            Paid mark karein
+                            Mark as paid
                           </button>
                         )}
                       </Td>
@@ -346,13 +346,13 @@ export default function FinancePage() {
             ) : refunds.loading ? (
               <Skeleton />
             ) : (
-              <p className="text-sm text-muted">Refunds dekhne ki permission nahi.</p>
+              <p className="text-sm text-muted">You do not have permission to view refunds.</p>
             ))}
           {tab === 'discounts' &&
             (discounts.data ? (
               <>
                 <Table
-                  head={['Kab', 'Account', 'Discount', 'Amount', 'Reason', '']}
+                  head={['When', 'Account', 'Discount', 'Amount', 'Reason', '']}
                   empty={discounts.data.data.length === 0}
                 >
                   {discounts.data.data.map((x) => (
@@ -408,7 +408,7 @@ export default function FinancePage() {
             ) : discounts.loading ? (
               <Skeleton />
             ) : (
-              <p className="text-sm text-muted">Discounts dekhne ki permission nahi.</p>
+              <p className="text-sm text-muted">You do not have permission to view discounts.</p>
             ))}
         </Card>
       </div>
@@ -417,10 +417,10 @@ export default function FinancePage() {
         title={`${decide?.label ?? ''}?`}
         message={
           decide?.action === 'mark-paid'
-            ? 'Paisa student ko wapas de diya hai? Isse EMI/balance backend mein adjust hoga. Yeh wapas nahi hota.'
+            ? 'Has the money been returned to the student? The backend will adjust the EMI/balance. This cannot be undone.'
             : decide?.action === 'approve'
-              ? 'Approve karne ke baad bhi record audit log mein rahega.'
-              : 'Reject ka reason zaroori hai (audit log mein jayega).'
+              ? 'The record stays in the audit log even after approval.'
+              : 'A reason is required to reject (saved in the audit log).'
         }
         danger={decide?.action === 'reject'}
         busy={busy || (decide?.action === 'reject' && reason.trim().length < 3)}

@@ -97,7 +97,7 @@ export default function BatchDetailPage() {
           <div className="flex gap-2">
             {can(me, 'batches.assign_trainer') && (
               <Button variant="ghost" onClick={() => setAssign(true)}>
-                Trainer assign
+                Assign trainer
               </Button>
             )}
             {can(me, 'batches.update') && (
@@ -155,7 +155,7 @@ export default function BatchDetailPage() {
         <StatCard
           label="Attendance %"
           value={sum?.pct != null ? `${sum.pct}%` : '-'}
-          sub={sum ? `${sum.sessions} sessions (start se)` : undefined}
+          sub={sum ? `${sum.sessions} sessions (since start)` : undefined}
         />
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
@@ -168,13 +168,13 @@ export default function BatchDetailPage() {
                     {t.fullName}
                   </Link>
                 </Td>
-                <Td>{t.course?.title ?? 'Saare'}</Td>
+                <Td>{t.course?.title ?? 'All'}</Td>
                 <Td>{date(t.fromDate)}</Td>
                 <Td>{t.toDate ? date(t.toDate) : '-'}</Td>
                 <Td>
                   {!t.toDate && can(me, 'batches.assign_trainer') && (
                     <button className="text-xs text-danger" onClick={() => setRemove(t.assignmentId)}>
-                      Hatayein
+                      Remove
                     </button>
                   )}
                 </Td>
@@ -193,11 +193,11 @@ export default function BatchDetailPage() {
           }
         >
           {!can(me, 'attendance.read') ? (
-            <Empty text="Permission nahi" />
+            <Empty text="No permission" />
           ) : !att.data ? (
             <Skeleton />
           ) : !att.data.students?.length || !sum?.sessions ? (
-            <Empty text="Is batch ki abhi koi attendance nahi lagi" />
+            <Empty text="No attendance marked for this batch yet" />
           ) : (
             <Table head={['Student', 'Present', 'Late', 'Absent', '%']}>
               {att.data.students.map((s) => (
@@ -242,11 +242,11 @@ export default function BatchDetailPage() {
           }}
         />
       )}
-      <Modal open={assign} title="Trainer assign karein" onClose={() => setAssign(false)}>
+      <Modal open={assign} title="Assign trainer" onClose={() => setAssign(false)}>
         <div className="space-y-3">
-          <Field label={`Trainer (sirf ${x.branch.code} branch ke)`}>
+          <Field label={`Trainer (${x.branch.code} branch only)`}>
             <Select value={af.trainerId} onChange={(e) => setAf({ ...af, trainerId: e.target.value })}>
-              <option value="">Chunein</option>
+              <option value="">Select</option>
               {trainers.data
                 ?.filter((t) => !current.some((c) => c.trainerId === t.id))
                 .map((t) => (
@@ -258,7 +258,7 @@ export default function BatchDetailPage() {
           </Field>
           <Field label="Course (optional)">
             <Select value={af.courseId} onChange={(e) => setAf({ ...af, courseId: e.target.value })}>
-              <option value="">Saare courses</option>
+              <option value="">All courses</option>
               {x.courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.code} · {c.title}
@@ -266,10 +266,10 @@ export default function BatchDetailPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Kab se (optional)">
+          <Field label="From date (optional)">
             <Input type="date" value={af.fromDate} onChange={(e) => setAf({ ...af, fromDate: e.target.value })} />
           </Field>
-          {trainers.data?.length === 0 && !trainers.loading && <Alert>Is branch mein koi active trainer nahi.</Alert>}
+          {trainers.data?.length === 0 && !trainers.loading && <Alert>No active trainers in this branch.</Alert>}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setAssign(false)}>
               Cancel
@@ -287,7 +287,7 @@ export default function BatchDetailPage() {
                         ...(af.fromDate ? { fromDate: af.fromDate } : {}),
                       },
                     }),
-                  'Trainer assign ho gaya',
+                  'Trainer assigned',
                   () => {
                     setAssign(false);
                     setAf({ trainerId: '', courseId: '', fromDate: '' });
@@ -302,15 +302,15 @@ export default function BatchDetailPage() {
       </Modal>
       <ConfirmDialog
         open={!!remove}
-        title="Trainer hatayein?"
-        message="Assignment aaj se band hogi; purani history rahegi."
+        title="Remove trainer?"
+        message="The assignment ends today; past history is kept."
         danger
         busy={busy}
         onClose={() => setRemove(null)}
         onConfirm={() =>
           run(
             () => api(`/batches/${id}/trainers/${remove}`, { method: 'DELETE' }),
-            'Trainer hata diya',
+            'Trainer removed',
             () => setRemove(null),
           )
         }

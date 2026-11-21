@@ -149,7 +149,7 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
         </thead>
         <tbody className="divide-y divide-line">{children}</tbody>
       </table>
-      {empty && <p className="py-8 text-center text-sm text-muted">Kuch nahi mila</p>}
+      {empty && <p className="py-8 text-center text-sm text-muted">Nothing found</p>}
     </div>
   );
 }
@@ -200,10 +200,10 @@ export function Pager({
       </span>
       <div className="flex gap-2">
         <Button variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          Pichhla
+          Previous
         </Button>
         <Button variant="ghost" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-          Agla
+          Next
         </Button>
       </div>
     </div>

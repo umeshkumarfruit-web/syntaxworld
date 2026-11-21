@@ -35,7 +35,7 @@ export default function BranchesPage() {
         method: 'PATCH',
         body: { isActive: !toggle.isActive },
       });
-      toast(`${toggle.code} ${toggle.isActive ? 'deactivate' : 'activate'} ho gayi`);
+      toast(`${toggle.code} ${toggle.isActive ? 'deactivated' : 'activated'}`);
       setToggle(null);
       list.reload();
     } catch (e) {
@@ -49,7 +49,7 @@ export default function BranchesPage() {
     <>
       <PageTitle
         title="Branches"
-        action={can(me, 'branches.create') && <Button onClick={() => setCreating(true)}>+ Nayi branch</Button>}
+        action={can(me, 'branches.create') && <Button onClick={() => setCreating(true)}>+ New branch</Button>}
       />
       <Card>
         <form
@@ -60,9 +60,9 @@ export default function BranchesPage() {
             setSearch(q.trim());
           }}
         >
-          <Input className="max-w-xs" placeholder="Naam ya code" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input className="max-w-xs" placeholder="Name or code" value={q} onChange={(e) => setQ(e.target.value)} />
           <Select className="max-w-40" value={active} onChange={(e) => (setPage(1), setActive(e.target.value))}>
-            <option value="">Sab</option>
+            <option value="">All</option>
             <option value="true">Active</option>
             <option value="false">Inactive</option>
           </Select>
@@ -74,7 +74,7 @@ export default function BranchesPage() {
         {list.loading && !list.data ? (
           <Skeleton />
         ) : (
-          <Table head={['Code', 'Naam', 'Contact', 'Status', 'Bani', '']} empty={list.data?.data.length === 0}>
+          <Table head={['Code', 'Name', 'Contact', 'Status', 'Created', '']} empty={list.data?.data.length === 0}>
             {list.data?.data.map((b) => (
               <tr key={b.id}>
                 <Td className="font-mono text-xs">{b.code}</Td>
@@ -108,12 +108,12 @@ export default function BranchesPage() {
         {list.data && <Pager {...list.data.meta} onPage={setPage} />}
       </Card>
 
-      <Modal open={creating} title="Nayi branch" onClose={() => setCreating(false)}>
+      <Modal open={creating} title="New branch" onClose={() => setCreating(false)}>
         <BranchForm
           onCancel={() => setCreating(false)}
           onSaved={(b) => {
             setCreating(false);
-            toast(`Branch ${b.code} ban gayi`);
+            toast(`Branch ${b.code} created`);
             list.reload();
           }}
         />
@@ -125,7 +125,7 @@ export default function BranchesPage() {
             onCancel={() => setEditing(null)}
             onSaved={() => {
               setEditing(null);
-              toast('Branch update ho gayi');
+              toast('Branch updated');
               list.reload();
             }}
           />
@@ -133,11 +133,11 @@ export default function BranchesPage() {
       </Modal>
       <ConfirmDialog
         open={!!toggle}
-        title={toggle?.isActive ? 'Branch deactivate karein?' : 'Branch activate karein?'}
+        title={toggle?.isActive ? 'Deactivate branch?' : 'Activate branch?'}
         message={
           toggle?.isActive
-            ? `${toggle.name} inactive ho jayegi. Data delete nahi hota; baad mein phir activate kar sakte hain.`
-            : `${toggle?.name} phir se active ho jayegi.`
+            ? `${toggle.name} will become inactive. No data is deleted; you can activate it again later.`
+            : `${toggle?.name} will become active again.`
         }
         danger={toggle?.isActive}
         busy={busy}
