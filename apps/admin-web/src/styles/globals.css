@@ -1,0 +1,33 @@
+@import 'tailwindcss';
+
+/* SyntaxWorld design tokens (docs/10-ui-ux-module-map.md) */
+@theme {
+  --color-midnight: #0b1226;
+  --color-midnight-2: #1e2360;
+  --color-indigo: #5b5bf0;
+  --color-indigo-hi: #6d5dfc;
+  --color-indigo-lo: #4b48e0;
+  --color-gold: #e8b65a;
+  --color-pearl: #f6f5fb;
+  --color-ink: #12152b;
+  --color-muted: #5b6478;
+  --color-line: #e4e2ef;
+  --color-success: #12805c;
+  --color-warning: #b86e00;
+  --color-danger: #c2334d;
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-display: var(--font-sora), var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-mono-jb), ui-monospace, monospace;
+}
+
+html,
+body {
+  background: var(--color-pearl);
+  color: var(--color-ink);
+}
+
+.money {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
