@@ -16,6 +16,7 @@ Multi-branch coaching institute ke liye ERP + Learning Management System. Ek cen
 - ✅ Phase 4: students/admission, courses, batches, fees, Super Admin web panel
 - ✅ Phase 5: Branch Admin panel (admission, attendance, staff attendance, holidays, announcements, expenses, accountant role). Doc: [docs/phase-5/05-branch-admin-panel.md](docs/phase-5/05-branch-admin-panel.md)
 - ✅ Phase 6: Student Android app (Flutter) + student request APIs + web Student requests page. Doc: [docs/phase-6/PHASE_6_STUDENT_APP.md](docs/phase-6/PHASE_6_STUDENT_APP.md)
+- ✅ Phase 7: Trainer mode in the same app (Student/Trainer login), trainer dashboard, batches, students, attendance, check-in, profile. Doc: [docs/phase-7/PHASE_7_COMPLETION_REPORT.md](docs/phase-7/PHASE_7_COMPLETION_REPORT.md)
 
 ## Documents
 | # | Doc |
