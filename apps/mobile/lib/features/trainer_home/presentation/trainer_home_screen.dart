@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../auth/presentation/auth_controller.dart';
 
-/// Trainer home: batches / attendance M7 mein
+/// Trainer home placeholder: the Trainer app is Phase 7
 class TrainerHomeScreen extends ConsumerWidget {
   const TrainerHomeScreen({super.key});
 
@@ -23,7 +23,7 @@ class TrainerHomeScreen extends ConsumerWidget {
       ),
       body: const Center(
         child: EmptyState(
-          message: 'Batches aur attendance agle update mein aayenge',
+          message: 'The trainer app is coming in the next phase. Please use this app with a student account.',
           icon: Icons.groups_outlined,
         ),
       ),

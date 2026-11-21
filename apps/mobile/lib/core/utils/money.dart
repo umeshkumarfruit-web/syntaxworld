@@ -38,3 +38,10 @@ String formatInr(int paise, {bool showPaise = true}) {
 }
 
 String inr(String v, {bool showPaise = true}) => formatInr(toPaise(v), showPaise: showPaise);
+
+/// 2400050 paise -> "24000.50" (backend money string format)
+String paiseToAmount(int paise) {
+  final neg = paise < 0;
+  final abs = paise.abs();
+  return '${neg ? '-' : ''}${abs ~/ 100}.${(abs % 100).toString().padLeft(2, '0')}';
+}

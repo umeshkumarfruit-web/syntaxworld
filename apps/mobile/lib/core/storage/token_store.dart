@@ -10,6 +10,7 @@ class TokenStore {
   static const _access = 'sw_access';
   static const _refresh = 'sw_refresh';
   static const _device = 'sw_device_uid';
+  static const _onboarded = 'sw_onboarding_done';
 
   String? _accessCache;
 
@@ -27,6 +28,10 @@ class TokenStore {
     await _s.delete(key: _access);
     await _s.delete(key: _refresh);
   }
+
+  /// Onboarding is shown only once per install (not a secret, kept here to avoid another package)
+  Future<bool> get onboardingDone async => (await _s.read(key: _onboarded)) == '1';
+  Future<void> setOnboardingDone() => _s.write(key: _onboarded, value: '1');
 
   /// Is install ki pehchaan (device binding / sessions list ke liye)
   Future<String> deviceUid() async {

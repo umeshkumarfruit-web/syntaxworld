@@ -11,12 +11,15 @@ import '../storage/token_store.dart';
 ///   toh session band kar deta hai, isliye do refresh kabhi nahi.
 /// - Refresh fail -> tokens clear + onSessionExpired (login screen)
 class ApiClient {
-  ApiClient({required String baseUrl, required this.tokens, this.onSessionExpired})
-      : dio = Dio(_options(baseUrl)),
-        _refreshDio = Dio(_options(baseUrl)) {
-    dio.interceptors.add(
-      InterceptorsWrapper(onRequest: _onRequest, onError: _onError),
-    );
+  ApiClient({required String baseUrl, required this.tokens, this.onSessionExpired, HttpClientAdapter? adapter})
+    : dio = Dio(_options(baseUrl)),
+      _refreshDio = Dio(_options(baseUrl)) {
+    // tests inject a fake adapter; the app uses the default HTTP client
+    if (adapter != null) {
+      dio.httpClientAdapter = adapter;
+      _refreshDio.httpClientAdapter = adapter;
+    }
+    dio.interceptors.add(InterceptorsWrapper(onRequest: _onRequest, onError: _onError));
   }
 
   final Dio dio;
@@ -27,11 +30,11 @@ class ApiClient {
   Future<bool>? _refreshing;
 
   static BaseOptions _options(String baseUrl) => BaseOptions(
-        baseUrl: baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 20),
-        headers: {'accept': 'application/json'},
-      );
+    baseUrl: baseUrl,
+    connectTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 20),
+    headers: {'accept': 'application/json'},
+  );
 
   Future<void> _onRequest(RequestOptions o, RequestInterceptorHandler h) async {
     if (o.extra['noAuth'] != true) {

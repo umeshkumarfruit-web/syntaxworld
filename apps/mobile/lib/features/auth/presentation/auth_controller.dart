@@ -4,9 +4,7 @@ import '../../../core/providers.dart';
 import '../data/auth_repository.dart';
 import '../domain/session.dart';
 
-final authRepositoryProvider = Provider<AuthRepository>(
-  (ref) => AuthRepository(ref.watch(apiClientProvider)),
-);
+final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(ref.watch(apiClientProvider)));
 
 sealed class AuthState {
   const AuthState();
@@ -30,7 +28,7 @@ class AuthController extends Notifier<AuthState> {
   @override
   AuthState build() {
     ref.watch(apiClientProvider).onSessionExpired = () {
-      state = const SignedOut(reason: 'Session khatam ho gaya. Dobara login karein.');
+      state = const SignedOut(reason: 'Your session has expired. Please log in again.');
     };
     _restore();
     return const AuthLoading();
@@ -43,11 +41,11 @@ class AuthController extends Notifier<AuthState> {
       final s = await _repo.restore();
       state = s == null ? const SignedOut() : SignedIn(s);
     } catch (_) {
-      state = const SignedOut(reason: 'Server se connect nahi hua');
+      state = const SignedOut(reason: 'Cannot reach the server. Check your connection and try again.');
     }
   }
 
-  /// Error ho toh throw karta hai (screen message dikhati hai)
+  /// Throws on error (the screen shows the message)
   Future<void> login(String identifier, String password) async {
     await _repo.login(
       instituteSlug: ref.read(configProvider).instituteSlug,
@@ -64,3 +62,25 @@ class AuthController extends Notifier<AuthState> {
 }
 
 final authControllerProvider = NotifierProvider<AuthController, AuthState>(AuthController.new);
+
+/// Every data repository watches this, so all cached student data is dropped on logout / user change.
+final currentUserIdProvider = Provider<String?>((ref) {
+  final a = ref.watch(authControllerProvider);
+  return a is SignedIn ? a.session.userId : null;
+});
+
+/// Onboarding: shown once per install. null = still loading.
+class OnboardingController extends Notifier<bool?> {
+  @override
+  bool? build() {
+    ref.read(tokenStoreProvider).onboardingDone.then((v) => state = v, onError: (_) => state = true);
+    return null;
+  }
+
+  Future<void> finish() async {
+    state = true;
+    await ref.read(tokenStoreProvider).setOnboardingDone();
+  }
+}
+
+final onboardingProvider = NotifierProvider<OnboardingController, bool?>(OnboardingController.new);

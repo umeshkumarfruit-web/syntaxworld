@@ -1,10 +1,76 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../onboarding/presentation/splash_screen.dart';
 import 'auth_controller.dart';
+
+/// Shared gradient layout for login / register / forgot password
+class AuthScaffold extends StatelessWidget {
+  const AuthScaffold({super.key, required this.title, required this.subtitle, required this.child, this.back = false});
+
+  final String title;
+  final String subtitle;
+  final Widget child;
+  final bool back;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(gradient: SwColors.heroGradient),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (back)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          tooltip: 'Back',
+                          onPressed: () => context.canPop() ? context.pop() : context.go('/login'),
+                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        ),
+                      ),
+                    const Row(
+                      children: [
+                        BrandMark(size: 44),
+                        SizedBox(width: 12),
+                        Text(
+                          'Syntax World',
+                          style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      title,
+                      style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(subtitle, style: const TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 20),
+                    Card(
+                      child: Padding(padding: const EdgeInsets.all(20), child: child),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -47,68 +113,71 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
     final reason = auth is SignedOut ? auth.reason : null;
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(gradient: SwColors.heroGradient),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+    return AuthScaffold(
+      title: 'Welcome back',
+      subtitle: 'Log in to Syntax World Student',
+      child: Form(
+        key: _form,
+        child: AutofillGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextFormField(
+                key: const Key('login-identifier'),
+                controller: _id,
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.username],
+                decoration: const InputDecoration(
+                  labelText: 'Email or mobile number',
+                  prefixIcon: Icon(Icons.person_outline),
+                ),
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your email or mobile number' : null,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                key: const Key('login-password'),
+                controller: _pw,
+                obscureText: _hide,
+                autofillHints: const [AutofillHints.password],
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  suffixIcon: IconButton(
+                    tooltip: _hide ? 'Show password' : 'Hide password',
+                    icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                    onPressed: () => setState(() => _hide = !_hide),
+                  ),
+                ),
+                validator: (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => context.push('/forgot-password'),
+                  child: const Text('Forgot password?'),
+                ),
+              ),
+              if (_error != null || reason != null) ...[
+                Text(
+                  _error ?? reason!,
+                  key: const Key('login-error'),
+                  style: const TextStyle(color: SwColors.danger),
+                ),
+                const SizedBox(height: 12),
+              ],
+              AppButton(label: 'Log in', busy: _busy, onPressed: _submit),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text(
-                    'Syntax World',
-                    style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text('Student & Trainer app', style: TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 28),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Form(
-                        key: _form,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextFormField(
-                              controller: _id,
-                              keyboardType: TextInputType.emailAddress,
-                              autofillHints: const [AutofillHints.username],
-                              decoration: const InputDecoration(labelText: 'Email ya phone'),
-                              validator: (v) => (v == null || v.trim().isEmpty) ? 'Zaroori hai' : null,
-                            ),
-                            const SizedBox(height: 14),
-                            TextFormField(
-                              controller: _pw,
-                              obscureText: _hide,
-                              autofillHints: const [AutofillHints.password],
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                suffixIcon: IconButton(
-                                  tooltip: _hide ? 'Password dikhayein' : 'Password chhupayein',
-                                  icon: Icon(_hide ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                                  onPressed: () => setState(() => _hide = !_hide),
-                                ),
-                              ),
-                              validator: (v) => (v == null || v.isEmpty) ? 'Zaroori hai' : null,
-                              onFieldSubmitted: (_) => _submit(),
-                            ),
-                            if (_error != null || reason != null) ...[
-                              const SizedBox(height: 14),
-                              Text(_error ?? reason!, style: const TextStyle(color: SwColors.danger)),
-                            ],
-                            const SizedBox(height: 20),
-                            AppButton(label: 'Login', busy: _busy, onPressed: _submit),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
+                  const Text('New to Syntax World?'),
+                  TextButton(onPressed: () => context.push('/register'), child: const Text('Create account')),
                 ],
               ),
-            ),
+            ],
           ),
         ),
       ),

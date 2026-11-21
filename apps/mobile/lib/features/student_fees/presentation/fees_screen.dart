@@ -1,15 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
+import '../../../core/utils/money.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/fees_repository.dart';
 import '../domain/fee_models.dart';
 
 final _d = DateFormat('d MMM yyyy');
-final _dt = DateFormat('d MMM, h:mm a');
+final _dt = DateFormat('d MMM yyyy, h:mm a');
 
 class FeesScreen extends ConsumerWidget {
   const FeesScreen({super.key});
@@ -18,40 +20,116 @@ class FeesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final fees = ref.watch(myFeesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Meri fees')),
+      appBar: AppBar(title: const Text('Fees and payments')),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(myFeesProvider.future),
-        child: fees.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => ListView(children: [
-            EmptyState(
-              message: ApiError.from(e).friendly,
-              icon: Icons.wifi_off,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            AsyncView(
+              value: fees,
               onRetry: () => ref.invalidate(myFeesProvider),
+              data: (f) => f.accounts.isEmpty
+                  ? const EmptyState(
+                      message: 'No fee account yet',
+                      hint: 'Your fees appear here after your admission is confirmed by the branch.',
+                      icon: Icons.account_balance_wallet_outlined,
+                    )
+                  : _FeesBody(f),
             ),
-          ]),
-          data: (f) => f.accounts.isEmpty
-              ? ListView(children: const [EmptyState(message: 'Abhi koi fee account nahi hai')])
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    HeroCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Kul baaki fees', style: TextStyle(color: Colors.white70)),
-                          const SizedBox(height: 6),
-                          MoneyText(f.totalBalance, size: 30, onDark: true, weight: FontWeight.w700),
-                        ],
-                      ),
-                    ),
-                    for (final a in f.accounts) ...[const SizedBox(height: 16), _AccountCard(a)],
-                  ],
-                ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _FeesBody extends StatelessWidget {
+  const _FeesBody(this.f);
+
+  final MyFees f;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = f.nextDue;
+    final payments = f.allPayments;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HeroCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Remaining balance', style: TextStyle(color: Colors.white70)),
+              const SizedBox(height: 6),
+              MoneyText(f.totalBalance, size: 30, onDark: true, weight: FontWeight.w700),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(child: _HeroStat('Total payable', paiseToAmount(f.totalPayablePaise))),
+                  Expanded(child: _HeroStat('Paid', paiseToAmount(f.totalPaidPaise))),
+                ],
+              ),
+              if (next != null) ...[
+                const Divider(color: Colors.white24, height: 24),
+                Text(
+                  'Next installment: ${inr(next.inst.remaining)} due ${_d.format(next.inst.dueDate)}',
+                  style: TextStyle(
+                    color: next.inst.status == 'overdue' ? const Color(0xFFFDA4AF) : Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        for (final a in f.accounts) ...[const SizedBox(height: 16), _AccountCard(a)],
+        const SectionHeader('Payment history'),
+        if (payments.isEmpty)
+          PaddedCard(
+            child: Text(
+              'No payments recorded yet.',
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          )
+        else
+          for (final p in payments) ...[_PaymentTile(p), const SizedBox(height: 8)],
+        const SizedBox(height: 12),
+        PaddedCard(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Icon(Icons.info_outline, color: SwColors.indigo),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Pay by cash or UPI at your branch office. Payments appear here once the branch records them. '
+                  'Online payment in the app is not available yet.',
+                  style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HeroStat extends StatelessWidget {
+  const _HeroStat(this.label, this.amount);
+
+  final String label;
+  final String amount;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+      MoneyText(amount, onDark: true),
+    ],
+  );
 }
 
 class _AccountCard extends StatelessWidget {
@@ -61,82 +139,153 @@ class _AccountCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(a.batchName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
-                ),
-                StatusChip(a.status),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                _Stat('Net', a.netAmount),
-                _Stat('Paid', a.paidAmount),
-                _Stat('Baaki', a.balanceAmount),
-              ],
-            ),
-            const Divider(height: 28),
-            const Text('EMI schedule', style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            for (final i in a.installments)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: SwColors.indigo.withValues(alpha: 0.1),
-                  child: Text('${i.seq}', style: const TextStyle(color: SwColors.indigo, fontSize: 13)),
-                ),
-                title: MoneyText(i.amountDue, size: 15),
-                subtitle: Text(
-                  i.status == 'overdue'
-                      ? '${_d.format(i.dueDate)} · ${i.daysOverdue} din se overdue'
-                      : 'Due ${_d.format(i.dueDate)}',
-                ),
-                trailing: StatusChip(i.status),
+    return PaddedCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(a.batchName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               ),
-            if (a.payments.isNotEmpty) ...[
-              const Divider(height: 28),
-              const Text('Payments', style: TextStyle(fontWeight: FontWeight.w600)),
-              for (final p in a.payments.reversed)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: MoneyText(p.amount, size: 15),
-                  subtitle: Text('${_dt.format(p.receivedAt)} · ${p.mode.toUpperCase()} · ${p.receiptNo ?? '-'}'),
-                  trailing: StatusChip(p.status),
-                ),
+              StatusChip(a.status),
             ],
+          ),
+          if (a.feePlanName != null)
+            Text(a.feePlanName!, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          const Divider(height: 22),
+          InfoRow(
+            'Course fee',
+            null,
+            trailing: Align(alignment: Alignment.centerRight, child: MoneyText(a.grossAmount)),
+          ),
+          if (a.hasDiscount)
+            InfoRow(
+              'Discount',
+              null,
+              trailing: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  '- ${inr(a.discountAmount)}',
+                  style: const TextStyle(color: SwColors.success, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          InfoRow(
+            'Total payable',
+            null,
+            trailing: Align(alignment: Alignment.centerRight, child: MoneyText(a.netAmount)),
+          ),
+          InfoRow(
+            'Paid',
+            null,
+            trailing: Align(alignment: Alignment.centerRight, child: MoneyText(a.paidAmount)),
+          ),
+          InfoRow(
+            'Balance',
+            null,
+            trailing: Align(
+              alignment: Alignment.centerRight,
+              child: MoneyText(a.balanceAmount, weight: FontWeight.w700),
+            ),
+          ),
+          if (a.installments.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            const Text('Installments', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            for (final i in a.installments)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    CircleAvatar(radius: 13, child: Text('${i.seq}', style: const TextStyle(fontSize: 12))),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          MoneyText(i.amountDue, size: 14),
+                          Text(
+                            'Due ${_d.format(i.dueDate)}'
+                            '${i.status == 'overdue' ? ' · ${i.daysOverdue} days overdue' : ''}'
+                            '${toPaise(i.amountPaid) > 0 && i.status != 'paid' ? ' · paid ${inr(i.amountPaid)}, left ${inr(i.remaining)}' : ''}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: i.status == 'overdue'
+                                  ? SwColors.danger
+                                  : Theme.of(context).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    StatusChip(i.status),
+                  ],
+                ),
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-class _Stat extends StatelessWidget {
-  const _Stat(this.label, this.value);
+class _PaymentTile extends ConsumerStatefulWidget {
+  const _PaymentTile(this.p);
 
-  final String label;
-  final String value;
+  final FeePayment p;
+
+  @override
+  ConsumerState<_PaymentTile> createState() => _PaymentTileState();
+}
+
+class _PaymentTileState extends ConsumerState<_PaymentTile> {
+  bool _busy = false;
+
+  Future<void> _receipt() async {
+    setState(() => _busy = true);
+    try {
+      final file = await ref.read(feesRepositoryProvider).downloadReceipt(widget.p);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'application/pdf')],
+          subject: 'Syntax World fee receipt ${widget.p.receiptNo ?? ''}',
+        ),
+      );
+    } catch (e) {
+      if (mounted) showSnack(context, ApiError.from(e).friendly, error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final p = widget.p;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return PaddedCard(
+      child: Row(
         children: [
-          Text(label, style: const TextStyle(color: SwColors.muted, fontSize: 12)),
-          const SizedBox(height: 2),
-          MoneyText(value, size: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [MoneyText(p.amount), const SizedBox(width: 8), StatusChip(p.status)]),
+                const SizedBox(height: 4),
+                Text('${_dt.format(p.receivedAt)} · ${p.modeLabel}', style: TextStyle(fontSize: 13, color: muted)),
+                if (p.reference != null) Text('Ref: ${p.reference}', style: TextStyle(fontSize: 12, color: muted)),
+                if (p.receiptNo != null) Text('Receipt ${p.receiptNo}', style: TextStyle(fontSize: 12, color: muted)),
+              ],
+            ),
+          ),
+          if (p.hasReceipt)
+            _busy
+                ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                : IconButton(
+                    tooltip: 'Download or share receipt',
+                    onPressed: _receipt,
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                  ),
         ],
       ),
     );

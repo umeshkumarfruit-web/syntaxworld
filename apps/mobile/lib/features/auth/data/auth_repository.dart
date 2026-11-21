@@ -1,36 +1,93 @@
-import 'package:dio/dio.dart';
-
 import '../../../core/api/api_client.dart';
+import '../../../core/api/api_x.dart';
 import '../../../core/errors/api_error.dart';
+import '../../../shared/models/ref.dart';
 import '../domain/session.dart';
+
+/// Registration input. Only fields the backend `POST /auth/register` accepts.
+class RegisterInput {
+  const RegisterInput({
+    required this.fullName,
+    required this.branchId,
+    required this.password,
+    this.email,
+    this.phone,
+    this.dob,
+    this.address,
+    this.guardianName,
+    this.guardianPhone,
+    this.guardianRelation = 'guardian',
+  });
+
+  final String fullName;
+  final String branchId;
+  final String password;
+  final String? email;
+  final String? phone;
+  final String? dob;
+  final String? address;
+  final String? guardianName;
+  final String? guardianPhone;
+  final String guardianRelation;
+
+  Json toJson(String instituteSlug) => {
+    'instituteSlug': instituteSlug,
+    'fullName': fullName.trim(),
+    'branchId': branchId,
+    'password': password,
+    if (email != null && email!.trim().isNotEmpty) 'email': email!.trim().toLowerCase(),
+    'phone': ?phone,
+    'dob': ?dob,
+    if (address != null && address!.trim().isNotEmpty) 'address': address!.trim(),
+    if (guardianName != null && guardianName!.trim().isNotEmpty && guardianPhone != null)
+      'guardian': {'name': guardianName!.trim(), 'phone': guardianPhone, 'relation': guardianRelation},
+  };
+}
 
 class AuthRepository {
   AuthRepository(this._api);
 
   final ApiClient _api;
 
-  Future<void> login({
-    required String instituteSlug,
-    required String identifier,
-    required String password,
-  }) async {
-    try {
-      final r = await _api.dio.post<Map<String, dynamic>>(
-        '/auth/login',
-        options: Options(extra: {'noAuth': true}),
-        data: {
-          'instituteSlug': instituteSlug,
-          'identifier': identifier,
-          'password': password,
-          'device': {'deviceUid': await _api.tokens.deviceUid(), 'platform': 'android'},
-        },
-      );
-      final d = r.data!['data'] as Map<String, dynamic>;
-      await _api.tokens.save(d['accessToken'] as String, d['refreshToken'] as String);
-    } catch (e) {
-      throw ApiError.from(e);
-    }
+  Future<void> login({required String instituteSlug, required String identifier, required String password}) async {
+    final r = await _api.postJson(
+      '/auth/login',
+      noAuth: true,
+      body: {
+        'instituteSlug': instituteSlug,
+        'identifier': identifier,
+        'password': password,
+        'device': {'deviceUid': await _api.tokens.deviceUid(), 'platform': 'android'},
+      },
+    );
+    final d = r!['data'] as Json;
+    await _api.tokens.save(d['accessToken'] as String, d['refreshToken'] as String);
   }
+
+  /// Branch names for the registration form (public, names only)
+  Future<({String institute, List<NamedRef> branches})> publicBranches(String instituteSlug) async {
+    final d = await _api.getData<Json>('/public/branches', query: {'instituteSlug': instituteSlug});
+    return (
+      institute: (d['institute'] as Json)['name'] as String,
+      branches: [for (final b in d['branches'] as List) NamedRef.fromJson(b as Json)],
+    );
+  }
+
+  /// Creates the account; the backend generates the official Student ID
+  Future<String?> register(String instituteSlug, RegisterInput input) async {
+    final r = await _api.postJson('/auth/register', noAuth: true, body: input.toJson(instituteSlug));
+    return (r!['data'] as Json)['studentCode'] as String?;
+  }
+
+  /// Always the same answer from the server (does not reveal whether the account exists)
+  Future<void> forgotPassword(String instituteSlug, String identifier) => _api.postJson(
+    '/auth/forgot-password',
+    noAuth: true,
+    body: {'instituteSlug': instituteSlug, 'identifier': identifier.trim()},
+  );
+
+  Future<void> resetPassword(String token, String newPassword) =>
+      _api.postJson('/auth/reset-password', noAuth: true, body: {'token': token.trim(), 'newPassword': newPassword});
 
   Future<Session?> restore() async {
     if (await _api.tokens.refreshToken == null) return null;
@@ -42,20 +99,14 @@ class AuthRepository {
     }
   }
 
-  Future<Session> me() async {
-    try {
-      final r = await _api.dio.get<Map<String, dynamic>>('/auth/me');
-      return Session.fromJson(r.data!['data'] as Map<String, dynamic>);
-    } catch (e) {
-      throw ApiError.from(e);
-    }
-  }
+  Future<Session> me() async => Session.fromJson(await _api.getData<Json>('/auth/me'));
 
   Future<void> logout() async {
     try {
+      // Revokes this device's refresh token on the server
       await _api.dio.post<void>('/auth/logout');
     } catch (_) {
-      // server tak na pahunche tab bhi phone se tokens hata do
+      // Even if the server is unreachable, remove tokens from the phone
     }
     await _api.tokens.clear();
   }

@@ -10,10 +10,5 @@ void main() => bootstrap(AppConfig.dev);
 
 void bootstrap(AppConfig config) {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(
-    ProviderScope(
-      overrides: [configProvider.overrideWithValue(config)],
-      child: const SyntaxWorldApp(),
-    ),
-  );
+  runApp(ProviderScope(overrides: [configProvider.overrideWithValue(config)], child: const SyntaxWorldApp()));
 }

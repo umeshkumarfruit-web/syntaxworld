@@ -1,0 +1,152 @@
+import '../../../core/api/api_x.dart';
+import '../../../shared/models/ref.dart';
+
+class AttendanceCounts {
+  const AttendanceCounts({
+    required this.present,
+    required this.absent,
+    required this.late,
+    required this.excused,
+    required this.total,
+    required this.pct,
+  });
+
+  final int present;
+  final int absent;
+  final int late;
+  final int excused;
+  final int total;
+
+  /// null when no class has been recorded yet (never shown as 0%)
+  final double? pct;
+
+  bool get started => total > 0;
+
+  factory AttendanceCounts.fromJson(Json j) => AttendanceCounts(
+    present: (j['present'] ?? 0) as int,
+    absent: (j['absent'] ?? 0) as int,
+    late: (j['late'] ?? 0) as int,
+    excused: (j['excused'] ?? 0) as int,
+    total: (j['total'] ?? 0) as int,
+    pct: (j['pct'] as num?)?.toDouble(),
+  );
+}
+
+class AttendanceRecord {
+  const AttendanceRecord({
+    required this.sessionId,
+    required this.date,
+    required this.startsAt,
+    required this.batch,
+    required this.status,
+    required this.pendingCorrection,
+  });
+
+  final String sessionId;
+  final String date;
+  final String startsAt;
+  final NamedRef batch;
+  final String status;
+  final String? pendingCorrection;
+
+  factory AttendanceRecord.fromJson(Json j) => AttendanceRecord(
+    sessionId: j['sessionId'] as String,
+    date: j['date'] as String,
+    startsAt: j['startsAt'] as String,
+    batch: NamedRef.fromJson(j['batch'] as Json),
+    status: j['status'] as String,
+    pendingCorrection: j['pendingCorrection'] as String?,
+  );
+}
+
+class BatchAttendance {
+  const BatchAttendance({required this.batch, required this.counts});
+
+  final NamedRef batch;
+  final AttendanceCounts counts;
+}
+
+/// `GET /me/attendance?from&to`
+class MyAttendance {
+  const MyAttendance({
+    required this.overall,
+    required this.period,
+    required this.from,
+    required this.to,
+    required this.byBatch,
+    required this.records,
+    required this.correctionWindowDays,
+  });
+
+  final AttendanceCounts overall;
+  final AttendanceCounts period;
+  final String from;
+  final String to;
+  final List<BatchAttendance> byBatch;
+  final List<AttendanceRecord> records;
+  final int correctionWindowDays;
+
+  /// date -> records of that day (calendar)
+  Map<String, List<AttendanceRecord>> get byDate {
+    final m = <String, List<AttendanceRecord>>{};
+    for (final r in records) {
+      (m[r.date] ??= []).add(r);
+    }
+    return m;
+  }
+
+  factory MyAttendance.fromJson(Json j) {
+    final period = j['period'] as Json;
+    return MyAttendance(
+      overall: AttendanceCounts.fromJson(j['overall'] as Json),
+      period: AttendanceCounts.fromJson(period),
+      from: period['from'] as String,
+      to: period['to'] as String,
+      byBatch: [
+        for (final b in j['byBatch'] as List)
+          BatchAttendance(batch: NamedRef.fromJson((b as Json)['batch'] as Json), counts: AttendanceCounts.fromJson(b)),
+      ],
+      records: [for (final r in j['records'] as List) AttendanceRecord.fromJson(r as Json)],
+      correctionWindowDays: (j['correctionWindowDays'] ?? 30) as int,
+    );
+  }
+}
+
+class CorrectionRequest {
+  const CorrectionRequest({
+    required this.id,
+    required this.status,
+    required this.currentStatus,
+    required this.requestedStatus,
+    required this.reason,
+    required this.decisionNote,
+    required this.createdAt,
+    required this.date,
+    required this.batchName,
+  });
+
+  final String id;
+  final String status;
+  final String currentStatus;
+  final String requestedStatus;
+  final String reason;
+  final String? decisionNote;
+  final DateTime createdAt;
+  final String date;
+  final String batchName;
+
+  factory CorrectionRequest.fromJson(Json j) {
+    final s = j['session'] as Json;
+    return CorrectionRequest(
+      id: j['id'] as String,
+      status: j['status'] as String,
+      currentStatus: j['currentStatus'] as String,
+      requestedStatus: j['requestedStatus'] as String,
+      reason: j['reason'] as String,
+      decisionNote: j['decisionNote'] as String?,
+      createdAt: DateTime.parse(j['createdAt'] as String),
+      date: s['date'] as String,
+      batchName: ((s['batch'] as Json)['name'] ?? '') as String,
+    );
+  }
+}
