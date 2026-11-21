@@ -46,7 +46,6 @@ const ADMISSION_SELECT = {
   course: { select: { id: true, code: true, title: true } },
   batch: { select: { id: true, code: true, name: true } },
   student: { select: { userId: true, studentCode: true, fullName: true } },
-  decidedBy: { select: { id: true, email: true } },
 } satisfies Prisma.AdmissionRequestSelect;
 
 const CORRECTION_SELECT = {

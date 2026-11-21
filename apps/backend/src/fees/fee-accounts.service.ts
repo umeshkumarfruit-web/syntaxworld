@@ -164,6 +164,7 @@ const ACCOUNT_DETAIL_SELECT = {
       mode: true,
       status: true,
       receivedAt: true,
+      upiReference: true,
       receipt: { select: { receiptNo: true } },
     },
     orderBy: { receivedAt: 'asc' },
@@ -190,6 +191,7 @@ function accountDetailView(a: AccountDetailRow, t: Date) {
       mode: p.mode,
       status: p.status,
       receivedAt: p.receivedAt,
+      upiReference: p.upiReference,
       receiptNo: p.receipt?.receiptNo ?? null,
     })),
   };
