@@ -15,7 +15,7 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
   let prisma: PrismaService;
   let A: World;
   let B: World;
-  let sa: Tokens, ba: Tokens, tr: Tokens, tr2: Tokens, rec: Tokens, acc: Tokens, saB: Tokens;
+  let sa: Tokens, ba: Tokens, tr: Tokens, tr2: Tokens, acc: Tokens, saB: Tokens;
   let baId: string, trId: string, tr2Id: string;
   let course: string, plan: string, batchA: string, batchB: string;
   let studentId: string;
@@ -23,7 +23,7 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
 
   const staffProfile = (
     userId: string,
-    type: 'branch_admin' | 'trainer' | 'receptionist' | 'accountant',
+    type: 'branch_admin' | 'trainer' | 'accountant',
     name: string,
   ) =>
     prisma.staffProfile.create({
@@ -45,7 +45,6 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
     const b = await createUser(prisma, A, 'branch_admin', A.branchA);
     const t = await createUser(prisma, A, 'trainer', A.branchA);
     const t2 = await createUser(prisma, A, 'trainer', A.branchB);
-    const r = await createUser(prisma, A, 'receptionist', A.branchA);
     const a = await createUser(prisma, A, 'accountant', A.branchA);
     baId = b.id;
     trId = t.id;
@@ -53,11 +52,8 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
     await staffProfile(b.id, 'branch_admin', 'Branch Admin A');
     await staffProfile(t.id, 'trainer', 'Trainer A');
     await staffProfile(t2.id, 'trainer', 'Trainer B');
-    await staffProfile(r.id, 'receptionist', 'Reception A');
     await staffProfile(a.id, 'accountant', 'Accounts A');
-    [sa, ba, tr, tr2, rec, acc] = await Promise.all(
-      [s, b, t, t2, r, a].map((u) => login(app, A, u)),
-    );
+    [sa, ba, tr, tr2, acc] = await Promise.all([s, b, t, t2, a].map((u) => login(app, A, u)));
     saB = await login(app, B, await createUser(prisma, B, 'super_admin'));
 
     course = (
@@ -243,10 +239,10 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
       .send({ ...payload, student: { fullName: 'No Key', email: `nk-${rnd()}@a.test` } })
       .expect(422);
     expect(nokey.body.error.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
-    // Receptionist bhi admission + fee le sakta hai
+    // Walk-in (sirf phone) + UPI: Branch Admin
     await http(app)
       .post('/api/v1/admissions')
-      .set(auth(rec))
+      .set(auth(ba))
       .set('Idempotency-Key', key())
       .send({
         student: { fullName: 'Reception Walkin', phone: `+9198${String(rnd()).padStart(8, '0')}` },
@@ -255,6 +251,12 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
         payment: { amount: 1000, mode: 'upi', upiReference: `UTR${rnd()}` },
       })
       .expect(201);
+    // Accountant admission nahi kar sakta (sirf fees)
+    await http(app)
+      .post('/api/v1/admissions')
+      .set(auth(acc))
+      .send({ student: { fullName: 'Acc', email: `ac-${rnd()}@a.test` }, batchId: batchA })
+      .expect(403);
     // Trainer nahi
     await http(app)
       .post('/api/v1/admissions')
@@ -430,7 +432,7 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
     await http(app).post('/api/v1/attendance/me/check-in').set(auth(sa)).send({}).expect(403);
 
     const recUser = await prisma.staffProfile.findFirstOrThrow({
-      where: { instituteId: A.instituteId, staffType: 'receptionist' },
+      where: { instituteId: A.instituteId, staffType: 'accountant' },
     });
     const man = await http(app)
       .post('/api/v1/attendance/staff/manual')
@@ -469,7 +471,7 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
 
     const d = (await http(app).get('/api/v1/attendance/staff/daily').set(auth(ba)).expect(200)).body
       .data;
-    expect(d.totals).toMatchObject({ staff: 4, present: 2 });
+    expect(d.totals).toMatchObject({ staff: 3, present: 2 });
     expect(d.staff.some((s: { staff: { id: string } }) => s.staff.id === tr2Id)).toBe(false);
     const mo = (
       await http(app)
@@ -481,7 +483,7 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
       present: 1,
     });
     await http(app).get('/api/v1/attendance/staff/daily').set(auth(tr)).expect(403);
-    await http(app).get('/api/v1/attendance/staff/daily').set(auth(rec)).expect(403);
+    await http(app).get('/api/v1/attendance/staff/daily').set(auth(acc)).expect(403);
   });
 
   it('announcements: branch -> students notified; scheduled hidden; scope enforced', async () => {
@@ -598,13 +600,12 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
     const l2 = await http(app).get('/api/v1/expenses').set(auth(ba)).expect(200);
     expect(l2.body.totals.amount).toBe('1234.60');
     expect(await prisma.expense.count({ where: { id: x.body.data.id } })).toBe(1); // row rehti hai
-    await http(app).get('/api/v1/expenses').set(auth(rec)).expect(403);
     await http(app).get('/api/v1/expenses').set(auth(tr)).expect(403);
     const other = await http(app).get('/api/v1/expenses').set(auth(saB)).expect(200);
     expect(other.body.meta.total).toBe(0);
   });
 
-  it('employees + dashboard: BA can add receptionist, not admins; overview has today data', async () => {
+  it('employees + dashboard: BA can add accountant, not admins or receptionist; overview has today data', async () => {
     const e = await http(app)
       .post('/api/v1/staff')
       .set(auth(ba))
@@ -632,17 +633,33 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
       .send({
         fullName: 'Other',
         email: `ob-${rnd()}@a.test`,
-        staffType: 'receptionist',
+        staffType: 'accountant',
         branchId: A.branchB,
       })
       .expect(403);
-    // Receptionist staff module / audit nahi dekh sakta
-    await http(app).get('/api/v1/staff').set(auth(rec)).expect(403);
-    await http(app).get('/api/v1/audit-logs').set(auth(rec)).expect(403);
+    // Receptionist role ab nahi hai (BA khud yeh kaam karta hai)
+    await http(app)
+      .post('/api/v1/staff')
+      .set(auth(ba))
+      .send({
+        fullName: 'Rec',
+        email: `rc-${rnd()}@a.test`,
+        staffType: 'receptionist',
+        branchId: A.branchA,
+      })
+      .expect(400);
+    const retired = await prisma.role.findFirst({
+      where: { instituteId: null, key: 'receptionist' },
+    });
+    if (retired)
+      expect(await prisma.rolePermission.count({ where: { roleId: retired.id } })).toBe(0);
+    // Accountant staff module / audit nahi dekh sakta
+    await http(app).get('/api/v1/staff').set(auth(acc)).expect(403);
+    await http(app).get('/api/v1/audit-logs').set(auth(acc)).expect(403);
     await http(app).get('/api/v1/students').set(auth(acc)).expect(403);
 
     const o = (await http(app).get('/api/v1/reports/overview').set(auth(ba)).expect(200)).body.data;
-    expect(o.employees).toMatchObject({ receptionists: 1, accountants: 2 });
+    expect(o.employees).toEqual({ accountants: 2 });
     expect(o.finance).toMatchObject({ collectedToday: '4000.00', paymentsToday: '2' });
     expect(o.attendance.students).toMatchObject({ marked: 1 });
     expect(o.attendance.staff).toMatchObject({ present: 2 });

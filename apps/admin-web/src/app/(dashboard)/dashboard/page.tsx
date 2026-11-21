@@ -96,11 +96,7 @@ export default function DashboardPage() {
                 sub={`${o.branches.active} active · ${o.branches.inactive} inactive`}
               />
             ) : (
-              <StatCard
-                label="Employees"
-                value={String(o.employees.receptionists + o.employees.accountants)}
-                sub={`${o.employees.receptionists} reception · ${o.employees.accountants} accounts`}
-              />
+              <StatCard label="Accountants" value={String(o.employees.accountants)} sub="Branch ke fee/expense staff" />
             )}
             <StatCard
               label="Students"

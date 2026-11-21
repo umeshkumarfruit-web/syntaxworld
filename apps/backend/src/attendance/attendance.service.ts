@@ -22,7 +22,7 @@ import type {
   SessionListQueryDto,
 } from './attendance.dto';
 
-export const STAFF_ROLE_KEYS = ['branch_admin', 'trainer', 'receptionist', 'accountant'];
+export const STAFF_ROLE_KEYS = ['branch_admin', 'trainer', 'accountant'];
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const timeOf = (hm: string) => new Date(`1970-01-01T${hm}:00.000Z`);
 const hmOf = (d: Date) => d.toISOString().slice(11, 16);

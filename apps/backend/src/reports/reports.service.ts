@@ -78,7 +78,7 @@ export class ReportsService {
     const inst = ctx.instituteId;
     const today = localDayRange(tz, localYmd(tz));
     const month = localDayRange(tz, `${localYmd(tz).slice(0, 8)}01`);
-    const staffIn = (type: 'trainer' | 'branch_admin' | 'receptionist' | 'accountant') =>
+    const staffIn = (type: 'trainer' | 'branch_admin' | 'accountant') =>
       this.prisma.staffProfile.count({
         where: {
           instituteId: inst,
@@ -101,7 +101,6 @@ export class ReportsService {
       batches,
       admissionsToday,
       enrollToday,
-      receptionists,
       accountants,
     ] = await Promise.all([
       this.prisma.branch.groupBy({
@@ -146,7 +145,6 @@ export class ReportsService {
           createdAt: { gte: today.start, lt: today.end },
         },
       }),
-      staffIn('receptionist'),
       staffIn('accountant'),
     ]);
 
@@ -224,7 +222,7 @@ export class ReportsService {
       students: { total: students, active: activeStudents },
       trainers,
       branchAdmins,
-      employees: { receptionists, accountants },
+      employees: { accountants },
       courses: {
         total: count(courses),
         published: count(courses, (r) => r.status === 'published'),

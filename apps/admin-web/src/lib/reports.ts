@@ -18,7 +18,7 @@ export type Overview = {
     upcomingInstallments7d: string;
     upcomingInstallmentCount7d: string;
   } | null;
-  employees: { receptionists: number; accountants: number };
+  employees: { accountants: number };
   attendance: {
     students: {
       date: string;

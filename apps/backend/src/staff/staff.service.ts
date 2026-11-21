@@ -5,6 +5,7 @@ import { assertBranchInScope, branchIdsWhere } from '../access/scope';
 import { AuditService } from '../audit/audit.service';
 import { generatePassword, hashPassword } from '../auth/password';
 import { AuthService, normalizePhone } from '../auth/auth.service';
+import { ROLE_KEYS } from '../access/permission-catalog';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
 import { PrismaService } from '../database/prisma.service';
@@ -391,7 +392,10 @@ export class StaffService {
     if (id === ctx.userId) throw forbidden('You cannot change your own roles');
     await this.targetUser(ctx, id);
     const role = await this.prisma.role.findFirst({
-      where: { id: dto.roleId, OR: [{ instituteId: null }, { instituteId: ctx.instituteId }] },
+      where: {
+        id: dto.roleId,
+        OR: [{ instituteId: null, key: { in: [...ROLE_KEYS] } }, { instituteId: ctx.instituteId }],
+      },
       select: { id: true, key: true },
     });
     if (!role) throw ApiError.notFound('Role not found');

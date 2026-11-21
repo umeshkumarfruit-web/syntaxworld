@@ -1,29 +1,36 @@
 # Phase 5 – Branch Admin Panel
 
-Branch Admin, Receptionist aur Accountant ka web panel + uske backend APIs.
+Branch Admin aur Accountant ka web panel + uske backend APIs.
 Sab permissions **backend par** check hoti hain; menu chhupana sirf suvidha hai.
+
+> **Badlaav (user ki request):** Receptionist role hata diya gaya hai. Admission, fee collect aur
+> student ka saara kaam Branch Admin karta hai, jaise pehle tha. Fee management (plan, EMI,
+> collect, receipt, refund) Phase 4 jaisa hi hai. Purani DB rows delete nahi hui:
+> - `receptionist` enum value DB mein abhi bhi hai.
+> - Sync (`npx prisma db seed` / app tests) us role ki saari permissions hata deta hai.
+> - Role list aur role assign mein wo nahi dikhta.
+> - Naya receptionist account nahi ban sakta (400).
 
 ## 1. Kaun kya kar sakta hai
 
-| Kaam | Super Admin | Branch Admin | Receptionist | Accountant | Trainer |
-|---|---|---|---|---|---|
-| Dashboard | ✅ sab branches | ✅ apni branch | ✅ (paisa totals nahi) | ✅ | – |
-| Offline admission (`POST /admissions`) | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Fee collect (cash/UPI) | ✅ | ✅ | ✅ | ✅ | ❌ |
-| Student edit / documents | ✅ | ✅ | ✅ | ❌ | ❌ |
-| Student activate/deactivate | ✅ | ✅ | ❌ | ❌ | ❌ |
-| Course banana/edit | ✅ | ❌ (403) | ❌ | ❌ | ❌ |
-| Batch banana/edit/status | ✅ | ✅ apni branch | ❌ | ❌ | ❌ |
-| Trainer assign | ✅ | ✅ (trainer usi branch ka) | ❌ | ❌ | ❌ |
-| Student attendance lagana | ✅ | ✅ (koi bhi pichhla din) | ❌ | ❌ | ✅ sirf aaj, apna batch |
-| Attendance correction | ✅ | ✅ (reason zaroori) | ❌ | ❌ | ❌ |
-| Staff attendance dekhna / manual entry | ✅ | ✅ (apni nahi) | ❌ | ❌ | ❌ |
-| Holiday | ✅ institute-wide + branch | ✅ apni branch | ❌ | ❌ | ❌ |
-| Announcement | ✅ institute/branch/batch | ✅ branch/batch | ❌ | ❌ | ✅ apna batch |
-| Expenses | ✅ + void | ✅ add/edit (void nahi) | ❌ | ✅ add | ❌ |
-| Branch Admin banana | ✅ | ❌ (403) | ❌ | ❌ | ❌ |
-| Trainer/Receptionist/Accountant banana | ✅ | ✅ apni branch | ❌ | ❌ | ❌ |
-| Salary / payroll | Phase 9 | – | ❌ | ❌ | ❌ |
+| Kaam | Super Admin | Branch Admin | Accountant | Trainer |
+|---|---|---|---|---|
+| Dashboard | ✅ sab branches | ✅ apni branch | ✅ | – |
+| Offline admission (`POST /admissions`) | ✅ | ✅ | ❌ | ❌ |
+| Fee collect (cash/UPI) | ✅ | ✅ | ✅ | ❌ |
+| Student edit / documents / activate | ✅ | ✅ | ❌ | ❌ |
+| Course banana/edit | ✅ | ❌ (403) | ❌ | ❌ |
+| Batch banana/edit/status | ✅ | ✅ apni branch | ❌ | ❌ |
+| Trainer assign | ✅ | ✅ (trainer usi branch ka) | ❌ | ❌ |
+| Student attendance lagana | ✅ | ✅ (koi bhi pichhla din) | ❌ | ✅ sirf aaj, apna batch |
+| Attendance correction | ✅ | ✅ (reason zaroori) | ❌ | ❌ |
+| Staff attendance dekhna / manual entry | ✅ | ✅ (apni nahi) | ❌ | ❌ |
+| Holiday | ✅ institute-wide + branch | ✅ apni branch | ❌ | ❌ |
+| Announcement | ✅ institute/branch/batch | ✅ branch/batch | ❌ | ✅ apna batch |
+| Expenses | ✅ + void | ✅ add/edit (void nahi) | ✅ add | ❌ |
+| Branch Admin banana | ✅ | ❌ (403) | ❌ | ❌ |
+| Trainer/Accountant banana | ✅ | ✅ apni branch | ❌ | ❌ |
+| Salary / payroll | Phase 9 | – | ❌ | ❌ |
 
 Branch hamesha **logged-in user ke role assignment** se aati hai. Client ka bheja `branchId` sirf
 check hota hai: scope ke bahar ho toh 403, doosre institute ka record ho toh 404.
@@ -66,7 +73,7 @@ Migration: `20261122090000_phase5_branch_admin` (sirf naye columns/enum values, 
 | `/students/:id` | Edit, activate/deactivate, batch mein enroll, enrollment history, attendance %, fees, documents upload/download |
 | `/courses` | Naya course + edit (sirf SA) |
 | `/batches`, `/batches/:id` | Naya batch, edit (timing, din, capacity, dates, status, courses), trainer assign/hatana, student-wise attendance |
-| `/staff`, `/staff/:id` | Tabs: Branch Admins, Trainers, Receptionists, Accountants. Trainer profile mein batches, students aur attendance |
+| `/staff`, `/staff/:id` | Tabs: Branch Admins, Trainers, Accountants. Trainer profile mein batches, students aur attendance |
 | `/attendance` | Daily (batch-wise + absent list + attendance lagana), sessions + correction, report + CSV |
 | `/staff-attendance` | Daily (late/absent/flags), manual entry/correction, monthly report + CSV, corrections log |
 | `/holidays`, `/announcements`, `/expenses` | CRUD, scheduling, decimal totals, CSV |

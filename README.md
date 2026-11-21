@@ -14,7 +14,7 @@ Multi-branch coaching institute ke liye ERP + Learning Management System. Ek cen
 - ✅ Phase 2: architecture, schema, API design, UI design system, monorepo, docs
 - ✅ Phase 3: backend foundation (auth, RBAC, tenant + branch isolation, institute/branches/staff/users/files, audit, backup). Report: [docs/phase-3-completion-report.md](docs/phase-3-completion-report.md)
 - ✅ Phase 4: students/admission, courses, batches, fees, Super Admin web panel
-- ✅ Phase 5: Branch Admin panel (admission, attendance, staff attendance, holidays, announcements, expenses, receptionist/accountant). Doc: [docs/phase-5/05-branch-admin-panel.md](docs/phase-5/05-branch-admin-panel.md)
+- ✅ Phase 5: Branch Admin panel (admission, attendance, staff attendance, holidays, announcements, expenses, accountant role). Doc: [docs/phase-5/05-branch-admin-panel.md](docs/phase-5/05-branch-admin-panel.md)
 
 ## Documents
 | # | Doc |

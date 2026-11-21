@@ -329,7 +329,6 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
       expect(Object.keys(roles).sort()).toEqual([
         'accountant',
         'branch_admin',
-        'receptionist',
         'student',
         'super_admin',
         'trainer',

@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AccessContext } from '../access/access-context';
 import { CurrentUser, RequirePermissions } from '../common/decorators';
 import { PrismaService } from '../database/prisma.service';
+import { ROLE_KEYS } from '../access/permission-catalog';
 
 @ApiTags('Staff & Roles')
 @ApiBearerAuth('access-token')
@@ -15,7 +16,10 @@ export class RolesController {
   @ApiOperation({ summary: 'System roles + is institute ke custom roles, permissions ke saath' })
   async roles(@CurrentUser() ctx: AccessContext) {
     const rows = await this.prisma.role.findMany({
-      where: { OR: [{ instituteId: null }, { instituteId: ctx.instituteId }] },
+      // Retired system roles (catalog se hataye gaye, jaise receptionist) list mein nahi
+      where: {
+        OR: [{ instituteId: null, key: { in: [...ROLE_KEYS] } }, { instituteId: ctx.instituteId }],
+      },
       select: {
         id: true,
         key: true,

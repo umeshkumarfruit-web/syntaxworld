@@ -38,7 +38,6 @@ type StaffAtt = {
 const TYPE: Record<string, string> = {
   branch_admin: 'Branch Admin',
   trainer: 'Trainer',
-  receptionist: 'Receptionist',
   accountant: 'Accountant',
 };
 
@@ -85,9 +84,7 @@ export default function StaffDetailPage() {
   const perms = [
     ...new Set(st.roles.flatMap((r) => roles.data?.find((x) => x.key === r.key)?.permissions ?? [])),
   ].sort();
-  const assignable = (roles.data ?? []).filter((r) =>
-    ['branch_admin', 'trainer', 'receptionist', 'accountant'].includes(r.key),
-  );
+  const assignable = (roles.data ?? []).filter((r) => ['branch_admin', 'trainer', 'accountant'].includes(r.key));
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true);

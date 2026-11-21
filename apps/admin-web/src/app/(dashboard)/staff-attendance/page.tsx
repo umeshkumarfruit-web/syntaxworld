@@ -58,7 +58,7 @@ const ymd = (d = new Date()) =>
 const TYPE: Record<string, string> = {
   branch_admin: 'Branch Admin',
   trainer: 'Trainer',
-  receptionist: 'Receptionist',
+
   accountant: 'Accountant',
 };
 

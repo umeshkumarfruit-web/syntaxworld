@@ -71,7 +71,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-const STAFF_ROLES = ['super_admin', 'branch_admin', 'receptionist', 'accountant'];
+const STAFF_ROLES = ['super_admin', 'branch_admin', 'accountant'];
 
 function applyTheme(t: 'light' | 'dark') {
   document.documentElement.classList.toggle('dark', t === 'dark');
@@ -145,8 +145,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return (
       <div className="p-10">
         <p className="mb-4 text-sm">
-          Yeh panel sirf office staff (Admin, Receptionist, Accountant) ke liye hai. Trainer aur student mobile app use
-          karein.
+          Yeh panel sirf office staff (Admin, Accountant) ke liye hai. Trainer aur student mobile app use karein.
         </p>
         <button className="text-indigo underline" onClick={logout}>
           Logout

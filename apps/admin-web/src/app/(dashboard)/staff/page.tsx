@@ -11,7 +11,7 @@ import { can, useMe } from '@/lib/session-context';
 import type { Branch, StaffMember } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
-type Kind = 'branch_admin' | 'trainer' | 'receptionist' | 'accountant';
+type Kind = 'branch_admin' | 'trainer' | 'accountant';
 
 function CreateStaff({
   branches,
@@ -66,7 +66,6 @@ function CreateStaff({
         <Select value={staffType} onChange={(e) => setType(e.target.value as Kind)}>
           {can(me, 'roles.assign') && <option value="branch_admin">Branch Admin</option>}
           <option value="trainer">Trainer</option>
-          <option value="receptionist">Receptionist</option>
           <option value="accountant">Accountant</option>
         </Select>
       </Field>
@@ -139,7 +138,6 @@ function StaffList() {
         tabs={[
           { key: 'branch_admin', label: 'Branch Admins' },
           { key: 'trainer', label: 'Trainers' },
-          { key: 'receptionist', label: 'Receptionists' },
           { key: 'accountant', label: 'Accountants' },
         ]}
       />

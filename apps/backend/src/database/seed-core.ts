@@ -39,4 +39,14 @@ export async function syncPermissionsAndRoles(tx: Prisma.TransactionClient): Pro
       skipDuplicates: true,
     });
   }
+
+  // Catalog se hataye gaye system role (jaise receptionist): permissions hata do taaki koi access na bache.
+  // Role / user records delete nahi hote.
+  const retired = await tx.role.findMany({
+    where: { instituteId: null, isSystem: true, key: { notIn: [...ROLE_KEYS] } },
+    select: { id: true },
+  });
+  if (retired.length) {
+    await tx.rolePermission.deleteMany({ where: { roleId: { in: retired.map((r) => r.id) } } });
+  }
 }

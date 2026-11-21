@@ -17,7 +17,7 @@ import {
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination';
 
-export const STAFF_TYPES = ['branch_admin', 'trainer', 'receptionist', 'accountant'] as const;
+export const STAFF_TYPES = ['branch_admin', 'trainer', 'accountant'] as const;
 export type StaffTypeKey = (typeof STAFF_TYPES)[number];
 
 export class CreateStaffDto {
