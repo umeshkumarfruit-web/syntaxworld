@@ -1,0 +1,40 @@
+import 'dart:math';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+/// Tokens sirf Android Keystore-backed secure storage mein (SharedPreferences kabhi nahi).
+class TokenStore {
+  TokenStore([FlutterSecureStorage? storage]) : _s = storage ?? const FlutterSecureStorage();
+
+  final FlutterSecureStorage _s;
+  static const _access = 'sw_access';
+  static const _refresh = 'sw_refresh';
+  static const _device = 'sw_device_uid';
+
+  String? _accessCache;
+
+  Future<String?> get accessToken async => _accessCache ??= await _s.read(key: _access);
+  Future<String?> get refreshToken => _s.read(key: _refresh);
+
+  Future<void> save(String access, String refresh) async {
+    _accessCache = access;
+    await _s.write(key: _access, value: access);
+    await _s.write(key: _refresh, value: refresh);
+  }
+
+  Future<void> clear() async {
+    _accessCache = null;
+    await _s.delete(key: _access);
+    await _s.delete(key: _refresh);
+  }
+
+  /// Is install ki pehchaan (device binding / sessions list ke liye)
+  Future<String> deviceUid() async {
+    final existing = await _s.read(key: _device);
+    if (existing != null) return existing;
+    final r = Random.secure();
+    final uid = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    await _s.write(key: _device, value: uid);
+    return uid;
+  }
+}

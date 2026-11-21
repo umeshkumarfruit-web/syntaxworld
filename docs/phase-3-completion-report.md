@@ -105,3 +105,13 @@ Phase 4: students/admission (student code, guardians, documents), courses aur ba
 
 ## Commits (Phase 3)
 `28286d9` DB setup · `fd5a11b` scaffold · `6d9f40c` Node 24/Jest · `7585771` migrations + guards · `c7dc79c` seed + catalog · `d6c6d4f` auth · `8864ff3` institute/branches/staff/roles · `5665df0` files/reset/users/backup · (yeh commit) docs + report
+
+## 11. Update (2026-11-21): M5 + M6 shells
+Roadmap ke bache hue do Phase 3 milestones ban gaye:
+
+| Milestone | Status | Verify |
+|---|---|---|
+| M5 Admin web shell (`apps/admin-web`) | ✅ Next.js 16 + Tailwind 4: login, layout, dashboard, students + admission, fees & EMI, fee collect, receipts, payments | `next build` ✅; test DB par smoke: BA login → admission → enroll + fee plan → cash payment (same key dobara = 200 replay) → receipt PDF → logout ✅. CSRF bina header = 403, 3 parallel refresh = 200 (single refresh) |
+| M6 Mobile app shell (`apps/mobile`) | ✅ Flutter feature-first scaffold, theme, login, secure storage, Dio refresh lock, Student Home + Fees | `flutter analyze` 0 issues, `flutter test` 2/2, debug APK build ✅. **Physical phone par test baaki** (koi phone connected nahi tha) |
+
+Docs: `apps/admin-web/README.md`, `apps/mobile/README.md`.
