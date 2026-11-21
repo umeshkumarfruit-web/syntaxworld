@@ -13,6 +13,7 @@ import type {
   TokenPairDto,
 } from './auth.dto';
 import { MessageSender } from '../messaging/message-sender';
+import { nextStudentCode } from '../students/student-code';
 import { hashPassword, passwordProblems, verifyPassword } from './password';
 import { TokenService } from './token.service';
 
@@ -385,7 +386,10 @@ export class AuthService implements OnModuleInit {
 
   // --------------------------------------------------------------- register
   /** Student khud register (docs/07). Student ID / branch admission ke waqt admin dega. */
-  async register(dto: RegisterDto, meta: RequestMeta): Promise<{ userId: string }> {
+  async register(
+    dto: RegisterDto,
+    meta: RequestMeta,
+  ): Promise<{ userId: string; studentCode: string | null }> {
     if (!dto.email && !dto.phone) {
       throw new ApiError(HttpStatus.BAD_REQUEST, 'VALIDATION_FAILED', 'Email or phone is required');
     }
@@ -405,6 +409,45 @@ export class AuthService implements OnModuleInit {
     const role = await this.prisma.role.findFirst({ where: { instituteId: null, key: 'student' } });
     if (!role) throw new Error('student role missing - run seed');
 
+    // Profile fields: fullName + branchId must come together
+    const withProfile = Boolean(dto.fullName || dto.branchId);
+    if (withProfile && !(dto.fullName && dto.branchId)) {
+      throw new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_FAILED',
+        'fullName and branchId are required together',
+      );
+    }
+    if (!withProfile && (dto.guardian || dto.address || dto.dob || dto.gender)) {
+      throw new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_FAILED',
+        'fullName and branchId are required for profile details',
+      );
+    }
+    const branch = dto.branchId
+      ? await this.prisma.branch.findFirst({
+          where: { id: dto.branchId, instituteId: institute.id, isActive: true, deletedAt: null },
+          select: { id: true, code: true },
+        })
+      : null;
+    if (dto.branchId && !branch) throw ApiError.notFound('Branch not found');
+    const guardianPhone = dto.guardian ? normalizePhone(dto.guardian.phone) : null;
+    if (dto.guardian && !guardianPhone) {
+      throw new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_FAILED',
+        'Invalid guardian phone number',
+      );
+    }
+    if (dto.dob && new Date(dto.dob) > new Date()) {
+      throw new ApiError(
+        HttpStatus.BAD_REQUEST,
+        'VALIDATION_FAILED',
+        'Date of birth cannot be in the future',
+      );
+    }
+
     const passwordHash = await hashPassword(dto.password);
     try {
       const user = await this.prisma.$transaction(async (tx) => {
@@ -421,22 +464,50 @@ export class AuthService implements OnModuleInit {
         await tx.userRole.create({
           data: { instituteId: institute.id, userId: u.id, roleId: role.id, branchId: null },
         });
+        let studentCode: string | null = null;
+        if (branch && dto.fullName) {
+          studentCode = await nextStudentCode(tx, branch.id, branch.code);
+          await tx.studentProfile.create({
+            data: {
+              userId: u.id,
+              instituteId: institute.id,
+              homeBranchId: branch.id,
+              studentCode,
+              fullName: dto.fullName.trim(),
+              dob: dto.dob ? new Date(dto.dob) : null,
+              gender: dto.gender ?? null,
+              address: dto.address?.trim() || null,
+            },
+          });
+          if (dto.guardian && guardianPhone) {
+            await tx.studentGuardian.create({
+              data: {
+                studentId: u.id,
+                name: dto.guardian.name.trim(),
+                phone: guardianPhone,
+                relation: dto.guardian.relation,
+                isPrimary: true,
+              },
+            });
+          }
+        }
         await this.audit.log(
           {
             action: 'auth.register',
             entityType: 'user',
             entityId: u.id,
             instituteId: institute.id,
+            branchId: branch?.id ?? null,
             actorUserId: u.id,
-            after: { role: 'student', via: 'self_registration' },
+            after: { role: 'student', via: 'self_registration', studentCode },
             ip: meta.ip,
             requestId: meta.requestId,
           },
           tx,
         );
-        return u;
+        return { id: u.id, studentCode };
       });
-      return { userId: user.id };
+      return { userId: user.id, studentCode: user.studentCode };
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         throw ApiError.conflict('ACCOUNT_EXISTS', 'An account with these details already exists');

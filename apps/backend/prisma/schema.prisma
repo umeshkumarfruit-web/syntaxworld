@@ -300,6 +300,8 @@ model Institute {
 
   settings          InstituteSettings?
   branches          Branch[]
+  admissionReqs     AdmissionRequest[]
+  correctionReqs    AttendanceCorrectionRequest[]
   users             User[]
   roles             Role[]
   courses           Course[]
@@ -351,7 +353,7 @@ model Branch {
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  institute       Institute           @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  institute       Institute                     @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   counters        BranchCounter[]
   userRoles       UserRole[]
   homeStudents    StudentProfile[]
@@ -367,6 +369,8 @@ model Branch {
   leaveRequests   LeaveRequest[]
   holidays        Holiday[]
   announcements   Announcement[]
+  admissionReqs   AdmissionRequest[]
+  correctionReqs  AttendanceCorrectionRequest[]
 
   @@unique([instituteId, id])
   @@unique([instituteId, code])
@@ -417,13 +421,13 @@ model User {
   activityLogs   ActivityLog[]
 
   // actor back-relations (who did what)
-  rolesGranted        UserRole[]             @relation("UserRoleGrantedBy")
-  discountsApplied    Discount[]             @relation("DiscountAppliedBy")
-  discountsApproved   Discount[]             @relation("DiscountApprovedBy")
-  paymentsCollected   Payment[]              @relation("PaymentCollectedBy")
-  paymentsVoided      Payment[]              @relation("PaymentVoidedBy")
-  refundsRequested    Refund[]               @relation("RefundRequestedBy")
-  refundsApproved     Refund[]               @relation("RefundApprovedBy")
+  rolesGranted        UserRole[]                    @relation("UserRoleGrantedBy")
+  discountsApplied    Discount[]                    @relation("DiscountAppliedBy")
+  discountsApproved   Discount[]                    @relation("DiscountApprovedBy")
+  paymentsCollected   Payment[]                     @relation("PaymentCollectedBy")
+  paymentsVoided      Payment[]                     @relation("PaymentVoidedBy")
+  refundsRequested    Refund[]                      @relation("RefundRequestedBy")
+  refundsApproved     Refund[]                      @relation("RefundApprovedBy")
   cashClosings        CashClosing[]
   expensesRecorded    Expense[]
   sessionsTaken       AttendanceSession[]
@@ -435,6 +439,8 @@ model User {
   assessmentsCreated  Assessment[]
   assignmentsCreated  Assignment[]
   announcementsPosted Announcement[]
+  admissionsDecided   AdmissionRequest[]            @relation("AdmissionDecidedBy")
+  correctionsDecided  AttendanceCorrectionRequest[] @relation("CorrectionDecidedBy")
 
   @@unique([instituteId, id])
   @@unique([instituteId, email])
@@ -579,10 +585,10 @@ model StudentProfile {
   updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
 
-  institute        Institute              @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  user             User                   @relation(fields: [instituteId, userId], references: [instituteId, id], onDelete: Restrict)
-  homeBranch       Branch                 @relation(fields: [instituteId, homeBranchId], references: [instituteId, id], onDelete: Restrict)
-  photo            File?                  @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: Restrict)
+  institute        Institute                     @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  user             User                          @relation(fields: [instituteId, userId], references: [instituteId, id], onDelete: Restrict)
+  homeBranch       Branch                        @relation(fields: [instituteId, homeBranchId], references: [instituteId, id], onDelete: Restrict)
+  photo            File?                         @relation("StudentPhoto", fields: [photoFileId], references: [id], onDelete: Restrict)
   guardians        StudentGuardian[]
   documents        StudentDocument[]
   enrollments      StudentEnrollment[]
@@ -591,6 +597,8 @@ model StudentProfile {
   materialProgress MaterialProgress[]
   attempts         AssessmentAttempt[]
   submissions      AssignmentSubmission[]
+  admissionReqs    AdmissionRequest[]
+  correctionReqs   AttendanceCorrectionRequest[]
 
   @@unique([instituteId, userId])
   @@unique([instituteId, studentCode])
@@ -685,6 +693,7 @@ model Course {
   feePlans           FeePlan[]
   materials          LearningMaterial[]
   assessments        Assessment[]
+  admissionReqs      AdmissionRequest[]
 
   @@unique([instituteId, id])
   @@unique([instituteId, code])
@@ -732,6 +741,7 @@ model Batch {
   assessments        Assessment[]
   assignments        Assignment[]
   announcements      Announcement[]
+  admissionReqs      AdmissionRequest[]
 
   @@unique([instituteId, id])
   @@unique([branchId, code])
@@ -1090,10 +1100,11 @@ model AttendanceSession {
   takenById   String   @map("taken_by") @db.Uuid
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  branch  Branch              @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
-  batch   Batch               @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
-  takenBy User                @relation(fields: [takenById], references: [id], onDelete: Restrict)
-  records StudentAttendance[]
+  branch         Branch                        @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  batch          Batch                         @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
+  takenBy        User                          @relation(fields: [takenById], references: [id], onDelete: Restrict)
+  records        StudentAttendance[]
+  correctionReqs AttendanceCorrectionRequest[]
 
   @@unique([batchId, sessionDate, startsAt])
   @@map("attendance_sessions")
@@ -1581,3 +1592,74 @@ model PlatformAdmin {
 //     user_roles(user_id, role_id) WHERE branch_id IS NULL.
 //  5. Partial index: fee_installments(due_date) WHERE status <> 'paid'.
 // =====================================================================
+
+// ---------------------------------------------------------------------
+//  PHASE 6: student app requests (student asks, branch admin decides)
+// ---------------------------------------------------------------------
+
+enum RequestStatus {
+  pending
+  approved
+  rejected
+  cancelled
+}
+
+/// Online admission request from the student app. Enrollment is created only when a
+/// branch admin approves (never directly from the app).
+model AdmissionRequest {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  instituteId  String        @map("institute_id") @db.Uuid
+  branchId     String        @map("branch_id") @db.Uuid // batch's branch, else student's home branch
+  studentId    String        @map("student_id") @db.Uuid
+  courseId     String        @map("course_id") @db.Uuid
+  batchId      String?       @map("batch_id") @db.Uuid // preferred batch (optional)
+  note         String?       @db.VarChar(500)
+  status       RequestStatus @default(pending)
+  decidedById  String?       @map("decided_by") @db.Uuid
+  decidedAt    DateTime?     @map("decided_at") @db.Timestamptz(6)
+  decisionNote String?       @map("decision_note") @db.VarChar(500)
+  enrollmentId String?       @map("enrollment_id") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  institute Institute      @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  branch    Branch         @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  student   StudentProfile @relation(fields: [instituteId, studentId], references: [instituteId, userId], onDelete: Restrict)
+  course    Course         @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
+  batch     Batch?         @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
+  decidedBy User?          @relation("AdmissionDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  // one pending request per student+course: partial unique index in migration SQL
+  @@index([instituteId, branchId, status])
+  @@index([studentId])
+  @@map("admission_requests")
+}
+
+/// Student asks for an attendance correction. Approval goes through the normal audited
+/// correction (attendance_corrections + audit_logs); students never edit records.
+model AttendanceCorrectionRequest {
+  id              String                  @id @default(uuid(7)) @db.Uuid
+  instituteId     String                  @map("institute_id") @db.Uuid
+  branchId        String                  @map("branch_id") @db.Uuid
+  sessionId       String                  @map("session_id") @db.Uuid
+  studentId       String                  @map("student_id") @db.Uuid
+  currentStatus   StudentAttendanceStatus @map("current_status")
+  requestedStatus StudentAttendanceStatus @map("requested_status")
+  reason          String                  @db.VarChar(300)
+  status          RequestStatus           @default(pending)
+  decidedById     String?                 @map("decided_by") @db.Uuid
+  decidedAt       DateTime?               @map("decided_at") @db.Timestamptz(6)
+  decisionNote    String?                 @map("decision_note") @db.VarChar(300)
+  createdAt       DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  institute Institute         @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  branch    Branch            @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  session   AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  student   StudentProfile    @relation(fields: [instituteId, studentId], references: [instituteId, userId], onDelete: Restrict)
+  decidedBy User?             @relation("CorrectionDecidedBy", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  // one pending request per session+student: partial unique index in migration SQL
+  @@index([instituteId, branchId, status])
+  @@index([studentId])
+  @@map("attendance_correction_requests")
+}

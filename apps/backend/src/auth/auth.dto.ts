@@ -1,8 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsDateString,
   IsEmail,
   IsIn,
+  IsUUID,
+  MinLength,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -11,6 +14,8 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+
+import { GENDERS, GuardianDto } from '../students/students.dto';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -86,8 +91,43 @@ export class RegisterDto {
   @IsString()
   @Length(10, 128)
   password: string;
-}
 
+  // ---- Optional student profile (mobile app). fullName + branchId together create the
+  // student profile and backend-generated Student ID immediately (admission still pending).
+  @ApiPropertyOptional({ example: 'Rahul Singh' })
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  fullName?: string;
+
+  @ApiPropertyOptional({ description: 'Home branch (from GET /public/branches)' })
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
+
+  @ApiPropertyOptional({ example: '2008-05-14' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  dob?: string;
+
+  @ApiPropertyOptional({ enum: GENDERS })
+  @IsOptional()
+  @IsIn(GENDERS)
+  gender?: (typeof GENDERS)[number];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  address?: string;
+
+  @ApiPropertyOptional({ type: GuardianDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => GuardianDto)
+  guardian?: GuardianDto;
+}
 export class ChangePasswordDto {
   @ApiProperty()
   @IsString()

@@ -8,6 +8,7 @@ import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
+import { nextStudentCode } from './student-code';
 import type {
   AddDocumentDto,
   CreateStudentDto,
@@ -202,16 +203,8 @@ export class StudentsService {
   }
 
   /** STU-BR01-2026-00042: branch + saal ka counter, row lock ke saath (race-safe) */
-  private async nextStudentCode(tx: Tx, branchId: string, branchCode: string): Promise<string> {
-    const year = new Date().getFullYear();
-    const rows = await tx.$queryRaw<{ last_value: number }[]>`
-      INSERT INTO branch_counters (branch_id, counter_type, year, last_value)
-      VALUES (${branchId}::uuid, 'student'::"CounterType", ${year}, 1)
-      ON CONFLICT (branch_id, counter_type, year)
-      DO UPDATE SET last_value = branch_counters.last_value + 1
-      RETURNING last_value`;
-    const n = rows[0].last_value;
-    return `STU-${branchCode}-${year}-${String(n).padStart(5, '0')}`;
+  private nextStudentCode(tx: Tx, branchId: string, branchCode: string): Promise<string> {
+    return nextStudentCode(tx, branchId, branchCode);
   }
 
   private async setPrimaryGuardian(tx: Tx, studentId: string, g: GuardianDto) {
