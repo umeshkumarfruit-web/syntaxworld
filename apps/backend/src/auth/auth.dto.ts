@@ -36,6 +36,9 @@ export class DeviceInfoDto {
   model?: string;
 }
 
+/** Mobile app login types (staff panels log in without loginAs) */
+export const LOGIN_AS = ['student', 'trainer'] as const;
+
 export class LoginDto {
   @ApiProperty({ example: 'syntax-world' })
   @IsString()
@@ -59,6 +62,14 @@ export class LoginDto {
   @ValidateNested()
   @Type(() => DeviceInfoDto)
   device?: DeviceInfoDto;
+
+  @ApiPropertyOptional({
+    enum: LOGIN_AS,
+    description: 'Mobile app: account type chosen on the login screen. Mismatch -> 403 WRONG_ACCOUNT_TYPE (no session).',
+  })
+  @IsOptional()
+  @IsIn(LOGIN_AS)
+  loginAs?: (typeof LOGIN_AS)[number];
 }
 
 export class RefreshDto {

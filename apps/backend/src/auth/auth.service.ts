@@ -129,6 +129,25 @@ export class AuthService implements OnModuleInit {
       throw INVALID_CREDENTIALS();
     }
 
+    // Single mobile app: "Student" / "Trainer" on the login screen. The role is checked here,
+    // before any session or token exists (only after the password is verified, so this does
+    // not reveal whether an account exists).
+    if (dto.loginAs) {
+      const hasRole = await this.prisma.userRole.findFirst({
+        where: { userId: user.id, instituteId: user.instituteId, role: { key: dto.loginAs } },
+        select: { id: true },
+      });
+      if (!hasRole) {
+        await this.activity(user.id, 'failed_login_wrong_type', meta);
+        throw ApiError.forbidden(
+          dto.loginAs === 'trainer'
+            ? 'This is not a trainer account. Choose "Student" to log in.'
+            : 'This is not a student account. Choose "Trainer" to log in.',
+          'WRONG_ACCOUNT_TYPE',
+        );
+      }
+    }
+
     const { raw, hash } = this.tokens.newRefreshToken();
     const expiresAt = new Date(now.getTime() + this.tokens.refreshTtlMs);
 

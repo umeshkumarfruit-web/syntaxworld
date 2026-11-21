@@ -649,12 +649,14 @@ model StaffProfile {
   subjects      String?   @db.VarChar(300)
   joinedOn      DateTime? @map("joined_on") @db.Date
   monthlySalary Decimal?  @map("monthly_salary") @db.Decimal(12, 2)
+  photoFileId   String?   @map("photo_file_id") @db.Uuid
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(6)
 
   institute          Institute           @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   user               User                @relation(fields: [instituteId, userId], references: [instituteId, id], onDelete: Restrict)
+  photo              File?               @relation("StaffPhoto", fields: [photoFileId], references: [id], onDelete: Restrict)
   trainerAssignments TrainerAssignment[]
   lectures           Lecture[]
   attendance         StaffAttendance[]
@@ -1234,6 +1236,7 @@ model File {
   institute        Institute              @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   uploadedBy       User                   @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   studentPhotos    StudentProfile[]       @relation("StudentPhoto")
+  staffPhotos      StaffProfile[]         @relation("StaffPhoto")
   studentDocuments StudentDocument[]
   courseThumbs     Course[]               @relation("CourseThumbnail")
   receipts         Receipt[]              @relation("ReceiptPdf")
