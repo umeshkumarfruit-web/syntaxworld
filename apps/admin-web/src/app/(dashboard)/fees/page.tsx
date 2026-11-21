@@ -37,7 +37,12 @@ function FeesList() {
             setSearch(q.trim());
           }}
         >
-          <Input className="max-w-xs" placeholder="Student naam ya ID" value={q} onChange={(e) => setQ(e.target.value)} />
+          <Input
+            className="max-w-xs"
+            placeholder="Student naam ya ID"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
           <Select className="max-w-40" value={status} onChange={(e) => (setPage(1), setStatus(e.target.value))}>
             <option value="">Sab status</option>
             <option value="open">Open</option>
@@ -53,7 +58,10 @@ function FeesList() {
           </Button>
         </form>
         {list.error && <Alert>{list.error}</Alert>}
-        <Table head={['Student', 'Batch', 'Net', 'Paid', 'Baaki', 'Agli EMI', 'Status']} empty={list.data?.data.length === 0}>
+        <Table
+          head={['Student', 'Batch', 'Net', 'Paid', 'Baaki', 'Agli EMI', 'Status']}
+          empty={list.data?.data.length === 0}
+        >
           {list.data?.data.map((a) => (
             <tr key={a.id}>
               <Td>
@@ -70,7 +78,7 @@ function FeesList() {
                 <Money v={a.paidAmount} />
               </Td>
               <Td>
-                <Money v={a.balanceAmount} className="font-semibold text-[#9a6b12]" />
+                <Money v={a.balanceAmount} className="font-semibold text-money" />
               </Td>
               <Td>
                 {a.nextDue ? (

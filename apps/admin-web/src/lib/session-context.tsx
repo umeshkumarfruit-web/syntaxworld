@@ -5,7 +5,11 @@ import { createContext, useContext } from 'react';
 export type Me = {
   user: { id: string; email: string | null; phone: string | null };
   institute: { id: string; name: string; slug: string };
-  roles: { key: string; name: string; branch: { id: string; code: string; name: string } | null }[];
+  roles: {
+    key: string;
+    name: string;
+    branch: { id: string; code: string; name: string } | null;
+  }[];
   branchScope: 'all' | string[];
   permissions: string[];
 };

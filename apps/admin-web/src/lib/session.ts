@@ -9,13 +9,25 @@ export const API_URL = process.env.API_URL ?? 'http://127.0.0.1:4000/api/v1';
 export const ACCESS = 'sw_at';
 export const REFRESH = 'sw_rt';
 
-export type TokenPair = { accessToken: string; refreshToken: string; expiresIn: number };
+export type TokenPair = {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+};
 
 const secure = process.env.NODE_ENV === 'production';
 
 export function setSession(res: NextResponse, t: TokenPair) {
-  const base = { httpOnly: true, secure, sameSite: 'strict' as const, path: '/' };
-  res.cookies.set(ACCESS, t.accessToken, { ...base, maxAge: Math.max(60, t.expiresIn - 30) });
+  const base = {
+    httpOnly: true,
+    secure,
+    sameSite: 'strict' as const,
+    path: '/',
+  };
+  res.cookies.set(ACCESS, t.accessToken, {
+    ...base,
+    maxAge: Math.max(60, t.expiresIn - 30),
+  });
   res.cookies.set(REFRESH, t.refreshToken, { ...base, maxAge: 30 * 86_400 });
 }
 

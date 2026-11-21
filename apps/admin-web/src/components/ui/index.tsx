@@ -9,7 +9,9 @@ export function Button({
   variant = 'primary',
   className,
   ...p
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'danger' }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'ghost' | 'danger';
+}) {
   return (
     <button
       {...p}
@@ -17,7 +19,7 @@ export function Button({
         'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
         variant === 'primary' &&
           'bg-gradient-to-b from-indigo-hi to-indigo-lo text-white shadow-sm hover:brightness-110',
-        variant === 'ghost' && 'border border-line bg-white text-ink hover:bg-pearl',
+        variant === 'ghost' && 'border border-line bg-card text-ink hover:bg-pearl',
         variant === 'danger' && 'bg-danger text-white hover:brightness-110',
         className,
       )}
@@ -36,7 +38,7 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const inputCls =
-  'w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20';
+  'w-full rounded-lg border border-line bg-card px-3 py-2 text-sm outline-none focus:border-indigo focus:ring-2 focus:ring-indigo/20';
 
 export function Input(p: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...p} className={cx(inputCls, p.className)} />;
@@ -48,7 +50,7 @@ export function Select(p: SelectHTMLAttributes<HTMLSelectElement>) {
 
 export function Card({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-2xl border border-line bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-line bg-card p-5 shadow-sm">
       {(title || action) && (
         <div className="mb-4 flex items-center justify-between gap-3">
           {title && <h2 className="font-display text-base font-semibold">{title}</h2>}
@@ -60,11 +62,21 @@ export function Card({ title, action, children }: { title?: string; action?: Rea
   );
 }
 
-export function StatCard({ label, value, money, sub }: { label: string; value: string; money?: boolean; sub?: string }) {
+export function StatCard({
+  label,
+  value,
+  money,
+  sub,
+}: {
+  label: string;
+  value: string;
+  money?: boolean;
+  sub?: string;
+}) {
   return (
-    <div className="rounded-2xl border border-line bg-white p-5 shadow-sm">
+    <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
       <div className="text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
-      <div className={cx('mt-2 text-2xl font-semibold', money ? 'money text-[#9a6b12]' : 'font-display')}>
+      <div className={cx('mt-2 text-2xl font-semibold', money ? 'money text-money' : 'font-display')}>
         {money ? inr(value) : value}
       </div>
       {sub && <div className="mt-1 text-xs text-muted">{sub}</div>}
@@ -89,6 +101,15 @@ const TONE: Record<string, string> = {
   refunded: 'muted',
   cancelled: 'muted',
   waived: 'muted',
+  blocked: 'danger',
+  invited: 'warning',
+  inactive: 'muted',
+  running: 'success',
+  upcoming: 'info',
+  completed: 'muted',
+  published: 'success',
+  draft: 'warning',
+  archived: 'muted',
 };
 
 export function StatusChip({ status }: { status: string }) {

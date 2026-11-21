@@ -60,7 +60,11 @@ export type Payment = {
   receivedAt: string;
   receiptNo: string | null;
   voidReason: string | null;
-  collectedBy: { id: string; email: string | null; phone: string | null } | null;
+  collectedBy: {
+    id: string;
+    email: string | null;
+    phone: string | null;
+  } | null;
 };
 
 export type Student = {
@@ -85,4 +89,39 @@ export type Batch = {
   capacity: number;
 };
 
-export type FeePlan = { id: string; name: string; totalAmount: string; installmentCount: number };
+export type FeePlan = {
+  id: string;
+  name: string;
+  totalAmount: string;
+  installmentCount: number;
+};
+
+export type StaffMember = {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  staffType: 'branch_admin' | 'trainer';
+  subjects: string | null;
+  joinedOn: string | null;
+  email: string | null;
+  phone: string | null;
+  status: string;
+  lastLoginAt: string | null;
+  roles: {
+    id: string;
+    key: string;
+    name: string;
+    branchId: string | null;
+    branch: { id: string; code: string; name: string } | null;
+  }[];
+  createdAt: string;
+};
+
+export type Role = {
+  id: string;
+  key: string;
+  name: string;
+  isSystem: boolean;
+  permissions: string[];
+};
+export type Permission = { key: string; module: string; description: string };

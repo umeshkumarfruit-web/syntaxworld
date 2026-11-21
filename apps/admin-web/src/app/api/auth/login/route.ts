@@ -5,7 +5,11 @@ export async function POST(req: NextRequest) {
   if (!csrfOk(req)) {
     return NextResponse.json({ error: { code: 'CSRF', message: 'Bad request' } }, { status: 403 });
   }
-  const body = (await req.json()) as { instituteSlug: string; identifier: string; password: string };
+  const body = (await req.json()) as {
+    instituteSlug: string;
+    identifier: string;
+    password: string;
+  };
   const r = await fetch(`${API_URL}/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...forwardHeaders(req) },

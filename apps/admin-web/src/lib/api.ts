@@ -8,12 +8,19 @@ export class ApiError extends Error {
   }
 }
 
-export type Paged<T> = { data: T[]; meta: { page: number; pageSize: number; total: number } };
+export type Paged<T> = {
+  data: T[];
+  meta: { page: number; pageSize: number; total: number };
+};
 
 /** Browser se sirf /api/proxy (same origin). Session cookie Next server sambhalta hai. */
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  init: {
+    method?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
 ): Promise<T> {
   const method = init.method ?? 'GET';
   const r = await fetch(`/api/proxy${path}`, {

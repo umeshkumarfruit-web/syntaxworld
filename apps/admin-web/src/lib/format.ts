@@ -14,7 +14,11 @@ export function inr(v: string | null | undefined): string {
 export function date(v: string | null | undefined): string {
   if (!v) return '-';
   const d = new Date(v.length === 10 ? `${v}T00:00:00` : v);
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
 export function dateTime(v: string | null | undefined): string {

@@ -7,7 +7,10 @@ import { api, type Paged, qs } from '@/lib/api';
 import type { Batch, Branch, FeePlan } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
-type Created = { student: { id: string; studentCode: string; fullName: string }; temporaryPassword?: string };
+type Created = {
+  student: { id: string; studentCode: string; fullName: string };
+  temporaryPassword?: string;
+};
 
 /** Admission: student banao -> batch mein enroll (fee plan ke saath fee account + EMI ban jaate hain) */
 export default function NewAdmissionPage() {
@@ -24,7 +27,10 @@ export default function NewAdmissionPage() {
   const [plans, setPlans] = useState<FeePlan[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ created: Created; feeAccountId: string | null } | null>(null);
+  const [done, setDone] = useState<{
+    created: Created;
+    feeAccountId: string | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!branchId && branches.data?.length) setBranchId(branches.data[0].id);
@@ -71,7 +77,14 @@ export default function NewAdmissionPage() {
             ...(phone ? { phone: phone.trim() } : {}),
             ...(email ? { email: email.trim() } : {}),
             ...(guardianName && guardianPhone
-              ? { guardian: { name: guardianName.trim(), phone: guardianPhone.trim(), relation: 'father', isPrimary: true } }
+              ? {
+                  guardian: {
+                    name: guardianName.trim(),
+                    phone: guardianPhone.trim(),
+                    relation: 'father',
+                    isPrimary: true,
+                  },
+                }
               : {}),
           },
         })
@@ -81,7 +94,11 @@ export default function NewAdmissionPage() {
         const studentId = created.student.id;
         const en = await api<{ data: { feeAccount?: { id: string } | null } }>('/enrollments', {
           method: 'POST',
-          body: { studentId, batchId, ...(planId ? { feePlanId: planId } : {}) },
+          body: {
+            studentId,
+            batchId,
+            ...(planId ? { feePlanId: planId } : {}),
+          },
         });
         feeAccountId = en.data.feeAccount?.id ?? null;
       }
@@ -100,11 +117,13 @@ export default function NewAdmissionPage() {
         <Card>
           <div className="space-y-2 text-sm">
             <p>
-              <b>{done.created.student.fullName}</b> · <span className="font-mono">{done.created.student.studentCode}</span>
+              <b>{done.created.student.fullName}</b> ·{' '}
+              <span className="font-mono">{done.created.student.studentCode}</span>
             </p>
             {done.created.temporaryPassword && (
               <Alert tone="success">
-                App login ka temporary password: <span className="font-mono font-semibold">{done.created.temporaryPassword}</span>
+                App login ka temporary password:{' '}
+                <span className="font-mono font-semibold">{done.created.temporaryPassword}</span>
                 <br />
                 Yeh sirf ek baar dikhega. Student ko abhi bata dein.
               </Alert>
@@ -141,7 +160,13 @@ export default function NewAdmissionPage() {
               </Select>
             </Field>
             <Field label="Poora naam">
-              <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required minLength={2} maxLength={120} />
+              <Input
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+                minLength={2}
+                maxLength={120}
+              />
             </Field>
             <Field label="Phone" hint="+91 ke saath ya 10 digit">
               <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />

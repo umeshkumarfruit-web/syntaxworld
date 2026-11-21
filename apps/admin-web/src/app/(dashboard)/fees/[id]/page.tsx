@@ -2,7 +2,20 @@
 
 import { useParams } from 'next/navigation';
 import { type FormEvent, useRef, useState } from 'react';
-import { Alert, Button, Card, Field, Input, Money, PageTitle, Select, StatCard, StatusChip, Table, Td } from '@/components/ui';
+import {
+  Alert,
+  Button,
+  Card,
+  Field,
+  Input,
+  Money,
+  PageTitle,
+  Select,
+  StatCard,
+  StatusChip,
+  Table,
+  Td,
+} from '@/components/ui';
 import { api, newKey } from '@/lib/api';
 import { date, dateTime } from '@/lib/format';
 import { can, useMe } from '@/lib/session-context';
@@ -73,7 +86,12 @@ export default function FeeAccountPage() {
                     </Td>
                     <Td>
                       {p.receiptNo && (
-                        <a className="text-indigo" href={`/api/proxy/payments/${p.id}/receipt.pdf`} target="_blank" rel="noopener">
+                        <a
+                          className="text-indigo"
+                          href={`/api/proxy/payments/${p.id}/receipt.pdf`}
+                          target="_blank"
+                          rel="noopener"
+                        >
                           Receipt
                         </a>
                       )}
@@ -153,7 +171,13 @@ function CollectForm({ accountId, balance, onDone }: { accountId: string; balanc
         </Field>
         {mode === 'upi' && (
           <Field label="UPI reference / UTR">
-            <Input value={upiReference} onChange={(e) => setUpi(e.target.value)} required minLength={6} maxLength={60} />
+            <Input
+              value={upiReference}
+              onChange={(e) => setUpi(e.target.value)}
+              required
+              minLength={6}
+              maxLength={60}
+            />
           </Field>
         )}
         <Field label="Note (optional)">

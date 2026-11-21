@@ -17,9 +17,7 @@ export default function PaymentsPage() {
   const [page, setPage] = useState(1);
   const list = useLoad(
     () =>
-      api<Paged<Payment> & { totals: { collected: string } }>(
-        `/payments${qs({ from, to, mode, page, pageSize: 50 })}`,
-      ),
+      api<Paged<Payment> & { totals: { collected: string } }>(`/payments${qs({ from, to, mode, page, pageSize: 50 })}`),
     [from, to, mode, page],
   );
 
@@ -44,12 +42,15 @@ export default function PaymentsPage() {
           {list.data && (
             <div className="ml-auto text-right">
               <div className="text-xs text-muted">Kul collection</div>
-              <Money v={list.data.totals.collected} className="text-xl font-semibold text-[#9a6b12]" />
+              <Money v={list.data.totals.collected} className="text-xl font-semibold text-money" />
             </div>
           )}
         </div>
         {list.error && <Alert>{list.error}</Alert>}
-        <Table head={['Time', 'Receipt', 'Student', 'Mode', 'Amount', 'Status', '']} empty={list.data?.data.length === 0}>
+        <Table
+          head={['Time', 'Receipt', 'Student', 'Mode', 'Amount', 'Status', '']}
+          empty={list.data?.data.length === 0}
+        >
           {list.data?.data.map((p) => (
             <tr key={p.id}>
               <Td>{dateTime(p.receivedAt)}</Td>
@@ -71,7 +72,12 @@ export default function PaymentsPage() {
               </Td>
               <Td>
                 {p.receiptNo && (
-                  <a className="text-indigo" href={`/api/proxy/payments/${p.id}/receipt.pdf`} target="_blank" rel="noopener">
+                  <a
+                    className="text-indigo"
+                    href={`/api/proxy/payments/${p.id}/receipt.pdf`}
+                    target="_blank"
+                    rel="noopener"
+                  >
                     Receipt
                   </a>
                 )}

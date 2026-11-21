@@ -14,13 +14,7 @@ import {
 type Ctx = { params: Promise<{ path: string[] }> };
 
 const PASS_REQ = ['content-type', 'idempotency-key'];
-const PASS_RES = [
-  'content-type',
-  'content-disposition',
-  'cache-control',
-  'idempotent-replayed',
-  'x-request-id',
-];
+const PASS_RES = ['content-type', 'content-disposition', 'cache-control', 'idempotent-replayed', 'x-request-id'];
 
 /** Browser -> backend. 401 par ek baar refresh, naye tokens cookie mein. */
 async function handle(req: NextRequest, { params }: Ctx) {
@@ -60,7 +54,10 @@ async function handle(req: NextRequest, { params }: Ctx) {
     const v = r.headers.get(h);
     if (v) headers.set(h, v);
   }
-  const res = new NextResponse(r.status === 204 ? null : r.body, { status: r.status, headers });
+  const res = new NextResponse(r.status === 204 ? null : r.body, {
+    status: r.status,
+    headers,
+  });
   if (fresh) setSession(res, fresh);
   else if (r.status === 401) clearSession(res);
   return res;

@@ -1,17 +1,44 @@
 @import 'tailwindcss';
 
-/* SyntaxWorld design tokens (docs/10-ui-ux-module-map.md) */
+/* Dark mode: <html class="dark"> (theme toggle) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* SyntaxWorld design tokens (docs/10-ui-ux-module-map.md). Light/dark CSS variables se. */
+:root {
+  --sw-bg: #f6f5fb;
+  --sw-card: #ffffff;
+  --sw-fg: #12152b;
+  --sw-muted: #5b6478;
+  --sw-line: #e4e2ef;
+  --sw-indigo: #5b5bf0;
+  --sw-money: #9a6b12;
+}
+.dark {
+  --sw-bg: #0b1226;
+  --sw-card: #141a38;
+  --sw-fg: #eef0fb;
+  --sw-muted: #9aa3bd;
+  --sw-line: #262d52;
+  --sw-indigo: #8b8bff;
+  --sw-money: #f2c97a;
+}
+
+@theme inline {
+  --color-pearl: var(--sw-bg);
+  --color-card: var(--sw-card);
+  --color-ink: var(--sw-fg);
+  --color-muted: var(--sw-muted);
+  --color-line: var(--sw-line);
+  --color-indigo: var(--sw-indigo);
+  --color-money: var(--sw-money);
+}
+
 @theme {
   --color-midnight: #0b1226;
   --color-midnight-2: #1e2360;
-  --color-indigo: #5b5bf0;
   --color-indigo-hi: #6d5dfc;
   --color-indigo-lo: #4b48e0;
   --color-gold: #e8b65a;
-  --color-pearl: #f6f5fb;
-  --color-ink: #12152b;
-  --color-muted: #5b6478;
-  --color-line: #e4e2ef;
   --color-success: #12805c;
   --color-warning: #b86e00;
   --color-danger: #c2334d;
@@ -23,8 +50,8 @@
 
 html,
 body {
-  background: var(--color-pearl);
-  color: var(--color-ink);
+  background: var(--sw-bg);
+  color: var(--sw-fg);
 }
 
 .money {
