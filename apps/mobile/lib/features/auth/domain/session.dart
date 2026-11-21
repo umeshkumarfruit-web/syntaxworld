@@ -1,4 +1,16 @@
-/// `/auth/me` ka jawab: kaun hai, kis role mein
+/// Chosen on the login screen. The backend checks it (403 WRONG_ACCOUNT_TYPE) before issuing tokens.
+enum AccountType {
+  student,
+  trainer;
+
+  static AccountType? parse(String? v) => switch (v) {
+    'student' => AccountType.student,
+    'trainer' => AccountType.trainer,
+    _ => null,
+  };
+}
+
+/// `/auth/me` response: who is logged in and with which roles
 class Session {
   const Session({
     required this.userId,
@@ -7,6 +19,7 @@ class Session {
     required this.instituteName,
     required this.roles,
     required this.permissions,
+    this.mode,
   });
 
   final String userId;
@@ -16,8 +29,25 @@ class Session {
   final List<String> roles;
   final Set<String> permissions;
 
+  /// Account type used to log in on this phone (decides Student or Trainer screens)
+  final AccountType? mode;
+
   bool get isStudent => roles.contains('student');
   bool get isTrainer => roles.contains('trainer');
+
+  /// Which app area to show. Requires the matching role, so a stale stored value cannot open the wrong area.
+  bool get asTrainer => isTrainer && (mode == AccountType.trainer || (mode == null && !isStudent));
+  bool get asStudent => isStudent && !asTrainer;
+
+  Session withMode(AccountType? m) => Session(
+    userId: userId,
+    email: email,
+    phone: phone,
+    instituteName: instituteName,
+    roles: roles,
+    permissions: permissions,
+    mode: m,
+  );
 
   factory Session.fromJson(Map<String, dynamic> j) {
     final user = j['user'] as Map<String, dynamic>;

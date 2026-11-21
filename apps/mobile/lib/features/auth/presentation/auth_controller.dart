@@ -46,11 +46,12 @@ class AuthController extends Notifier<AuthState> {
   }
 
   /// Throws on error (the screen shows the message)
-  Future<void> login(String identifier, String password) async {
+  Future<void> login(String identifier, String password, {AccountType type = AccountType.student}) async {
     await _repo.login(
       instituteSlug: ref.read(configProvider).instituteSlug,
       identifier: identifier,
       password: password,
+      loginAs: type,
     );
     state = SignedIn(await _repo.me());
   }

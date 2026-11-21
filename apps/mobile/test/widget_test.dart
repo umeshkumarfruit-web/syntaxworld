@@ -57,6 +57,36 @@ void main() {
     expect(find.text('Skip'), findsNothing);
   });
 
+  testWidgets('login as trainer: no self sign-up, loginAs sent, wrong account type shown', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({'sw_onboarding_done': '1'});
+    Object? sentAs;
+    final adapter = FakeAdapter((o) {
+      if (o.path == '/auth/login') {
+        sentAs = (o.data as Map)['loginAs'];
+        return (
+          status: 403,
+          body: apiError('WRONG_ACCOUNT_TYPE', 'This is not a trainer account. Choose "Student" to log in.', 403),
+        );
+      }
+      return (status: 404, body: null);
+    });
+    await tester.pumpWidget(appWith(adapter));
+    await tester.pumpAndSettle();
+    expect(find.text('Create account'), findsOneWidget); // student mode by default
+
+    await tester.tap(find.text('Trainer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Create account'), findsNothing);
+    expect(find.byKey(const Key('trainer-hint')), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('login-identifier')), 'student@x.test');
+    await tester.enterText(find.byKey(const Key('login-password')), 'Studentpass2026');
+    await tester.tap(find.text('Log in'));
+    await tester.pumpAndSettle();
+    expect(sentAs, 'trainer');
+    expect(find.textContaining('not a trainer account'), findsOneWidget);
+  });
+
   testWidgets('register form validates before calling the server', (tester) async {
     FlutterSecureStorage.setMockInitialValues({'sw_onboarding_done': '1'});
     final adapter = FakeAdapter(

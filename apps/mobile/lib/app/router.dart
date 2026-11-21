@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/attendance/presentation/attendance_screen.dart';
 import '../features/auth/presentation/auth_controller.dart';
+import '../features/auth/domain/session.dart';
 import '../features/auth/presentation/forgot_password_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/presentation/register_screen.dart';
@@ -19,9 +20,24 @@ import '../features/onboarding/presentation/splash_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/student_fees/presentation/fees_screen.dart';
 import '../features/support/presentation/support_screen.dart';
-import '../features/trainer_home/presentation/trainer_home_screen.dart';
+import '../features/trainer/presentation/trainer_attendance_screens.dart';
+import '../features/trainer/presentation/trainer_batches_screens.dart';
+import '../features/trainer/presentation/trainer_dashboard_screen.dart';
+import '../features/trainer/presentation/trainer_profile_screens.dart';
+import '../features/trainer/presentation/trainer_students_screens.dart';
+import '../l10n/strings.dart';
 
 const publicRoutes = {'/login', '/register', '/forgot-password'};
+
+/// Screens used by both students and trainers
+const sharedRoutes = {'/notifications', '/announcements', '/change-password'};
+
+/// Home for the account type chosen at login (role checked by the backend at login time)
+String homeFor(Session s) => s.asTrainer
+    ? '/t/home'
+    : s.asStudent
+    ? '/home'
+    : '/unsupported';
 
 /// Where the app must go for the given state (null = stay). Pure so it can be unit tested.
 /// The backend still enforces every permission; this only keeps the UI consistent.
@@ -32,15 +48,14 @@ String? redirectFor({required AuthState auth, required bool? onboardingDone, req
       if (!onboardingDone) return location == '/onboarding' ? null : '/onboarding';
       return publicRoutes.contains(location) ? null : '/login';
     case SignedIn(:final session):
-      final home = session.isStudent
-          ? '/home'
-          : session.isTrainer
-          ? '/trainer'
-          : '/unsupported';
+      final home = homeFor(session);
       if (location == '/splash' || location == '/onboarding' || publicRoutes.contains(location)) return home;
-      if (location == '/trainer') return session.isTrainer ? null : home;
       if (location == '/unsupported') return home == '/unsupported' ? null : home;
-      return session.isStudent ? null : home; // every other screen is student-only
+      if (home == '/unsupported') return home;
+      if (sharedRoutes.contains(location)) return null;
+      // /t/... = trainer area, everything else = student area
+      if (location.startsWith('/t/')) return session.asTrainer ? null : home;
+      return session.asStudent ? null : home;
     case AuthLoading():
       return null;
   }
@@ -102,7 +117,34 @@ final routerProvider = Provider<GoRouter>((ref) {
       page('/announcements', (_) => const AnnouncementsScreen()),
       page('/support', (_) => const SupportScreen()),
       page('/change-password', (_) => const ChangePasswordScreen()),
-      GoRoute(path: '/trainer', builder: (_, _) => const TrainerHomeScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => TrainerShell(shell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/t/home', builder: (_, _) => const TrainerDashboardScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/t/batches', builder: (_, _) => const TrainerBatchesScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/t/attendance', builder: (_, _) => const TrainerAttendanceScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/t/learning', builder: (_, _) => const TrainerLearningScreen())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/t/profile', builder: (_, _) => const TrainerProfileScreen())],
+          ),
+        ],
+      ),
+      page('/t/batches/:id', (s) => TrainerBatchDetailScreen(batchId: s.pathParameters['id']!)),
+      page('/t/students', (s) => TrainerStudentsScreen(batchId: s.uri.queryParameters['batchId'])),
+      page('/t/students/:id', (s) => TrainerStudentDetailScreen(studentId: s.pathParameters['id']!)),
+      page('/t/attendance/mark/:batchId', (s) => MarkAttendanceScreen(batchId: s.pathParameters['batchId']!)),
+      page('/t/attendance/session/:id', (s) => SessionDetailScreen(sessionId: s.pathParameters['id']!)),
+      page('/t/attendance/history', (s) => SessionHistoryScreen(batchId: s.uri.queryParameters['batchId'])),
+      page('/t/timetable', (_) => const TimetableScreen()),
+      page('/t/help', (_) => const TrainerHelpScreen()),
       GoRoute(path: '/unsupported', builder: (_, _) => const _NotAStudent()),
     ],
   );
@@ -141,6 +183,51 @@ class StudentShell extends StatelessWidget {
   }
 }
 
+/// Trainer bottom navigation: Dashboard, My Batches, Attendance, Learning, Profile
+class TrainerShell extends StatelessWidget {
+  const TrainerShell({super.key, required this.shell});
+
+  final StatefulNavigationShell shell;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: shell,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: shell.currentIndex,
+        onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: S.navDashboard,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.groups_outlined),
+            selectedIcon: Icon(Icons.groups),
+            label: S.navBatches,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.fact_check_outlined),
+            selectedIcon: Icon(Icons.fact_check),
+            label: S.navAttendance,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book),
+            label: S.navLearning,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: S.navProfile,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _NotAStudent extends ConsumerWidget {
   const _NotAStudent();
 
@@ -155,10 +242,7 @@ class _NotAStudent extends ConsumerWidget {
             children: [
               const Icon(Icons.admin_panel_settings_outlined, size: 48),
               const SizedBox(height: 12),
-              const Text(
-                'This app is for Syntax World students. Staff should use the admin web panel.',
-                textAlign: TextAlign.center,
-              ),
+              const Text(S.notAStudentApp, textAlign: TextAlign.center),
               const SizedBox(height: 16),
               OutlinedButton(
                 onPressed: () => ref.read(authControllerProvider.notifier).logout(),

@@ -11,6 +11,7 @@ class TokenStore {
   static const _refresh = 'sw_refresh';
   static const _device = 'sw_device_uid';
   static const _onboarded = 'sw_onboarding_done';
+  static const _loginAs = 'sw_login_as';
 
   String? _accessCache;
 
@@ -27,7 +28,12 @@ class TokenStore {
     _accessCache = null;
     await _s.delete(key: _access);
     await _s.delete(key: _refresh);
+    await _s.delete(key: _loginAs);
   }
+
+  /// 'student' or 'trainer': the account type chosen at login (not a secret)
+  Future<String?> get loginAs => _s.read(key: _loginAs);
+  Future<void> setLoginAs(String v) => _s.write(key: _loginAs, value: v);
 
   /// Onboarding is shown only once per install (not a secret, kept here to avoid another package)
   Future<bool> get onboardingDone async => (await _s.read(key: _onboarded)) == '1';

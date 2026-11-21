@@ -49,7 +49,12 @@ class AuthRepository {
 
   final ApiClient _api;
 
-  Future<void> login({required String instituteSlug, required String identifier, required String password}) async {
+  Future<void> login({
+    required String instituteSlug,
+    required String identifier,
+    required String password,
+    required AccountType loginAs,
+  }) async {
     final r = await _api.postJson(
       '/auth/login',
       noAuth: true,
@@ -57,11 +62,13 @@ class AuthRepository {
         'instituteSlug': instituteSlug,
         'identifier': identifier,
         'password': password,
+        'loginAs': loginAs.name,
         'device': {'deviceUid': await _api.tokens.deviceUid(), 'platform': 'android'},
       },
     );
     final d = r!['data'] as Json;
     await _api.tokens.save(d['accessToken'] as String, d['refreshToken'] as String);
+    await _api.tokens.setLoginAs(loginAs.name);
   }
 
   /// Branch names for the registration form (public, names only)
@@ -99,7 +106,8 @@ class AuthRepository {
     }
   }
 
-  Future<Session> me() async => Session.fromJson(await _api.getData<Json>('/auth/me'));
+  Future<Session> me() async =>
+      Session.fromJson(await _api.getData<Json>('/auth/me')).withMode(AccountType.parse(await _api.tokens.loginAs));
 
   Future<void> logout() async {
     try {

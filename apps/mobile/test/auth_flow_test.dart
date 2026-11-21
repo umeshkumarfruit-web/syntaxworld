@@ -14,14 +14,14 @@ const _refresh1 = 'refresh-token-1-xxxxxxxxxxxxxxxxxxx';
 const _access2 = 'access-token-2-xxxxxxxxxxxxxxxxxxxx';
 const _refresh2 = 'refresh-token-2-xxxxxxxxxxxxxxxxxxx';
 
-Session session(String role) => Session.fromJson({
+Session session(String role, {List<String> extra = const [], AccountType? mode}) => Session.fromJson({
   'user': {'id': 'u1', 'email': 's@x.test', 'phone': null},
   'institute': {'name': 'Syntax World'},
   'roles': [
-    {'key': role},
+    for (final r in [role, ...extra]) {'key': r},
   ],
   'permissions': <String>[],
-});
+}).withMode(mode);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -161,10 +161,36 @@ void main() {
     test('students land on home; non-students cannot open student screens', () {
       expect(go(SignedIn(session('student')), '/login'), '/home');
       expect(go(SignedIn(session('student')), '/fees'), isNull);
-      expect(go(SignedIn(session('student')), '/trainer'), '/home');
-      expect(go(SignedIn(session('trainer')), '/fees'), '/trainer');
+      expect(go(SignedIn(session('student')), '/t/home'), '/home');
+      expect(go(SignedIn(session('student')), '/t/attendance/mark/b1'), '/home');
       expect(go(SignedIn(session('branch_admin')), '/home'), '/unsupported');
+      expect(go(SignedIn(session('branch_admin')), '/t/home'), '/unsupported');
+      expect(go(SignedIn(session('branch_admin')), '/notifications'), '/unsupported');
       expect(go(SignedIn(session('branch_admin')), '/unsupported'), isNull);
+    });
+
+    test('trainers get the trainer area only', () {
+      final t = SignedIn(session('trainer', mode: AccountType.trainer));
+      expect(go(t, '/login'), '/t/home');
+      expect(go(t, '/splash'), '/t/home');
+      expect(go(t, '/t/attendance/mark/b1'), isNull);
+      expect(go(t, '/t/students/s1'), isNull);
+      for (final loc in ['/home', '/fees', '/courses/c1', '/attendance', '/profile']) {
+        expect(go(t, loc), '/t/home', reason: loc);
+      }
+      // shared screens
+      expect(go(t, '/notifications'), isNull);
+      expect(go(t, '/change-password'), isNull);
+    });
+
+    test('login type decides the area, but only with the matching role', () {
+      // someone who is both a student and a trainer
+      expect(go(SignedIn(session('student', extra: ['trainer'], mode: AccountType.trainer)), '/login'), '/t/home');
+      expect(go(SignedIn(session('student', extra: ['trainer'], mode: AccountType.student)), '/login'), '/home');
+      // a stored "trainer" mode cannot open the trainer area without the trainer role
+      final fake = SignedIn(session('student', mode: AccountType.trainer));
+      expect(go(fake, '/t/home'), '/home');
+      expect(fake.session.asTrainer, isFalse);
     });
   });
 }

@@ -6,6 +6,8 @@ import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../onboarding/presentation/splash_screen.dart';
+import '../../../l10n/strings.dart';
+import '../domain/session.dart';
 import 'auth_controller.dart';
 
 /// Shared gradient layout for login / register / forgot password
@@ -86,6 +88,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _busy = false;
   bool _hide = true;
   String? _error;
+  AccountType _type = AccountType.student;
 
   @override
   void dispose() {
@@ -101,7 +104,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _error = null;
     });
     try {
-      await ref.read(authControllerProvider.notifier).login(_id.text.trim(), _pw.text);
+      await ref.read(authControllerProvider.notifier).login(_id.text.trim(), _pw.text, type: _type);
     } catch (e) {
       if (mounted) setState(() => _error = ApiError.from(e).friendly);
     } finally {
@@ -114,14 +117,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final auth = ref.watch(authControllerProvider);
     final reason = auth is SignedOut ? auth.reason : null;
     return AuthScaffold(
-      title: 'Welcome back',
-      subtitle: 'Log in to Syntax World Student',
+      title: S.loginTitle,
+      subtitle: S.loginSubtitle,
       child: Form(
         key: _form,
         child: AutofillGroup(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(S.loginAsLabel, style: Theme.of(context).textTheme.labelLarge),
+              const SizedBox(height: 6),
+              SegmentedButton<AccountType>(
+                key: const Key('login-type'),
+                segments: const [
+                  ButtonSegment(value: AccountType.student, label: Text(S.student), icon: Icon(Icons.school_outlined)),
+                  ButtonSegment(
+                    value: AccountType.trainer,
+                    label: Text(S.trainer),
+                    icon: Icon(Icons.co_present_outlined),
+                  ),
+                ],
+                selected: {_type},
+                onSelectionChanged: (v) => setState(() {
+                  _type = v.first;
+                  _error = null;
+                }),
+              ),
+              const SizedBox(height: 16),
               TextFormField(
                 key: const Key('login-identifier'),
                 controller: _id,
@@ -169,14 +191,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               ],
               AppButton(label: 'Log in', busy: _busy, onPressed: _submit),
               const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text('New to Syntax World?'),
-                  TextButton(onPressed: () => context.push('/register'), child: const Text('Create account')),
-                ],
-              ),
+              // Only students can create an account; trainers are added by the branch office
+              if (_type == AccountType.student)
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('New to Syntax World?'),
+                    TextButton(onPressed: () => context.push('/register'), child: const Text('Create account')),
+                  ],
+                )
+              else
+                Text(
+                  S.trainerLoginHint,
+                  key: const Key('trainer-hint'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
             ],
           ),
         ),
