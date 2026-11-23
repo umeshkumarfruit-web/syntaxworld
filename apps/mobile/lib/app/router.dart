@@ -13,7 +13,8 @@ import '../features/courses/presentation/admission_requests_screen.dart';
 import '../features/courses/presentation/course_detail_screen.dart';
 import '../features/courses/presentation/courses_screen.dart';
 import '../features/dashboard/presentation/home_screen.dart';
-import '../features/learning/presentation/learning_screen.dart';
+import '../features/lms/presentation/student_lms_screens.dart';
+import '../features/lms/presentation/trainer_lms_screens.dart';
 import '../features/notifications/presentation/notifications_screens.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
@@ -101,7 +102,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/attendance', builder: (_, _) => const AttendanceScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/learning', builder: (_, _) => const LearningScreen())],
+            routes: [GoRoute(path: '/learning', builder: (_, _) => const MyLearningScreen())],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())],
@@ -130,7 +131,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/t/attendance', builder: (_, _) => const TrainerAttendanceScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/t/learning', builder: (_, _) => const TrainerLearningScreen())],
+            routes: [GoRoute(path: '/t/learning', builder: (_, _) => const TrainerLmsHomeScreen())],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/t/profile', builder: (_, _) => const TrainerProfileScreen())],
@@ -145,6 +146,49 @@ final routerProvider = Provider<GoRouter>((ref) {
       page('/t/attendance/history', (s) => SessionHistoryScreen(batchId: s.uri.queryParameters['batchId'])),
       page('/t/timetable', (_) => const TimetableScreen()),
       page('/t/help', (_) => const TrainerHelpScreen()),
+      page('/learn/course/:id', (s) => StudentCourseScreen(courseId: s.pathParameters['id']!)),
+      page('/learn/lesson/:id', (s) => LessonScreen(lessonId: s.pathParameters['id']!)),
+      page('/learn/materials', (s) => MaterialsScreen(courseId: s.uri.queryParameters['courseId'])),
+      page('/learn/tests', (s) => StudentAssessmentsScreen(kind: s.uri.queryParameters['kind'] ?? 'test')),
+      page('/learn/test/:id', (s) => AssessmentDetailScreen(id: s.pathParameters['id']!)),
+      page('/learn/attempt/:id', (s) => AttemptScreen(attemptId: s.pathParameters['id']!)),
+      page('/learn/result/:id', (s) => ResultScreen(attemptId: s.pathParameters['id']!)),
+      page('/learn/assignments', (_) => const StudentAssignmentsScreen()),
+      page('/learn/assignment/:id', (s) => StudentAssignmentScreen(id: s.pathParameters['id']!)),
+      page('/learn/certificates', (_) => const CertificatesScreen()),
+      page(
+        '/t/lms/course/:id',
+        (s) => TrainerCourseScreen(courseId: s.pathParameters['id']!, batchId: s.uri.queryParameters['batchId']!),
+      ),
+      page(
+        '/t/lms/lesson-editor',
+        (s) => LessonEditorScreen(
+          moduleId: s.uri.queryParameters['moduleId']!,
+          batchId: s.uri.queryParameters['batchId'],
+          lesson: s.extra as Map<String, dynamic>?,
+        ),
+      ),
+      page('/t/lms/questions/:courseId', (s) => QuestionBankScreen(courseId: s.pathParameters['courseId']!)),
+      page('/t/lms/question-new/:courseId', (s) => QuestionFormScreen(courseId: s.pathParameters['courseId']!)),
+      page(
+        '/t/lms/assessment-new',
+        (s) => AssessmentFormScreen(
+          courseId: s.uri.queryParameters['courseId']!,
+          batchId: s.uri.queryParameters['batchId']!,
+        ),
+      ),
+      page('/t/lms/assessment/:id', (s) => TrainerAssessmentScreen(id: s.pathParameters['id']!)),
+      page('/t/lms/assessment/:id/attempts', (s) => AttemptsScreen(assessmentId: s.pathParameters['id']!)),
+      page('/t/lms/attempt/:id', (s) => AttemptReviewScreen(attemptId: s.pathParameters['id']!)),
+      page(
+        '/t/lms/assignment-new',
+        (s) => AssignmentFormScreen(
+          courseId: s.uri.queryParameters['courseId']!,
+          batchId: s.uri.queryParameters['batchId']!,
+        ),
+      ),
+      page('/t/lms/assignment/:id', (s) => TrainerAssignmentScreen(id: s.pathParameters['id']!)),
+      page('/t/lms/submission/:id', (s) => SubmissionReviewScreen(id: s.pathParameters['id']!)),
       GoRoute(path: '/unsupported', builder: (_, _) => const _NotAStudent()),
     ],
   );
