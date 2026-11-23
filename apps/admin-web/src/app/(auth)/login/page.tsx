@@ -4,10 +4,18 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, Suspense, useState } from 'react';
 import { Alert, Button, Field, Input } from '@/components/ui';
 
+const DEFAULT_SLUG = process.env.NEXT_PUBLIC_INSTITUTE_SLUG ?? 'syntax-world';
+
+/** "SyntaxWorld", "syntax world", "syntaxworld" sab -> "syntax-world" (default institute) */
+function normalizeSlug(input: string): string {
+  const v = input.trim().toLowerCase().replace(/\s+/g, '-');
+  return v.replace(/-/g, '') === DEFAULT_SLUG.replace(/-/g, '') ? DEFAULT_SLUG : v;
+}
+
 function LoginForm() {
   const router = useRouter();
   const next = useSearchParams().get('next');
-  const [slug, setSlug] = useState(process.env.NEXT_PUBLIC_INSTITUTE_SLUG ?? 'syntax-world');
+  const [slug, setSlug] = useState(DEFAULT_SLUG);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -22,7 +30,7 @@ function LoginForm() {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-csrf': '1' },
         body: JSON.stringify({
-          instituteSlug: slug.trim(),
+          instituteSlug: normalizeSlug(slug),
           identifier: identifier.trim(),
           password,
         }),

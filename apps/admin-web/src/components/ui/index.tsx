@@ -110,6 +110,9 @@ const TONE: Record<string, string> = {
   published: 'success',
   draft: 'warning',
   archived: 'muted',
+  verified: 'info',
+  error: 'danger',
+  disabled: 'muted',
 };
 
 export function StatusChip({ status }: { status: string }) {

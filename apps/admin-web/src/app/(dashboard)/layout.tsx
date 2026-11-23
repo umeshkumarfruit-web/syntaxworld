@@ -71,6 +71,10 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/notifications', label: 'Notifications', perm: null },
     ],
   },
+  {
+    group: 'Settings',
+    items: [{ href: '/settings/payment-gateway', label: 'Payment gateway', perm: 'finance.gateway.read' }],
+  },
 ];
 
 const STAFF_ROLES = ['super_admin', 'branch_admin', 'accountant'];
