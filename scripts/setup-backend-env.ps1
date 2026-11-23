@@ -41,6 +41,8 @@ CORS_ORIGINS=http://localhost:3001
 SWAGGER_ENABLED=true
 STORAGE_DRIVER=local
 STORAGE_LOCAL_DIR=../../storage
+PAYMENT_SECRETS_KEY=$(New-Secret 32)
+PAYMENTS_LIVE_ENABLED=false
 "@
 }
 

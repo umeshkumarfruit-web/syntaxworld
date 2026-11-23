@@ -171,6 +171,44 @@ enum SalaryStatus {
   paid
 }
 
+// Phase 9: branch-wise payment gateway accounts
+enum PaymentProvider {
+  razorpay
+}
+
+/// direct_keys = branch ka apna Razorpay merchant account (Phase 9).
+/// route_linked / partner_oauth = future adapters (Razorpay approval ke baad).
+enum GatewayIntegrationType {
+  direct_keys
+  route_linked
+  partner_oauth
+}
+
+enum GatewayEnv {
+  test
+  live
+}
+
+enum GatewayAccountStatus {
+  draft
+  verified
+  active
+  disabled
+  error
+}
+
+/// created = order bana, student ne abhi pay nahi kiya. paid = Payment ban gaya.
+/// failed = saare attempts fail (baad mein capture aaye toh paid ho sakta hai).
+/// expired = order purana, koi capture nahi. needs_review = paisa aaya par fees par lag nahi saka
+/// (jaise balance pehle hi bhar gaya) - staff refund / adjust karega.
+enum GatewayOrderStatus {
+  created
+  paid
+  failed
+  expired
+  needs_review
+}
+
 enum StudentAttendanceStatus {
   present
   absent
@@ -413,6 +451,8 @@ model Branch {
   correctionReqs  AttendanceCorrectionRequest[]
   questions       Question[]
   certificates    Certificate[]
+  gatewayAccounts PaymentGatewayAccount[]
+  gatewayOrders   GatewayOrder[]
 
   @@unique([instituteId, id])
   @@unique([instituteId, code])
@@ -489,6 +529,8 @@ model User {
   attemptsGraded      AssessmentAttempt[]           @relation("AttemptGradedBy")
   submissionsGraded   AssignmentSubmission[]        @relation("SubmissionGradedBy")
   certificatesIssued  Certificate[]                 @relation("CertificateIssuedBy")
+  gatewayAccountsMade PaymentGatewayAccount[]       @relation("GatewayAccountCreatedBy")
+  gatewayAccountsEdit PaymentGatewayAccount[]       @relation("GatewayAccountUpdatedBy")
 
   @@unique([instituteId, id])
   @@unique([instituteId, email])
@@ -640,6 +682,7 @@ model StudentProfile {
   guardians        StudentGuardian[]
   documents        StudentDocument[]
   enrollments      StudentEnrollment[]
+  gatewayOrders    GatewayOrder[]
   payments         Payment[]
   attendance       StudentAttendance[]
   materialProgress MaterialProgress[]
@@ -935,13 +978,14 @@ model StudentFeeAccount {
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  institute    Institute         @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  branch       Branch            @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
-  enrollment   StudentEnrollment @relation(fields: [instituteId, enrollmentId], references: [instituteId, id], onDelete: Restrict)
-  feePlan      FeePlan?          @relation(fields: [feePlanId], references: [id], onDelete: Restrict)
-  installments FeeInstallment[]
-  discounts    Discount[]
-  payments     Payment[]
+  institute     Institute         @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  branch        Branch            @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  enrollment    StudentEnrollment @relation(fields: [instituteId, enrollmentId], references: [instituteId, id], onDelete: Restrict)
+  feePlan       FeePlan?          @relation(fields: [feePlanId], references: [id], onDelete: Restrict)
+  installments  FeeInstallment[]
+  discounts     Discount[]
+  payments      Payment[]
+  gatewayOrders GatewayOrder[]
 
   @@unique([instituteId, id])
   @@unique([instituteId, enrollmentId])
@@ -993,36 +1037,40 @@ model Discount {
 /// APPEND-ONLY. amount / mode / student / account can never change after insert.
 /// Only status may move: pending -> success|failed, success -> voided (Super Admin + reason).
 model Payment {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  instituteId    String        @map("institute_id") @db.Uuid
-  branchId       String        @map("branch_id") @db.Uuid
-  studentId      String        @map("student_id") @db.Uuid
-  feeAccountId   String        @map("fee_account_id") @db.Uuid
-  amount         Decimal       @db.Decimal(12, 2)
-  mode           PaymentMode
-  status         PaymentStatus @default(pending)
-  upiReference   String?       @map("upi_reference") @db.VarChar(60)
-  gatewayOrderId String?       @unique @map("gateway_order_id") @db.VarChar(100)
-  gatewayPayId   String?       @unique @map("gateway_payment_id") @db.VarChar(100)
-  collectedById  String?       @map("collected_by") @db.Uuid // required for cash (CHECK in raw SQL)
-  idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(64)
-  receivedAt     DateTime      @default(now()) @map("received_at") @db.Timestamptz(6)
-  note           String?       @db.VarChar(300)
-  voidedById     String?       @map("voided_by") @db.Uuid
-  voidedAt       DateTime?     @map("voided_at") @db.Timestamptz(6)
-  voidReason     String?       @map("void_reason") @db.VarChar(300)
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  id               String        @id @default(uuid(7)) @db.Uuid
+  instituteId      String        @map("institute_id") @db.Uuid
+  branchId         String        @map("branch_id") @db.Uuid
+  studentId        String        @map("student_id") @db.Uuid
+  feeAccountId     String        @map("fee_account_id") @db.Uuid
+  amount           Decimal       @db.Decimal(12, 2)
+  mode             PaymentMode
+  status           PaymentStatus @default(pending)
+  upiReference     String?       @map("upi_reference") @db.VarChar(60)
+  gatewayOrderId   String?       @unique @map("gateway_order_id") @db.VarChar(100)
+  gatewayPayId     String?       @unique @map("gateway_payment_id") @db.VarChar(100)
+  /// Phase 9: online payment kis branch account mein gaya (mode=online par zaroori, CHECK)
+  gatewayAccountId String?       @map("gateway_account_id") @db.Uuid
+  collectedById    String?       @map("collected_by") @db.Uuid // required for cash (CHECK in raw SQL)
+  idempotencyKey   String        @unique @map("idempotency_key") @db.VarChar(64)
+  receivedAt       DateTime      @default(now()) @map("received_at") @db.Timestamptz(6)
+  note             String?       @db.VarChar(300)
+  voidedById       String?       @map("voided_by") @db.Uuid
+  voidedAt         DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidReason       String?       @map("void_reason") @db.VarChar(300)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  institute     Institute           @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  branch        Branch              @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
-  student       StudentProfile      @relation(fields: [instituteId, studentId], references: [instituteId, userId], onDelete: Restrict)
-  feeAccount    StudentFeeAccount   @relation(fields: [instituteId, feeAccountId], references: [instituteId, id], onDelete: Restrict)
-  collectedBy   User?               @relation("PaymentCollectedBy", fields: [collectedById], references: [id], onDelete: Restrict)
-  voidedBy      User?               @relation("PaymentVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
-  allocations   PaymentAllocation[]
-  receipt       Receipt?
-  refunds       Refund[]
-  gatewayEvents GatewayEvent[]
+  institute      Institute              @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  branch         Branch                 @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  student        StudentProfile         @relation(fields: [instituteId, studentId], references: [instituteId, userId], onDelete: Restrict)
+  feeAccount     StudentFeeAccount      @relation(fields: [instituteId, feeAccountId], references: [instituteId, id], onDelete: Restrict)
+  collectedBy    User?                  @relation("PaymentCollectedBy", fields: [collectedById], references: [id], onDelete: Restrict)
+  voidedBy       User?                  @relation("PaymentVoidedBy", fields: [voidedById], references: [id], onDelete: Restrict)
+  allocations    PaymentAllocation[]
+  receipt        Receipt?
+  refunds        Refund[]
+  gatewayEvents  GatewayEvent[]
+  gatewayAccount PaymentGatewayAccount? @relation(fields: [instituteId, gatewayAccountId], references: [instituteId, id], onDelete: Restrict)
+  gatewayOrder   GatewayOrder?
 
   @@index([instituteId, branchId, receivedAt])
   @@index([feeAccountId])
@@ -1086,20 +1134,106 @@ model Refund {
 
 /// APPEND-ONLY. Raw signed webhooks from a payment gateway (future).
 model GatewayEvent {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  provider       String    @db.VarChar(30)
-  eventId        String    @map("event_id") @db.VarChar(120)
-  eventType      String    @map("event_type") @db.VarChar(60)
-  signatureValid Boolean   @map("signature_valid")
-  payload        Json
-  paymentId      String?   @map("payment_id") @db.Uuid
-  receivedAt     DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
-  processedAt    DateTime? @map("processed_at") @db.Timestamptz(6)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  provider         String    @db.VarChar(30)
+  eventId          String    @map("event_id") @db.VarChar(120)
+  eventType        String    @map("event_type") @db.VarChar(60)
+  signatureValid   Boolean   @map("signature_valid")
+  payload          Json
+  paymentId        String?   @map("payment_id") @db.Uuid
+  /// Phase 9: kis branch account ke webhook URL par aaya
+  gatewayAccountId String?   @map("gateway_account_id") @db.Uuid
+  receivedAt       DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt      DateTime? @map("processed_at") @db.Timestamptz(6)
 
-  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  payment        Payment?               @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  gatewayAccount PaymentGatewayAccount? @relation(fields: [gatewayAccountId], references: [id], onDelete: Restrict)
 
   @@unique([provider, eventId])
   @@map("gateway_events")
+}
+
+/// Phase 9. Ek branch ka payment gateway account. Secrets AES-256-GCM se encrypted
+/// (PAYMENT_SECRETS_KEY), API response mein kabhi nahi jaate.
+/// Raw SQL guards: ek branch par ek hi ACTIVE account; ek (branch, provider, env) par ek hi
+/// non-disabled account.
+model PaymentGatewayAccount {
+  id                     String                 @id @default(uuid(7)) @db.Uuid
+  instituteId            String                 @map("institute_id") @db.Uuid
+  branchId               String                 @map("branch_id") @db.Uuid
+  provider               PaymentProvider        @default(razorpay)
+  integrationType        GatewayIntegrationType @default(direct_keys) @map("integration_type")
+  env                    GatewayEnv
+  displayName            String?                @map("display_name") @db.VarChar(80)
+  merchantRef            String?                @map("merchant_ref") @db.VarChar(100)
+  keyId                  String                 @map("key_id") @db.VarChar(60)
+  keySecretEnc           String                 @map("key_secret_enc") @db.Text
+  webhookSecretEnc       String?                @map("webhook_secret_enc") @db.Text
+  /// Webhook secret rotation: purana secret thodi der valid (Razorpay ke purane retries)
+  prevWebhookSecretEnc   String?                @map("prev_webhook_secret_enc") @db.Text
+  prevWebhookSecretUntil DateTime?              @map("prev_webhook_secret_until") @db.Timestamptz(6)
+  secretsUpdatedAt       DateTime               @default(now()) @map("secrets_updated_at") @db.Timestamptz(6)
+  status                 GatewayAccountStatus   @default(draft)
+  lastVerifiedAt         DateTime?              @map("last_verified_at") @db.Timestamptz(6)
+  lastVerifyError        String?                @map("last_verify_error") @db.VarChar(300)
+  activatedAt            DateTime?              @map("activated_at") @db.Timestamptz(6)
+  disabledAt             DateTime?              @map("disabled_at") @db.Timestamptz(6)
+  disabledReason         String?                @map("disabled_reason") @db.VarChar(300)
+  createdById            String                 @map("created_by") @db.Uuid
+  updatedById            String?                @map("updated_by") @db.Uuid
+  createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch    Branch         @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  createdBy User           @relation("GatewayAccountCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy User?          @relation("GatewayAccountUpdatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  payments  Payment[]
+  orders    GatewayOrder[]
+  events    GatewayEvent[]
+
+  @@unique([instituteId, id])
+  @@index([instituteId, branchId, status])
+  @@map("payment_gateway_accounts")
+}
+
+/// Phase 9 M2. Student ka ek online payment attempt (Razorpay order). Paisa capture hone par
+/// hi Payment row banta hai (paymentId). Amount server tay karta hai; branch fee account se aati hai.
+/// Delete nahi hota (trigger). Amount / account / order id kabhi nahi badalte.
+model GatewayOrder {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  instituteId       String             @map("institute_id") @db.Uuid
+  branchId          String             @map("branch_id") @db.Uuid
+  studentId         String             @map("student_id") @db.Uuid
+  feeAccountId      String             @map("fee_account_id") @db.Uuid
+  gatewayAccountId  String             @map("gateway_account_id") @db.Uuid
+  provider          PaymentProvider    @default(razorpay)
+  env               GatewayEnv
+  providerOrderId   String             @unique @map("provider_order_id") @db.VarChar(100)
+  amount            Decimal            @db.Decimal(12, 2)
+  amountPaise       BigInt             @map("amount_paise")
+  currency          String             @default("INR") @db.VarChar(3)
+  status            GatewayOrderStatus @default(created)
+  providerPaymentId String?            @unique @map("provider_payment_id") @db.VarChar(100)
+  paymentId         String?            @unique @map("payment_id") @db.Uuid
+  method            String?            @db.VarChar(30) // upi / card / netbanking (Razorpay se)
+  failureReason     String?            @map("failure_reason") @db.VarChar(300)
+  expiresAt         DateTime           @map("expires_at") @db.Timestamptz(6)
+  lastCheckedAt     DateTime?          @map("last_checked_at") @db.Timestamptz(6)
+  paidAt            DateTime?          @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch         Branch                @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  student        StudentProfile        @relation(fields: [instituteId, studentId], references: [instituteId, userId], onDelete: Restrict)
+  feeAccount     StudentFeeAccount     @relation(fields: [instituteId, feeAccountId], references: [instituteId, id], onDelete: Restrict)
+  gatewayAccount PaymentGatewayAccount @relation(fields: [instituteId, gatewayAccountId], references: [instituteId, id], onDelete: Restrict)
+  payment        Payment?              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([instituteId, branchId, status, createdAt])
+  @@index([studentId, createdAt])
+  @@index([feeAccountId])
+  @@index([status, createdAt])
+  @@map("gateway_orders")
 }
 
 /// Daily cash tally per branch.

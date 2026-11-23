@@ -552,6 +552,25 @@ export const PERMISSIONS = [
     description: 'Manage the question bank',
     roles: ['super_admin', 'branch_admin', 'trainer'],
   },
+  // Phase 9: finance
+  {
+    key: 'finance.gateway.read',
+    module: 'finance',
+    description: 'View branch payment gateway settings (never secrets)',
+    roles: ['super_admin', 'branch_admin'],
+  },
+  {
+    key: 'finance.gateway.manage',
+    module: 'finance',
+    description: 'Connect, verify, activate and disable branch payment accounts',
+    roles: ['super_admin', 'branch_admin'],
+  },
+  {
+    key: 'finance.gateway.live',
+    module: 'finance',
+    description: 'Manage live-mode (real money) payment accounts',
+    roles: ['super_admin'],
+  },
 ] as const satisfies readonly PermissionDef[];
 
 export type PermissionKey = (typeof PERMISSIONS)[number]['key'];

@@ -6,6 +6,9 @@ import { z } from 'zod';
  * Error message mein sirf setting ka NAAM aata hai, value kabhi nahi (secrets leak na hon).
  */
 const duration = z.string().regex(/^\d+[smhd]$/, 'format: 15m, 30d, 3600s');
+const base64Key32 = z
+  .string()
+  .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes encoded as base64');
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -46,6 +49,24 @@ export const envSchema = z.object({
   MEDIA_URL_TTL_SEC: z.coerce.number().int().min(60).max(86_400).default(3600),
   /** Password reset jaise messages: none = bhejo hi nahi; dev-outbox = local file (sirf dev/test) */
   MESSAGE_DRIVER: z.enum(['none', 'dev-outbox']).default('none'),
+  /**
+   * Phase 9: payment gateway secrets ko encrypt karne wali key (AES-256-GCM).
+   * 32 random bytes, base64. Nahi hai toh gateway settings save nahi hongi (503), baaki app chalegi.
+   */
+  PAYMENT_SECRETS_KEY: base64Key32.optional(),
+  /** Key rotation ke dauran purani key (sirf decrypt ke liye). Rotation ke baad hata dein. */
+  PAYMENT_SECRETS_KEY_PREVIOUS: base64Key32.optional(),
+  /** Bahar se dikhne wala API address (webhook URL dikhane ke liye), jaise https://api.example.com */
+  PUBLIC_API_URL: z
+    .string()
+    .url()
+    .transform((v) => v.replace(/\/+$/, ''))
+    .optional(),
+  /** Live (asli paise) gateway accounts activate karne ki ijazat. Default: band. */
+  PAYMENTS_LIVE_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -67,6 +88,20 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   if (env.NODE_ENV === 'production' && env.MESSAGE_DRIVER === 'dev-outbox') {
     throw new Error(
       'Invalid environment configuration:\n  - MESSAGE_DRIVER=dev-outbox is not allowed in production',
+    );
+  }
+  if (
+    env.PAYMENT_SECRETS_KEY &&
+    env.PAYMENT_SECRETS_KEY_PREVIOUS &&
+    env.PAYMENT_SECRETS_KEY === env.PAYMENT_SECRETS_KEY_PREVIOUS
+  ) {
+    throw new Error(
+      'Invalid environment configuration:\n  - PAYMENT_SECRETS_KEY_PREVIOUS must differ from PAYMENT_SECRETS_KEY',
+    );
+  }
+  if (env.PAYMENT_SECRETS_KEY_PREVIOUS && !env.PAYMENT_SECRETS_KEY) {
+    throw new Error(
+      'Invalid environment configuration:\n  - PAYMENT_SECRETS_KEY_PREVIOUS requires PAYMENT_SECRETS_KEY',
     );
   }
   return env;

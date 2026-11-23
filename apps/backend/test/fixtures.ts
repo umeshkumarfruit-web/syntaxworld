@@ -19,11 +19,15 @@ export const TEST_PASSWORD = 'Test-pass-2026';
 
 export async function createTestApp(
   extraControllers: Type[] = [],
+  /** Provider override, jaise RazorpayClient ka fake (tests asli Razorpay ko kabhi call nahi karte) */
+  overrides: { provide: Type; useValue: unknown }[] = [],
 ): Promise<NestExpressApplication> {
-  const moduleRef = await Test.createTestingModule({
+  let builder = Test.createTestingModule({
     imports: [AppModule],
     controllers: extraControllers,
-  }).compile();
+  });
+  for (const o of overrides) builder = builder.overrideProvider(o.provide).useValue(o.useValue);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();

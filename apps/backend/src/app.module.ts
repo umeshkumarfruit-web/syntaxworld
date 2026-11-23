@@ -22,6 +22,7 @@ import { AdmissionsModule } from './admissions/admissions.module';
 import { StudentAppModule } from './student-app/student-app.module';
 import { TrainerAppModule } from './trainer-app/trainer-app.module';
 import { LmsModule } from './lms/lms.module';
+import { FinanceModule } from './finance/finance.module';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from './auth/guards/permissions.guard';
 import { SwThrottlerGuard } from './auth/guards/sw-throttler.guard';
@@ -75,6 +76,7 @@ import { HealthModule } from './health/health.module';
     StudentAppModule,
     TrainerAppModule,
     LmsModule,
+    FinanceModule,
   ],
   providers: [
     // Order zaroori hai: rate limit -> login check -> permission check

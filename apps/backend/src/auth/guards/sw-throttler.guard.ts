@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { createHash } from 'node:crypto';
 
 /**
  * Rate limit kis "chabi" par lage:
  * - login: IP + institute + identifier (docs/07: "Login 5/min (IP + identifier)")
  *   -> ek user ko brute-force se bachata hai, aur ek office ke kai log ek IP se login kar sakte hain
+ * - online payments: IP + login token (ek Wi-Fi / mobile network par kai students ek IP share
+ *   karte hain; ek student ki galti doosre ko block na kare)
  * - baaki: IP
  */
 @Injectable()
@@ -16,6 +19,11 @@ export class SwThrottlerGuard extends ThrottlerGuard {
     if (url.endsWith('/auth/login') && typeof body.identifier === 'string') {
       const slug = typeof body.instituteSlug === 'string' ? body.instituteSlug.toLowerCase() : '';
       return `${ip}|${slug}|${body.identifier.trim().toLowerCase().slice(0, 254)}`;
+    }
+    const headers = (req.headers ?? {}) as Record<string, unknown>;
+    const authz = headers.authorization;
+    if (url.includes('/finance/online-payments') && typeof authz === 'string') {
+      return `${ip}|${createHash('sha256').update(authz).digest('hex').slice(0, 24)}`;
     }
     return ip;
   }

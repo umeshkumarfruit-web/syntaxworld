@@ -35,6 +35,7 @@ const PAYMENT_SELECT = {
   mode: true,
   status: true,
   upiReference: true,
+  gatewayPayId: true,
   receivedAt: true,
   note: true,
   voidedAt: true,
@@ -62,6 +63,7 @@ function paymentView(p: PaymentRow) {
     mode: p.mode,
     status: p.status,
     upiReference: p.upiReference,
+    gatewayPaymentId: p.gatewayPayId,
     receivedAt: p.receivedAt,
     note: p.note,
     collectedBy: p.collectedBy,
@@ -291,6 +293,97 @@ export class PaymentsService {
     return p.id;
   }
 
+  /**
+   * Phase 9 M2: Razorpay se capture hua online payment. Caller ne fee account LOCK kar liya hai
+   * aur amount <= balance check kar liya hai (gateway order service). Allocation + receipt + audit
+   * wahi niyam jo cash/UPI mein. collectedBy null (student ne khud pay kiya).
+   */
+  async recordOnlineInTx(
+    tx: Tx,
+    acc: Awaited<ReturnType<typeof lockAccount>>,
+    p: {
+      amount: Money;
+      gatewayAccountId: string;
+      providerOrderId: string;
+      providerPaymentId: string;
+      gatewayOrderId: string;
+    },
+  ): Promise<{ paymentId: string; receiptNo: string }> {
+    const tz = await this.timezone(acc.instituteId);
+    const now = new Date();
+    const pay = await tx.payment.create({
+      data: {
+        instituteId: acc.instituteId,
+        branchId: acc.branchId,
+        studentId: acc.enrollment.studentId,
+        feeAccountId: acc.id,
+        amount: p.amount,
+        mode: 'online',
+        status: 'success',
+        gatewayAccountId: p.gatewayAccountId,
+        gatewayOrderId: p.providerOrderId,
+        gatewayPayId: p.providerPaymentId,
+        idempotencyKey: `rzp:${p.providerPaymentId}`.slice(0, 64),
+        receivedAt: now,
+      },
+      select: { id: true },
+    });
+    const parts = await allocate(tx, acc.id, p.amount);
+    await tx.paymentAllocation.createMany({
+      data: parts.map((x) => ({
+        paymentId: pay.id,
+        installmentId: x.installmentId,
+        amount: x.amount,
+      })),
+    });
+    const after = await changePaid(tx, acc, p.amount);
+    const receiptNo = await this.nextReceiptNo(
+      tx,
+      acc.branchId,
+      Number(localYmd(tz, now).slice(0, 4)),
+    );
+    await tx.receipt.create({ data: { paymentId: pay.id, branchId: acc.branchId, receiptNo } });
+    await this.audit.log(
+      {
+        action: 'payment.collected',
+        entityType: 'payment',
+        entityId: pay.id,
+        instituteId: acc.instituteId,
+        branchId: acc.branchId,
+        actorUserId: acc.enrollment.studentId,
+        before: { balance: fmt(acc.balanceAmount) },
+        after: {
+          amount: fmt(p.amount),
+          mode: 'online',
+          receiptNo,
+          balance: fmt(after.balance),
+          gatewayOrderId: p.gatewayOrderId,
+          providerPaymentId: p.providerPaymentId,
+        },
+      },
+      tx,
+    );
+    await this.notify.notifyUsers(tx, {
+      userIds: [acc.enrollment.studentId],
+      category: 'fees',
+      type: 'payment_received',
+      title: 'Payment received',
+      body: `We received your online payment of Rs. ${fmt(p.amount)}. Receipt ${receiptNo}.`,
+      data: { paymentId: pay.id, route: '/fees' },
+    });
+    await this.notify.notifyRoles(tx, {
+      instituteId: acc.instituteId,
+      roles: ['branch_admin'],
+      branchId: acc.branchId,
+      category: 'fees',
+      type: 'payment_received',
+      title: 'Online fee payment received',
+      body: `Rs. ${fmt(p.amount)} received online. Receipt ${receiptNo}.`,
+      data: { paymentId: pay.id },
+    });
+    return { paymentId: pay.id, receiptNo };
+  }
+
   // ------------------------------------------------------------------ reads
 
   private async findScoped(ctx: AccessContext, id: string) {
@@ -381,7 +474,13 @@ export class PaymentsService {
       { text: `Student: ${p.student.fullName} (${p.student.studentCode})` },
       { text: `Batch: ${acc.enrollment.batch.name}` },
       {
-        text: `Mode: ${p.mode.toUpperCase()}${p.upiReference ? `  Ref: ${p.upiReference}` : ''}`,
+        text: `Mode: ${p.mode.toUpperCase()}${
+          p.upiReference
+            ? `  Ref: ${p.upiReference}`
+            : p.gatewayPayId
+              ? `  Ref: ${p.gatewayPayId}`
+              : ''
+        }`,
       },
       { text: '', rule: true, gapBefore: 4 },
       ...paymentView(p).allocations.map((a) => ({

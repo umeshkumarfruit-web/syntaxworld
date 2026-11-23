@@ -1,0 +1,712 @@
+import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import type { AccessContext } from '../../access/access-context';
+import { assertBranchInScope, branchIdsWhere } from '../../access/scope';
+import { AuditService } from '../../audit/audit.service';
+import { ApiError } from '../../common/api-error';
+import { paged, skipTake } from '../../common/pagination';
+import { PrismaService } from '../../database/prisma.service';
+import { isFeeStaff } from '../../fees/fee-accounts.service';
+import { lockAccount } from '../../fees/ledger';
+import { localDayRange } from '../../fees/local-time';
+import { fmt, type Money, money, minMoney } from '../../fees/money';
+import { PaymentsService } from '../../fees/payments.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+import { Prisma } from '../../generated/prisma/client';
+import { GatewayAccountsService } from '../gateway/gateway-accounts.service';
+import {
+  RazorpayClient,
+  RazorpayError,
+  type RzpCreds,
+  type RzpPayment,
+} from '../gateway/razorpay.client';
+import type {
+  CreateOnlineOrderDto,
+  OnlineOrderListQueryDto,
+  VerifyOnlinePaymentDto,
+} from './online-payments.dto';
+
+type Tx = Prisma.TransactionClient;
+
+/** Order itni der "Pay" ke liye dikhega (iske baad naya order banega). Late capture phir bhi lagega. */
+const ORDER_TTL_MS = 30 * 60_000;
+/** Isse kam amount online nahi (jab tak poora balance hi isse kam na ho) */
+const MIN_ONLINE = money(100);
+const MAX_ORDERS_PER_HOUR = 20;
+
+const ORDER_SELECT = {
+  id: true,
+  instituteId: true,
+  branchId: true,
+  studentId: true,
+  feeAccountId: true,
+  gatewayAccountId: true,
+  env: true,
+  providerOrderId: true,
+  amount: true,
+  amountPaise: true,
+  currency: true,
+  status: true,
+  providerPaymentId: true,
+  paymentId: true,
+  method: true,
+  failureReason: true,
+  expiresAt: true,
+  lastCheckedAt: true,
+  paidAt: true,
+  createdAt: true,
+  branch: { select: { id: true, code: true, name: true } },
+  student: { select: { userId: true, fullName: true, studentCode: true } },
+  payment: { select: { receipt: { select: { receiptNo: true } } } },
+} satisfies Prisma.GatewayOrderSelect;
+
+type OrderRow = Prisma.GatewayOrderGetPayload<{ select: typeof ORDER_SELECT }>;
+
+function orderView(o: OrderRow) {
+  return {
+    id: o.id,
+    providerOrderId: o.providerOrderId,
+    feeAccountId: o.feeAccountId,
+    branch: o.branch,
+    student: o.student,
+    env: o.env,
+    amount: fmt(o.amount),
+    currency: o.currency,
+    status: o.status,
+    method: o.method,
+    providerPaymentId: o.providerPaymentId,
+    paymentId: o.paymentId,
+    receiptNo: o.payment?.receipt?.receiptNo ?? null,
+    failureReason: o.failureReason,
+    expiresAt: o.expiresAt,
+    paidAt: o.paidAt,
+    lastCheckedAt: o.lastCheckedAt,
+    createdAt: o.createdAt,
+  };
+}
+
+const hmacHex = (data: string | Buffer, secret: string) =>
+  createHmac('sha256', secret).update(data).digest('hex');
+
+/** Timing-safe hex compare (length alag ho toh bhi crash nahi) */
+function sigEquals(expectedHex: string, givenHex: string): boolean {
+  const a = Buffer.from(expectedHex, 'utf8');
+  const b = Buffer.from(givenHex, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export type SettleSource = 'verify' | 'webhook' | 'reconcile';
+
+/**
+ * Phase 9 M2: student online fee payment (Razorpay, branch ka apna account).
+ *
+ * Order -> Checkout -> verify / webhook / reconcile. Teeno raaste ek hi `applyCaptured` par aate
+ * hain, jo gateway order row lock karke idempotent tarike se EK hi Payment banata hai.
+ * Frontend ke "success" par bharosa nahi: signature + Razorpay API se status/amount confirm.
+ */
+@Injectable()
+export class OnlinePaymentsService {
+  private readonly logger = new Logger(OnlinePaymentsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+    private readonly gateways: GatewayAccountsService,
+    private readonly razorpay: RazorpayClient,
+    private readonly payments: PaymentsService,
+    private readonly notify: NotificationsService,
+  ) {}
+
+  // ------------------------------------------------------------------ order
+
+  async createOrder(ctx: AccessContext, dto: CreateOnlineOrderDto, rid?: string) {
+    // Sirf apna fee account (doosre ka id = 404, pata bhi na chale ki hai)
+    const acc = await this.prisma.studentFeeAccount.findFirst({
+      where: {
+        id: dto.feeAccountId,
+        instituteId: ctx.instituteId,
+        enrollment: { is: { studentId: ctx.userId } },
+      },
+      select: {
+        id: true,
+        branchId: true,
+        status: true,
+        balanceAmount: true,
+        installments: {
+          where: { status: { in: ['pending', 'partial', 'overdue'] } },
+          orderBy: [{ dueDate: 'asc' }, { seq: 'asc' }],
+          select: { amountDue: true, amountPaid: true },
+          take: 1,
+        },
+        enrollment: {
+          select: {
+            batch: { select: { name: true } },
+            student: {
+              select: {
+                fullName: true,
+                studentCode: true,
+                user: { select: { email: true, phone: true } },
+              },
+            },
+          },
+        },
+        institute: { select: { name: true } },
+        branch: { select: { name: true } },
+      },
+    });
+    if (!acc) throw ApiError.notFound('Fee account not found');
+    if (acc.status !== 'open' || acc.balanceAmount.lte(0)) {
+      throw ApiError.unprocessable('NOTHING_DUE', 'There are no pending fees on this account');
+    }
+
+    const next = acc.installments[0];
+    const amount =
+      dto.amount !== undefined
+        ? money(dto.amount)
+        : next
+          ? minMoney(next.amountDue.sub(next.amountPaid), acc.balanceAmount)
+          : acc.balanceAmount;
+    this.assertAmount(amount, acc.balanceAmount);
+
+    const gw = await this.gateways.activeForBranch(ctx.instituteId, acc.branchId);
+    if (!gw) {
+      throw ApiError.conflict(
+        'PAYMENT_GATEWAY_NOT_CONFIGURED',
+        'Online payment is not available for your branch. Please pay at the branch office.',
+      );
+    }
+    const amountPaise = BigInt(amount.mul(100).toFixed(0));
+    const now = new Date();
+
+    // Wahi amount ka chalu order ho toh wahi lautao (double tap par do order nahi)
+    const open = await this.prisma.gatewayOrder.findFirst({
+      where: {
+        feeAccountId: acc.id,
+        gatewayAccountId: gw.id,
+        status: 'created',
+        amountPaise,
+        expiresAt: { gt: new Date(now.getTime() + 2 * 60_000) },
+      },
+      select: ORDER_SELECT,
+      orderBy: { createdAt: 'desc' },
+    });
+    const checkoutFor = (o: OrderRow) => ({
+      order: orderView(o),
+      checkout: {
+        keyId: gw.keyId,
+        orderId: o.providerOrderId,
+        amount: Number(o.amountPaise),
+        currency: o.currency,
+        name: acc.institute.name,
+        description: `Fees - ${acc.enrollment.batch.name} (${acc.branch.name})`,
+        prefill: {
+          name: acc.enrollment.student.fullName,
+          email: acc.enrollment.student.user.email ?? '',
+          contact: acc.enrollment.student.user.phone ?? '',
+        },
+        notes: { studentCode: acc.enrollment.student.studentCode },
+      },
+    });
+    if (open) return { ...checkoutFor(open), reused: true };
+
+    const recent = await this.prisma.gatewayOrder.count({
+      where: { studentId: ctx.userId, createdAt: { gt: new Date(now.getTime() - 3600_000) } },
+    });
+    if (recent >= MAX_ORDERS_PER_HOUR) {
+      throw new ApiError(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'TOO_MANY_PAYMENT_ATTEMPTS',
+        'Too many payment attempts. Please try again after some time.',
+      );
+    }
+
+    const creds = await this.gateways.credentials(gw.id);
+    let rzpOrder;
+    try {
+      rzpOrder = await this.razorpay.createOrder(creds, {
+        amountPaise: Number(amountPaise),
+        receipt: `fa_${acc.id.slice(-12)}_${now.getTime().toString(36)}`,
+        notes: {
+          institute_id: ctx.instituteId,
+          branch_id: acc.branchId,
+          fee_account_id: acc.id,
+          student_code: acc.enrollment.student.studentCode,
+        },
+      });
+    } catch (e) {
+      throw this.gatewayDown(e);
+    }
+    if (rzpOrder.amount !== Number(amountPaise) || rzpOrder.currency !== 'INR') {
+      this.logger.error(`Razorpay order ${rzpOrder.id} amount/currency mismatch`);
+      throw this.gatewayDown(new RazorpayError(200, 'order_mismatch'));
+    }
+
+    const o = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.gatewayOrder.create({
+        data: {
+          instituteId: ctx.instituteId,
+          branchId: acc.branchId,
+          studentId: ctx.userId,
+          feeAccountId: acc.id,
+          gatewayAccountId: gw.id,
+          env: gw.env,
+          providerOrderId: rzpOrder.id,
+          amount,
+          amountPaise,
+          expiresAt: new Date(now.getTime() + ORDER_TTL_MS),
+        },
+        select: ORDER_SELECT,
+      });
+      await this.audit.log(
+        {
+          action: 'online_payment.order_created',
+          entityType: 'gateway_order',
+          entityId: row.id,
+          instituteId: ctx.instituteId,
+          branchId: acc.branchId,
+          actorUserId: ctx.userId,
+          after: {
+            amount: fmt(amount),
+            providerOrderId: rzpOrder.id,
+            gatewayAccountId: gw.id,
+            env: gw.env,
+          },
+          requestId: rid,
+        },
+        tx,
+      );
+      return row;
+    });
+    return { ...checkoutFor(o), reused: false };
+  }
+
+  private assertAmount(amount: Money, balance: Money) {
+    if (amount.gt(balance)) {
+      throw ApiError.unprocessable(
+        'AMOUNT_EXCEEDS_BALANCE',
+        `Amount ${fmt(amount)} is more than the pending fees ${fmt(balance)}`,
+      );
+    }
+    if (amount.lt(MIN_ONLINE) && !amount.eq(balance)) {
+      throw ApiError.unprocessable(
+        'AMOUNT_TOO_SMALL',
+        `The minimum online payment is Rs. ${fmt(MIN_ONLINE)} (or the full pending amount)`,
+      );
+    }
+    if (amount.lte(0)) {
+      throw ApiError.unprocessable('AMOUNT_TOO_SMALL', 'Amount must be more than zero');
+    }
+  }
+
+  // ----------------------------------------------------------------- verify
+
+  /** Checkout success ke baad app yeh bhejta hai. Signature + Razorpay se confirm. */
+  async verify(ctx: AccessContext, dto: VerifyOnlinePaymentDto, rid?: string) {
+    const o = await this.prisma.gatewayOrder.findFirst({
+      where: {
+        providerOrderId: dto.razorpayOrderId,
+        instituteId: ctx.instituteId,
+        studentId: ctx.userId,
+      },
+      select: ORDER_SELECT,
+    });
+    if (!o) throw ApiError.notFound('Payment order not found');
+
+    const creds = await this.gateways.credentials(o.gatewayAccountId);
+    const expected = hmacHex(`${o.providerOrderId}|${dto.razorpayPaymentId}`, creds.keySecret);
+    if (!sigEquals(expected, dto.razorpaySignature)) {
+      await this.audit.log({
+        action: 'online_payment.signature_invalid',
+        entityType: 'gateway_order',
+        entityId: o.id,
+        instituteId: o.instituteId,
+        branchId: o.branchId,
+        actorUserId: ctx.userId,
+        after: { providerPaymentId: dto.razorpayPaymentId },
+        requestId: rid,
+      });
+      throw ApiError.unprocessable(
+        'INVALID_PAYMENT_SIGNATURE',
+        'The payment could not be verified. If money was deducted, it will be updated automatically.',
+      );
+    }
+    if (o.status === 'paid') return this.get(ctx, o.id);
+
+    let rp: RzpPayment;
+    try {
+      rp = await this.razorpay.fetchPayment(creds, dto.razorpayPaymentId);
+    } catch (e) {
+      throw this.gatewayDown(e);
+    }
+    if (rp.order_id !== o.providerOrderId) {
+      throw ApiError.unprocessable(
+        'PAYMENT_ORDER_MISMATCH',
+        'This payment does not belong to this order',
+      );
+    }
+    await this.settle(o.id, creds, rp, 'verify');
+    return this.get(ctx, o.id);
+  }
+
+  // ------------------------------------------------------------- reconcile
+
+  /** Razorpay se order ke saare payments laakar status theek karna (staff ya apna order) */
+  async refresh(ctx: AccessContext, id: string) {
+    const o = await this.findScoped(ctx, id);
+    await this.reconcile(o.id);
+    return this.get(ctx, id);
+  }
+
+  async reconcile(orderId: string): Promise<void> {
+    const o = await this.prisma.gatewayOrder.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        id: true,
+        status: true,
+        providerOrderId: true,
+        gatewayAccountId: true,
+        expiresAt: true,
+      },
+    });
+    if (o.status === 'paid' || o.status === 'needs_review') return;
+    const creds = await this.gateways.credentials(o.gatewayAccountId);
+    let items: RzpPayment[];
+    try {
+      items = await this.razorpay.fetchOrderPayments(creds, o.providerOrderId);
+    } catch (e) {
+      await this.prisma.gatewayOrder.update({
+        where: { id: o.id },
+        data: { lastCheckedAt: new Date() },
+      });
+      throw this.gatewayDown(e);
+    }
+    const best =
+      items.find((p) => p.status === 'captured') ??
+      items.find((p) => p.status === 'authorized') ??
+      items.find((p) => p.status === 'failed');
+    if (best) await this.settle(o.id, creds, best, 'reconcile');
+
+    const now = new Date();
+    await this.prisma.gatewayOrder.updateMany({
+      where: { id: o.id, status: 'created', expiresAt: { lt: now } },
+      data: { status: 'expired' },
+    });
+    await this.prisma.gatewayOrder.update({ where: { id: o.id }, data: { lastCheckedAt: now } });
+  }
+
+  // ---------------------------------------------------------------- webhook
+
+  /**
+   * Razorpay webhook (branch account ke URL par). Raw body HMAC; event-id par dedupe.
+   * Processing fail ho toh 5xx -> Razorpay retry karega (event row processed nahi hoti).
+   */
+  async webhook(
+    gatewayAccountId: string,
+    raw: Buffer | undefined,
+    body: unknown,
+    signature: string | undefined,
+    eventIdHeader: string | undefined,
+  ) {
+    const secrets = await this.gateways.webhookSecrets(gatewayAccountId);
+    if (secrets === null) throw ApiError.notFound('Unknown webhook endpoint');
+    if (!raw || !signature || secrets.length === 0) {
+      throw ApiError.unprocessable('INVALID_SIGNATURE', 'Webhook signature is missing or invalid');
+    }
+    const sig = signature.trim().toLowerCase();
+    if (!secrets.some((s) => sigEquals(hmacHex(raw, s), sig))) {
+      this.logger.warn(`Webhook with invalid signature for gateway account ${gatewayAccountId}`);
+      throw ApiError.unprocessable('INVALID_SIGNATURE', 'Webhook signature is missing or invalid');
+    }
+
+    const ev = (body ?? {}) as {
+      event?: string;
+      payload?: { payment?: { entity?: RzpPayment } };
+    };
+    const eventType = String(ev.event ?? 'unknown').slice(0, 60);
+    const eventId = (
+      eventIdHeader?.trim() || `sha256:${createHash('sha256').update(raw).digest('hex')}`
+    ).slice(0, 120);
+
+    let event = await this.prisma.gatewayEvent.findUnique({
+      where: { provider_eventId: { provider: 'razorpay', eventId } },
+      select: { id: true, processedAt: true, gatewayAccountId: true },
+    });
+    if (!event) {
+      try {
+        event = await this.prisma.gatewayEvent.create({
+          data: {
+            provider: 'razorpay',
+            eventId,
+            eventType,
+            signatureValid: true,
+            payload: body as Prisma.InputJsonValue,
+            gatewayAccountId,
+          },
+          select: { id: true, processedAt: true, gatewayAccountId: true },
+        });
+      } catch (e) {
+        if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')) throw e;
+        event = await this.prisma.gatewayEvent.findUniqueOrThrow({
+          where: { provider_eventId: { provider: 'razorpay', eventId } },
+          select: { id: true, processedAt: true, gatewayAccountId: true },
+        });
+      }
+    }
+    if (event.gatewayAccountId !== gatewayAccountId) {
+      // Same event id doosre account ke URL par: ignore (replay attempt)
+      return { received: true, duplicate: true };
+    }
+    if (event.processedAt) return { received: true, duplicate: true };
+
+    let paymentId: string | null = null;
+    const rp = ev.payload?.payment?.entity;
+    if (
+      rp?.order_id &&
+      ['payment.captured', 'order.paid', 'payment.authorized', 'payment.failed'].includes(eventType)
+    ) {
+      const o = await this.prisma.gatewayOrder.findFirst({
+        where: { providerOrderId: rp.order_id, gatewayAccountId },
+        select: { id: true },
+      });
+      if (o) {
+        const creds = await this.gateways.credentials(gatewayAccountId);
+        paymentId = await this.settle(o.id, creds, rp, 'webhook');
+      }
+    }
+    await this.prisma.gatewayEvent.update({
+      where: { id: event.id },
+      data: { processedAt: new Date(), ...(paymentId ? { paymentId } : {}) },
+    });
+    return { received: true, duplicate: false };
+  }
+
+  // ----------------------------------------------------------------- settle
+
+  /** Ek Razorpay payment ka nateeja order par lagana. Return: Payment id (agar bana / tha). */
+  private async settle(
+    orderId: string,
+    creds: RzpCreds,
+    rp: RzpPayment,
+    source: SettleSource,
+  ): Promise<string | null> {
+    let p = rp;
+    if (p.status === 'authorized') {
+      const o = await this.prisma.gatewayOrder.findUniqueOrThrow({
+        where: { id: orderId },
+        select: { amountPaise: true, paymentId: true },
+      });
+      if (o.paymentId) return o.paymentId;
+      try {
+        p = await this.razorpay.capturePayment(creds, rp.id, Number(o.amountPaise));
+      } catch (e) {
+        // Capture baad mein (reconcile / webhook). Abhi kuch nahi badla.
+        this.logger.warn(`Capture failed for ${rp.id}: ${(e as Error).message}`);
+        return null;
+      }
+    }
+    if (p.status === 'captured') return this.applyCaptured(orderId, p, source);
+    if (p.status === 'failed') await this.markFailed(orderId, p);
+    return null;
+  }
+
+  private async markFailed(orderId: string, rp: RzpPayment) {
+    await this.prisma.gatewayOrder.updateMany({
+      where: { id: orderId, status: 'created' },
+      data: {
+        status: 'failed',
+        method: rp.method?.slice(0, 30) ?? null,
+        failureReason: (rp.error_description ?? 'Payment failed').slice(0, 300),
+      },
+    });
+  }
+
+  /**
+   * Captured payment -> Payment + allocation + receipt. Gateway order row lock ke andar, isliye
+   * verify / webhook / reconcile ek saath aayein toh bhi EK hi Payment banega.
+   */
+  async applyCaptured(
+    orderId: string,
+    rp: RzpPayment,
+    source: SettleSource,
+  ): Promise<string | null> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM gateway_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+      const o = await tx.gatewayOrder.findUniqueOrThrow({
+        where: { id: orderId },
+        select: {
+          id: true,
+          instituteId: true,
+          branchId: true,
+          feeAccountId: true,
+          gatewayAccountId: true,
+          providerOrderId: true,
+          providerPaymentId: true,
+          amount: true,
+          amountPaise: true,
+          status: true,
+          paymentId: true,
+        },
+      });
+      if (o.paymentId) return o.paymentId;
+      if (o.status === 'needs_review') return null;
+      if (rp.order_id !== o.providerOrderId) {
+        throw ApiError.unprocessable('PAYMENT_ORDER_MISMATCH', 'Payment does not belong to order');
+      }
+      const method = rp.method?.slice(0, 30) ?? null;
+
+      if (rp.amount !== Number(o.amountPaise) || rp.currency !== 'INR') {
+        await this.toReview(
+          tx,
+          o,
+          rp.id,
+          method,
+          'Captured amount does not match the order',
+          source,
+        );
+        return null;
+      }
+      const acc = await lockAccount(tx, o.feeAccountId);
+      if (acc.status !== 'open' || o.amount.gt(acc.balanceAmount)) {
+        await this.toReview(
+          tx,
+          o,
+          rp.id,
+          method,
+          'Paid online, but the pending fees had already changed. Refund or adjust this amount.',
+          source,
+        );
+        return null;
+      }
+      const { paymentId, receiptNo } = await this.payments.recordOnlineInTx(tx, acc, {
+        amount: o.amount,
+        gatewayAccountId: o.gatewayAccountId,
+        providerOrderId: o.providerOrderId,
+        providerPaymentId: rp.id,
+        gatewayOrderId: o.id,
+      });
+      await tx.gatewayOrder.update({
+        where: { id: o.id },
+        data: {
+          status: 'paid',
+          paymentId,
+          providerPaymentId: rp.id,
+          method,
+          failureReason: null,
+          paidAt: new Date(),
+        },
+      });
+      await this.audit.log(
+        {
+          action: 'online_payment.paid',
+          entityType: 'gateway_order',
+          entityId: o.id,
+          instituteId: o.instituteId,
+          branchId: o.branchId,
+          after: { paymentId, receiptNo, providerPaymentId: rp.id, source },
+        },
+        tx,
+      );
+      return paymentId;
+    });
+  }
+
+  private async toReview(
+    tx: Tx,
+    o: { id: string; instituteId: string; branchId: string; amount: Money },
+    providerPaymentId: string,
+    method: string | null,
+    reason: string,
+    source: SettleSource,
+  ) {
+    await tx.gatewayOrder.update({
+      where: { id: o.id },
+      data: { status: 'needs_review', providerPaymentId, method, failureReason: reason },
+    });
+    await this.audit.log(
+      {
+        action: 'online_payment.needs_review',
+        entityType: 'gateway_order',
+        entityId: o.id,
+        instituteId: o.instituteId,
+        branchId: o.branchId,
+        after: { providerPaymentId, reason, source, amount: fmt(o.amount) },
+      },
+      tx,
+    );
+    await this.notify.notifyRoles(tx, {
+      instituteId: o.instituteId,
+      roles: ['super_admin', 'branch_admin'],
+      branchId: o.branchId,
+      category: 'fees',
+      title: 'Online payment needs review',
+      body: `Rs. ${fmt(o.amount)} was paid online but could not be applied: ${reason}`,
+      data: { gatewayOrderId: o.id },
+    });
+  }
+
+  // ------------------------------------------------------------------ reads
+
+  private scopeWhere(ctx: AccessContext): Prisma.GatewayOrderWhereInput {
+    if (isFeeStaff(ctx)) return { instituteId: ctx.instituteId, branchId: branchIdsWhere(ctx) };
+    return { instituteId: ctx.instituteId, studentId: ctx.userId };
+  }
+
+  private async findScoped(ctx: AccessContext, id: string): Promise<OrderRow> {
+    const o = await this.prisma.gatewayOrder.findFirst({
+      where: { AND: [this.scopeWhere(ctx), { id }] },
+      select: ORDER_SELECT,
+    });
+    if (!o) throw ApiError.notFound('Online payment not found');
+    return o;
+  }
+
+  async get(ctx: AccessContext, id: string) {
+    return orderView(await this.findScoped(ctx, id));
+  }
+
+  async list(ctx: AccessContext, q: OnlineOrderListQueryDto) {
+    if (q.branchId) {
+      const b = await this.prisma.branch.findFirst({
+        where: { id: q.branchId, instituteId: ctx.instituteId, deletedAt: null },
+      });
+      assertBranchInScope(ctx, b);
+    }
+    const tz = await this.payments.timezone(ctx.instituteId);
+    const createdAt: Prisma.DateTimeFilter = {};
+    if (q.from) createdAt.gte = localDayRange(tz, q.from).start;
+    if (q.to) createdAt.lt = localDayRange(tz, q.to).end;
+    const where: Prisma.GatewayOrderWhereInput = {
+      AND: [
+        this.scopeWhere(ctx),
+        q.branchId ? { branchId: q.branchId } : {},
+        q.status ? { status: q.status } : {},
+        q.feeAccountId ? { feeAccountId: q.feeAccountId } : {},
+        q.from || q.to ? { createdAt } : {},
+      ],
+    };
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.gatewayOrder.findMany({
+        where,
+        select: ORDER_SELECT,
+        orderBy: { createdAt: 'desc' },
+        ...skipTake(q),
+      }),
+      this.prisma.gatewayOrder.count({ where }),
+    ]);
+    return paged(rows.map(orderView), total, q);
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  private gatewayDown(e: unknown): ApiError {
+    if (e instanceof ApiError) return e;
+    if (e instanceof RazorpayError && e.status === 401) {
+      this.logger.error('Razorpay rejected stored credentials; branch admin must re-verify');
+    }
+    return new ApiError(
+      HttpStatus.BAD_GATEWAY,
+      'GATEWAY_UNREACHABLE',
+      'Online payment is temporarily unavailable. Please try again in a few minutes.',
+    );
+  }
+}

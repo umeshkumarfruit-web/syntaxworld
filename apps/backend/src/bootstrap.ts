@@ -3,9 +3,19 @@ import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import type { IncomingMessage } from 'node:http';
 import type { Env } from './config/env';
 
 export const API_PREFIX = 'api/v1';
+
+declare module 'express' {
+  interface Request {
+    /** Sirf payment webhooks ke liye: signature raw bytes par hi check hota hai */
+    rawBody?: Buffer;
+  }
+}
+
+const WEBHOOK_PATH = `/${API_PREFIX}/finance/webhooks/`;
 
 /**
  * App ki common setting - main.ts aur e2e tests dono yahi use karte hain,
@@ -17,7 +27,15 @@ export function configureApp(app: NestExpressApplication): INestApplication {
   app.setGlobalPrefix(API_PREFIX);
   app.disable('x-powered-by');
   app.use(helmet());
-  app.useBodyParser('json', { limit: '1mb' });
+  // `verify` express body-parser ka option hai (Nest ke type mein nahi). Raw bytes sirf webhook
+  // routes ke liye rakhte hain, baaki requests par extra memory nahi.
+  const jsonOptions = {
+    limit: '1mb',
+    verify: (req: IncomingMessage & { rawBody?: Buffer }, _res: unknown, buf: Buffer) => {
+      if (req.url?.startsWith(WEBHOOK_PATH)) req.rawBody = buf;
+    },
+  };
+  app.useBodyParser('json', jsonOptions as { limit: string });
   app.useBodyParser('urlencoded', { limit: '1mb', extended: false });
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }),
