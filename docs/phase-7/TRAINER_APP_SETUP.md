@@ -9,7 +9,7 @@ Trainers cannot sign up in the app; the branch office creates them in the admin 
 cd C:\CoachingERP\syntaxworld\apps\backend
 npx prisma migrate deploy      # adds the Phase 7 column (staff photo); additive, no data loss
 npm run build
-npm run start:prod             # http://127.0.0.1:4000/api/v1/health
+npm start                      # http://127.0.0.1:4000/api/v1/health
 ```
 
 ## 2. Build the debug APK (PowerShell, not Git Bash)

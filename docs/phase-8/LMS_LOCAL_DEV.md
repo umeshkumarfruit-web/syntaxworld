@@ -29,7 +29,7 @@ Ye na likho toh default values chalengi.
 ```powershell
 cd C:\CoachingERP\syntaxworld\apps\backend
 npm run build
-npm run start:prod
+npm start
 ```
 Browser mein `http://127.0.0.1:4000/api/v1/health` kholo. `ok` aana chahiye. Swagger: `http://127.0.0.1:4000/api/v1/docs`.
 
