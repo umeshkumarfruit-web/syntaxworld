@@ -115,6 +115,9 @@ export type BatchForm = {
   end: string;
   status: string;
   courseIds: string[];
+  /** Student app se seedha kharid (poori fees) */
+  onlineAdmission: boolean;
+  onlineFeePlanId: string;
 };
 
 /** Batch create/edit. Branch scope backend check karta hai (doosri branch = 403). */
@@ -139,6 +142,19 @@ export function BatchModal({
       ),
     [],
   );
+  const plans = useLoad(
+    () =>
+      f.id && f.courseIds.length
+        ? Promise.all(
+            f.courseIds.map((c) =>
+              api<{ data: { id: string; name: string; totalAmount: string; isActive: boolean }[] }>(
+                `/fee-plans?courseId=${c}`,
+              ).then((r) => r.data),
+            ),
+          ).then((x) => x.flat().filter((p) => p.isActive))
+        : Promise.resolve([]),
+    [f.id, f.courseIds.join(',')],
+  );
   const set = (k: keyof BatchForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const toggle = (k: 'days' | 'courseIds', v: string) =>
     setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
@@ -161,10 +177,11 @@ export function BatchModal({
       ...(schedule ? { schedule } : {}),
       courseIds: f.courseIds,
     };
+    const online = { onlineAdmission: f.onlineAdmission, onlineFeePlanId: f.onlineFeePlanId || null };
     try {
       let id = f.id;
       if (id) {
-        await api(`/batches/${id}`, { method: 'PATCH', body: { ...common, status: f.status } });
+        await api(`/batches/${id}`, { method: 'PATCH', body: { ...common, ...online, status: f.status } });
       } else {
         const r = await api<{ data: { id: string } }>('/batches', {
           method: 'POST',
@@ -263,6 +280,41 @@ export function BatchModal({
             )}
           </div>
         </Field>
+        {f.id && (
+          <div className="rounded-lg border border-line p-3">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={f.onlineAdmission}
+                onChange={(e) => setF({ ...f, onlineAdmission: e.target.checked })}
+              />
+              Online admission (students can buy this batch in the app)
+            </label>
+            <p className="mt-1 text-xs text-muted">
+              The student pays the full fee online and is added to the batch immediately. The branch needs an active
+              payment gateway (Settings → Payment gateway).
+            </p>
+            <Field label="Price (fee plan, full amount is charged)">
+              <Select
+                value={f.onlineFeePlanId}
+                onChange={(e) => setF({ ...f, onlineFeePlanId: e.target.value })}
+              >
+                <option value="">Select</option>
+                {plans.data?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · Rs. {p.totalAmount}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            {f.onlineAdmission && !f.onlineFeePlanId && (
+              <p className="text-xs text-danger">Choose a fee plan to turn on online admission.</p>
+            )}
+            {plans.data && plans.data.length === 0 && (
+              <p className="text-xs text-muted">No active fee plan for this batch&apos;s courses. Add one in Fees first.</p>
+            )}
+          </div>
+        )}
         {!f.id && missing.length > 0 && (
           <p className="text-xs text-muted">To save, fill in: {missing.join(', ')}.</p>
         )}
@@ -292,4 +344,6 @@ export const emptyBatch = (): BatchForm => ({
   end: '',
   status: 'upcoming',
   courseIds: [],
+  onlineAdmission: false,
+  onlineFeePlanId: '',
 });

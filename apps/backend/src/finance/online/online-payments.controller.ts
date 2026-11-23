@@ -17,6 +17,7 @@ import type { Request } from 'express';
 import type { AccessContext } from '../../access/access-context';
 import { CurrentUser, Public, RequirePermissions } from '../../common/decorators';
 import {
+  CreateBatchOrderDto,
   CreateOnlineOrderDto,
   OnlineOrderListQueryDto,
   VerifyOnlinePaymentDto,
@@ -44,6 +45,21 @@ export class OnlinePaymentsController {
     @Req() req: Request,
   ) {
     return { data: await this.svc.createOrder(ctx, dto, req.requestId) };
+  }
+
+  @RequirePermissions('payments.read')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Post('batch-orders')
+  @ApiOperation({
+    summary:
+      'Student: buy a batch (full fee, online admission on). Enrollment is created when the payment is captured.',
+  })
+  async createBatchOrder(
+    @CurrentUser() ctx: AccessContext,
+    @Body() dto: CreateBatchOrderDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.svc.createBatchOrder(ctx, dto, req.requestId) };
   }
 
   @RequirePermissions('payments.read')

@@ -170,6 +170,7 @@ export class EnrollmentsService {
     dto: Omit<CreateEnrollmentDto, 'studentId'>,
     requestId?: string,
     enrolledOn?: string,
+    source: 'counter' | 'online' = 'counter',
   ): Promise<string> {
     const student = { userId: studentId };
     const startDay = enrolledOn ?? new Date().toISOString().slice(0, 10);
@@ -205,7 +206,7 @@ export class EnrollmentsService {
           branchId: batch.branchId,
           batchId: batch.id,
           studentId: student.userId,
-          source: 'counter',
+          source,
           enrolledOn: parseYmd(startDay),
         },
         select: { id: true },

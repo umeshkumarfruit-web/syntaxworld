@@ -11,6 +11,7 @@ import { lockAccount } from '../../fees/ledger';
 import { localDayRange } from '../../fees/local-time';
 import { fmt, type Money, money, minMoney } from '../../fees/money';
 import { PaymentsService } from '../../fees/payments.service';
+import { EnrollmentsService } from '../../enrollments/enrollments.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { Prisma } from '../../generated/prisma/client';
 import { GatewayAccountsService } from '../gateway/gateway-accounts.service';
@@ -21,6 +22,7 @@ import {
   type RzpPayment,
 } from '../gateway/razorpay.client';
 import type {
+  CreateBatchOrderDto,
   CreateOnlineOrderDto,
   OnlineOrderListQueryDto,
   VerifyOnlinePaymentDto,
@@ -40,6 +42,7 @@ const ORDER_SELECT = {
   branchId: true,
   studentId: true,
   feeAccountId: true,
+  purpose: true,
   gatewayAccountId: true,
   env: true,
   providerOrderId: true,
@@ -58,6 +61,7 @@ const ORDER_SELECT = {
   branch: { select: { id: true, code: true, name: true } },
   student: { select: { userId: true, fullName: true, studentCode: true } },
   payment: { select: { receipt: { select: { receiptNo: true } } } },
+  batch: { select: { id: true, code: true, name: true } },
 } satisfies Prisma.GatewayOrderSelect;
 
 type OrderRow = Prisma.GatewayOrderGetPayload<{ select: typeof ORDER_SELECT }>;
@@ -67,6 +71,8 @@ function orderView(o: OrderRow) {
     id: o.id,
     providerOrderId: o.providerOrderId,
     feeAccountId: o.feeAccountId,
+    purpose: o.purpose,
+    batch: o.batch,
     branch: o.branch,
     student: o.student,
     env: o.env,
@@ -115,6 +121,7 @@ export class OnlinePaymentsService {
     private readonly razorpay: RazorpayClient,
     private readonly payments: PaymentsService,
     private readonly notify: NotificationsService,
+    private readonly enrollments: EnrollmentsService,
   ) {}
 
   // ------------------------------------------------------------------ order
@@ -209,16 +216,7 @@ export class OnlinePaymentsService {
     });
     if (open) return { ...checkoutFor(open), reused: true };
 
-    const recent = await this.prisma.gatewayOrder.count({
-      where: { studentId: ctx.userId, createdAt: { gt: new Date(now.getTime() - 3600_000) } },
-    });
-    if (recent >= MAX_ORDERS_PER_HOUR) {
-      throw new ApiError(
-        HttpStatus.TOO_MANY_REQUESTS,
-        'TOO_MANY_PAYMENT_ATTEMPTS',
-        'Too many payment attempts. Please try again after some time.',
-      );
-    }
+    await this.assertOrderRate(ctx.userId, now);
 
     const creds = await this.gateways.credentials(gw.id);
     let rzpOrder;
@@ -278,6 +276,175 @@ export class OnlinePaymentsService {
       return row;
     });
     return { ...checkoutFor(o), reused: false };
+  }
+
+  /**
+   * Student app se batch kharidna (poori fees). Batch par admin ne "Online admission" ON kiya ho.
+   * Enrollment + fee account capture hone par hi banta hai (applyCaptured) -> turant access.
+   */
+  async createBatchOrder(ctx: AccessContext, dto: CreateBatchOrderDto, rid?: string) {
+    const student = await this.prisma.studentProfile.findFirst({
+      where: { userId: ctx.userId, instituteId: ctx.instituteId, deletedAt: null },
+      select: {
+        fullName: true,
+        studentCode: true,
+        user: { select: { email: true, phone: true } },
+      },
+    });
+    if (!student) throw ApiError.notFound('Batch not found');
+    const batch = await this.prisma.batch.findFirst({
+      where: { id: dto.batchId, instituteId: ctx.instituteId, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        branchId: true,
+        status: true,
+        capacity: true,
+        onlineAdmission: true,
+        onlineFeePlan: { select: { id: true, isActive: true, totalAmount: true } },
+        branch: { select: { name: true } },
+        institute: { select: { name: true } },
+        _count: { select: { enrollments: { where: { status: 'active' } } } },
+      },
+    });
+    const plan = batch?.onlineFeePlan;
+    if (!batch || !batch.onlineAdmission || !plan) {
+      throw ApiError.notFound('This batch is not open for online admission');
+    }
+    if (!plan.isActive || (batch.status !== 'upcoming' && batch.status !== 'running')) {
+      throw ApiError.unprocessable(
+        'ADMISSION_CLOSED',
+        'Online admission for this batch is closed. Please contact the branch office.',
+      );
+    }
+    const enrolled = await this.prisma.studentEnrollment.findUnique({
+      where: { batchId_studentId: { batchId: batch.id, studentId: ctx.userId } },
+      select: { status: true },
+    });
+    if (enrolled?.status === 'active') {
+      throw ApiError.conflict('ALREADY_ENROLLED', 'You are already in this batch');
+    }
+    if (batch.capacity !== null && batch._count.enrollments >= batch.capacity) {
+      throw ApiError.conflict('BATCH_FULL', 'This batch is full');
+    }
+    const gw = await this.gateways.activeForBranch(ctx.instituteId, batch.branchId);
+    if (!gw) {
+      throw ApiError.conflict(
+        'PAYMENT_GATEWAY_NOT_CONFIGURED',
+        'Online payment is not available for this branch. Please contact the branch office.',
+      );
+    }
+    const amount = plan.totalAmount;
+    const amountPaise = BigInt(amount.mul(100).toFixed(0));
+    const now = new Date();
+    const checkoutFor = (o: OrderRow) => ({
+      order: orderView(o),
+      checkout: {
+        keyId: gw.keyId,
+        orderId: o.providerOrderId,
+        amount: Number(o.amountPaise),
+        currency: o.currency,
+        name: batch.institute.name,
+        description: `Admission - ${batch.name} (${batch.branch.name})`,
+        prefill: {
+          name: student.fullName,
+          email: student.user.email ?? '',
+          contact: student.user.phone ?? '',
+        },
+        notes: { studentCode: student.studentCode },
+      },
+    });
+
+    // Double tap: wahi chalu order lautao
+    const open = await this.prisma.gatewayOrder.findFirst({
+      where: {
+        purpose: 'batch_purchase',
+        batchId: batch.id,
+        studentId: ctx.userId,
+        gatewayAccountId: gw.id,
+        feePlanId: plan.id,
+        status: 'created',
+        amountPaise,
+        expiresAt: { gt: new Date(now.getTime() + 2 * 60_000) },
+      },
+      select: ORDER_SELECT,
+      orderBy: { createdAt: 'desc' },
+    });
+    if (open) return { ...checkoutFor(open), reused: true };
+    await this.assertOrderRate(ctx.userId, now);
+
+    const creds = await this.gateways.credentials(gw.id);
+    let rzpOrder;
+    try {
+      rzpOrder = await this.razorpay.createOrder(creds, {
+        amountPaise: Number(amountPaise),
+        receipt: `ad_${batch.id.slice(-12)}_${now.getTime().toString(36)}`,
+        notes: {
+          institute_id: ctx.instituteId,
+          branch_id: batch.branchId,
+          batch_id: batch.id,
+          student_code: student.studentCode,
+        },
+      });
+    } catch (e) {
+      throw this.gatewayDown(e);
+    }
+    if (rzpOrder.amount !== Number(amountPaise) || rzpOrder.currency !== 'INR') {
+      throw this.gatewayDown(new RazorpayError(200, 'order_mismatch'));
+    }
+    const o = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.gatewayOrder.create({
+        data: {
+          instituteId: ctx.instituteId,
+          branchId: batch.branchId,
+          studentId: ctx.userId,
+          purpose: 'batch_purchase',
+          batchId: batch.id,
+          feePlanId: plan.id,
+          gatewayAccountId: gw.id,
+          env: gw.env,
+          providerOrderId: rzpOrder.id,
+          amount,
+          amountPaise,
+          expiresAt: new Date(now.getTime() + ORDER_TTL_MS),
+        },
+        select: ORDER_SELECT,
+      });
+      await this.audit.log(
+        {
+          action: 'online_payment.order_created',
+          entityType: 'gateway_order',
+          entityId: row.id,
+          instituteId: ctx.instituteId,
+          branchId: batch.branchId,
+          actorUserId: ctx.userId,
+          after: {
+            purpose: 'batch_purchase',
+            batchId: batch.id,
+            feePlanId: plan.id,
+            amount: fmt(amount),
+            providerOrderId: rzpOrder.id,
+          },
+          requestId: rid,
+        },
+        tx,
+      );
+      return row;
+    });
+    return { ...checkoutFor(o), reused: false };
+  }
+
+  private async assertOrderRate(studentId: string, now: Date) {
+    const recent = await this.prisma.gatewayOrder.count({
+      where: { studentId, createdAt: { gt: new Date(now.getTime() - 3600_000) } },
+    });
+    if (recent >= MAX_ORDERS_PER_HOUR) {
+      throw new ApiError(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'TOO_MANY_PAYMENT_ATTEMPTS',
+        'Too many payment attempts. Please try again after some time.',
+      );
+    }
   }
 
   private assertAmount(amount: Money, balance: Money) {
@@ -524,90 +691,215 @@ export class OnlinePaymentsService {
    * Captured payment -> Payment + allocation + receipt. Gateway order row lock ke andar, isliye
    * verify / webhook / reconcile ek saath aayein toh bhi EK hi Payment banega.
    */
+  /**
+   * Captured payment -> (batch kharid ho toh enrollment + fee account) + Payment + allocation +
+   * receipt. Gateway order row lock ke andar, isliye verify / webhook / reconcile ek saath aayein
+   * toh bhi EK hi Payment banega.
+   */
   async applyCaptured(
     orderId: string,
     rp: RzpPayment,
     source: SettleSource,
   ): Promise<string | null> {
-    return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM gateway_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
-      const o = await tx.gatewayOrder.findUniqueOrThrow({
-        where: { id: orderId },
-        select: {
-          id: true,
-          instituteId: true,
-          branchId: true,
-          feeAccountId: true,
-          gatewayAccountId: true,
-          providerOrderId: true,
-          providerPaymentId: true,
-          amount: true,
-          amountPaise: true,
-          status: true,
-          paymentId: true,
-        },
-      });
-      if (o.paymentId) return o.paymentId;
-      if (o.status === 'needs_review') return null;
-      if (rp.order_id !== o.providerOrderId) {
-        throw ApiError.unprocessable('PAYMENT_ORDER_MISMATCH', 'Payment does not belong to order');
-      }
-      const method = rp.method?.slice(0, 30) ?? null;
-
-      if (rp.amount !== Number(o.amountPaise) || rp.currency !== 'INR') {
-        await this.toReview(
-          tx,
-          o,
-          rp.id,
-          method,
-          'Captured amount does not match the order',
-          source,
-        );
-        return null;
-      }
-      const acc = await lockAccount(tx, o.feeAccountId);
-      if (acc.status !== 'open' || o.amount.gt(acc.balanceAmount)) {
-        await this.toReview(
-          tx,
-          o,
-          rp.id,
-          method,
-          'Paid online, but the pending fees had already changed. Refund or adjust this amount.',
-          source,
-        );
-        return null;
-      }
-      const { paymentId, receiptNo } = await this.payments.recordOnlineInTx(tx, acc, {
-        amount: o.amount,
-        gatewayAccountId: o.gatewayAccountId,
-        providerOrderId: o.providerOrderId,
-        providerPaymentId: rp.id,
-        gatewayOrderId: o.id,
-      });
-      await tx.gatewayOrder.update({
-        where: { id: o.id },
-        data: {
-          status: 'paid',
-          paymentId,
-          providerPaymentId: rp.id,
-          method,
-          failureReason: null,
-          paidAt: new Date(),
-        },
-      });
-      await this.audit.log(
-        {
-          action: 'online_payment.paid',
-          entityType: 'gateway_order',
-          entityId: o.id,
-          instituteId: o.instituteId,
-          branchId: o.branchId,
-          after: { paymentId, receiptNo, providerPaymentId: rp.id, source },
-        },
-        tx,
+    try {
+      return await this.prisma.$transaction((tx) =>
+        this.applyCapturedInTx(tx, orderId, rp, source),
       );
-      return paymentId;
+    } catch (e) {
+      // Batch kharid: admission ka niyam toota (jaise seat beech mein bhar gayi). Poora transaction
+      // rollback hua; paisa aa chuka hai -> order needs_review (staff refund / adjust karega).
+      if (e instanceof ApiError && e.getStatus() < 500 && e.code !== 'PAYMENT_ORDER_MISMATCH') {
+        return this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM gateway_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+          const o = await tx.gatewayOrder.findUniqueOrThrow({
+            where: { id: orderId },
+            select: {
+              id: true,
+              instituteId: true,
+              branchId: true,
+              amount: true,
+              paymentId: true,
+              status: true,
+            },
+          });
+          if (o.paymentId) return o.paymentId;
+          if (o.status !== 'needs_review') {
+            await this.toReview(
+              tx,
+              o,
+              rp.id,
+              rp.method?.slice(0, 30) ?? null,
+              `Paid online, but admission could not be completed: ${e.message}`,
+              source,
+            );
+          }
+          return null;
+        });
+      }
+      throw e;
+    }
+  }
+
+  private async applyCapturedInTx(
+    tx: Tx,
+    orderId: string,
+    rp: RzpPayment,
+    source: SettleSource,
+  ): Promise<string | null> {
+    await tx.$queryRaw`SELECT id FROM gateway_orders WHERE id = ${orderId}::uuid FOR UPDATE`;
+    const o = await tx.gatewayOrder.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        id: true,
+        instituteId: true,
+        branchId: true,
+        studentId: true,
+        feeAccountId: true,
+        purpose: true,
+        batchId: true,
+        feePlanId: true,
+        gatewayAccountId: true,
+        providerOrderId: true,
+        providerPaymentId: true,
+        amount: true,
+        amountPaise: true,
+        status: true,
+        paymentId: true,
+      },
     });
+    if (o.paymentId) return o.paymentId;
+    if (o.status === 'needs_review') return null;
+    if (rp.order_id !== o.providerOrderId) {
+      throw ApiError.unprocessable('PAYMENT_ORDER_MISMATCH', 'Payment does not belong to order');
+    }
+    const method = rp.method?.slice(0, 30) ?? null;
+
+    if (rp.amount !== Number(o.amountPaise) || rp.currency !== 'INR') {
+      await this.toReview(tx, o, rp.id, method, 'Captured amount does not match the order', source);
+      return null;
+    }
+
+    let feeAccountId = o.feeAccountId;
+    let enrollmentId: string | null = null;
+    if (o.purpose === 'batch_purchase') {
+      const r = await this.admitInTx(tx, o);
+      feeAccountId = r.feeAccountId;
+      enrollmentId = r.enrollmentId;
+    }
+    if (!feeAccountId) throw new Error('Gateway order without a fee account');
+
+    const acc = await lockAccount(tx, feeAccountId);
+    if (acc.status !== 'open' || o.amount.gt(acc.balanceAmount)) {
+      if (enrollmentId) {
+        // Naya account aur amount = plan total; ye tabhi hoga jab plan beech mein badla. Rollback.
+        throw ApiError.unprocessable('ADMISSION_AMOUNT_MISMATCH', 'The fee plan total changed');
+      }
+      await this.toReview(
+        tx,
+        o,
+        rp.id,
+        method,
+        'Paid online, but the pending fees had already changed. Refund or adjust this amount.',
+        source,
+      );
+      return null;
+    }
+    const { paymentId, receiptNo } = await this.payments.recordOnlineInTx(tx, acc, {
+      amount: o.amount,
+      gatewayAccountId: o.gatewayAccountId,
+      providerOrderId: o.providerOrderId,
+      providerPaymentId: rp.id,
+      gatewayOrderId: o.id,
+    });
+    await tx.gatewayOrder.update({
+      where: { id: o.id },
+      data: {
+        status: 'paid',
+        paymentId,
+        providerPaymentId: rp.id,
+        feeAccountId,
+        method,
+        failureReason: null,
+        paidAt: new Date(),
+      },
+    });
+    await this.audit.log(
+      {
+        action: 'online_payment.paid',
+        entityType: 'gateway_order',
+        entityId: o.id,
+        instituteId: o.instituteId,
+        branchId: o.branchId,
+        after: {
+          paymentId,
+          receiptNo,
+          providerPaymentId: rp.id,
+          source,
+          ...(enrollmentId ? { enrollmentId, purpose: 'batch_purchase' } : {}),
+        },
+      },
+      tx,
+    );
+    return paymentId;
+  }
+
+  /**
+   * Batch kharid ka admission (capture ke transaction mein). Niyam toote toh ApiError ->
+   * poora rollback, phir applyCaptured order ko needs_review karta hai.
+   */
+  private async admitInTx(
+    tx: Tx,
+    o: {
+      id: string;
+      instituteId: string;
+      studentId: string;
+      batchId: string | null;
+      feePlanId: string | null;
+    },
+  ): Promise<{ enrollmentId: string; feeAccountId: string }> {
+    if (!o.batchId || !o.feePlanId) throw new Error('Batch purchase order without batch/plan');
+    await tx.$queryRaw`SELECT id FROM batches WHERE id = ${o.batchId}::uuid FOR UPDATE`;
+    const batch = await tx.batch.findFirst({
+      where: { id: o.batchId, deletedAt: null },
+      select: { id: true, branchId: true, status: true, capacity: true },
+    });
+    if (!batch || (batch.status !== 'upcoming' && batch.status !== 'running')) {
+      throw ApiError.unprocessable('BATCH_CLOSED', 'The batch is closed');
+    }
+    const existing = await tx.studentEnrollment.findUnique({
+      where: { batchId_studentId: { batchId: batch.id, studentId: o.studentId } },
+      select: { status: true, feeAccount: { select: { id: true } } },
+    });
+    if (existing?.status === 'active') {
+      throw ApiError.conflict('ALREADY_ENROLLED', 'The student is already in this batch');
+    }
+    if (existing?.feeAccount) {
+      throw ApiError.conflict('FEE_ACCOUNT_EXISTS', 'An old fee account exists for this batch');
+    }
+    // Student ki taraf se (audit actor = student). createInTx sirf instituteId / userId use karta hai.
+    const sctx: AccessContext = {
+      userId: o.studentId,
+      instituteId: o.instituteId,
+      sessionId: `gateway-order:${o.id}`,
+      roles: [{ key: 'student', branchId: batch.branchId }],
+      permissions: new Set(),
+      branchScope: [batch.branchId],
+    };
+    const enrollmentId = await this.enrollments.createInTx(
+      tx,
+      sctx,
+      batch,
+      o.studentId,
+      { batchId: batch.id, feePlanId: o.feePlanId },
+      undefined,
+      undefined,
+      'online',
+    );
+    const acc = await tx.studentFeeAccount.findUniqueOrThrow({
+      where: { enrollmentId },
+      select: { id: true },
+    });
+    return { enrollmentId, feeAccountId: acc.id };
   }
 
   private async toReview(

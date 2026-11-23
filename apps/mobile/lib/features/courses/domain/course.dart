@@ -69,6 +69,8 @@ class OpenBatch {
     required this.schedule,
     required this.seatsLeft,
     required this.branchName,
+    this.enrolled = false,
+    this.online,
   });
 
   final String id;
@@ -80,6 +82,10 @@ class OpenBatch {
   final Schedule? schedule;
   final int? seatsLeft;
   final String branchName;
+  final bool enrolled;
+
+  /// Set when the branch sells this batch in the app (full fee, instant access)
+  final OnlineAdmission? online;
 
   bool get full => seatsLeft == 0;
 
@@ -93,6 +99,24 @@ class OpenBatch {
     schedule: Schedule.maybe(j['schedule']),
     seatsLeft: j['seatsLeft'] as int?,
     branchName: ((j['branch'] as Json?)?['name'] ?? '') as String,
+    enrolled: (j['enrolled'] ?? false) as bool,
+    online: j['onlineAdmission'] == null ? null : OnlineAdmission.fromJson(j['onlineAdmission'] as Json),
+  );
+}
+
+class OnlineAdmission {
+  const OnlineAdmission({required this.price, required this.feePlanName, required this.available});
+
+  final String price;
+  final String feePlanName;
+
+  /// False when seats are full, already enrolled, or the branch has no payment gateway
+  final bool available;
+
+  factory OnlineAdmission.fromJson(Json j) => OnlineAdmission(
+    price: j['price'] as String,
+    feePlanName: (j['feePlanName'] ?? '') as String,
+    available: (j['available'] ?? false) as bool,
   );
 }
 

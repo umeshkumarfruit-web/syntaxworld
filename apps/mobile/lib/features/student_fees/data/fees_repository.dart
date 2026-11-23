@@ -37,6 +37,12 @@ class FeesRepository {
     return CheckoutInfo.fromJson(r!['data'] as Json);
   }
 
+  /// Online admission: full fee of the batch. Enrollment happens when the payment is captured.
+  Future<CheckoutInfo> createBatchOrder(String batchId) async {
+    final r = await _api.postJson('/finance/online-payments/batch-orders', body: {'batchId': batchId});
+    return CheckoutInfo.fromJson(r!['data'] as Json);
+  }
+
   /// Sends the three Checkout values; the server checks the signature and asks Razorpay
   Future<OnlineOrder> verify({required String orderId, required String paymentId, required String signature}) async {
     final r = await _api.postJson(

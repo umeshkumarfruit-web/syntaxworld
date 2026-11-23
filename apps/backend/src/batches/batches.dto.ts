@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -15,6 +16,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination';
@@ -129,6 +131,22 @@ export class UpdateBatchDto {
   @ArrayMaxSize(20)
   @IsUUID('all', { each: true })
   courseIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Student app se seedha kharid (poori fees online, turant enrollment)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onlineAdmission?: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Online admission ki keemat: is batch ke course ka active fee plan (poora total)',
+  })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsUUID()
+  onlineFeePlanId?: string | null;
 }
 
 export class BatchListQueryDto extends PageQueryDto {

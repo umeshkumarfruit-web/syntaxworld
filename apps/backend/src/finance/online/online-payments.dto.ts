@@ -34,6 +34,12 @@ export class CreateOnlineOrderDto {
   amount?: number;
 }
 
+export class CreateBatchOrderDto {
+  @ApiProperty({ description: 'Batch with online admission turned on' })
+  @IsUUID()
+  batchId: string;
+}
+
 /** Razorpay Checkout ke success handler se aayi teen values */
 export class VerifyOnlinePaymentDto {
   @ApiProperty({ example: 'order_N5abc123' })

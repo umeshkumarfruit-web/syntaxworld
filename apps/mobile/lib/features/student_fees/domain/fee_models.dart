@@ -173,6 +173,8 @@ class OnlineOrder {
     required this.amount,
     required this.status,
     required this.createdAt,
+    this.purpose = 'fee_payment',
+    this.batchName,
     this.method,
     this.providerPaymentId,
     this.receiptNo,
@@ -180,8 +182,14 @@ class OnlineOrder {
   });
 
   final String id;
-  final String feeAccountId;
+
+  /// Null for a batch purchase until the payment is captured
+  final String? feeAccountId;
   final String amount;
+
+  /// fee_payment | batch_purchase
+  final String purpose;
+  final String? batchName;
 
   /// created | paid | failed | expired | needs_review
   final String status;
@@ -207,8 +215,10 @@ class OnlineOrder {
 
   factory OnlineOrder.fromJson(Map<String, dynamic> j) => OnlineOrder(
     id: j['id'] as String,
-    feeAccountId: j['feeAccountId'] as String,
+    feeAccountId: j['feeAccountId'] as String?,
     amount: j['amount'] as String,
+    purpose: (j['purpose'] ?? 'fee_payment') as String,
+    batchName: (j['batch'] as Map<String, dynamic>?)?['name'] as String?,
     status: j['status'] as String,
     createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
     method: j['method'] as String?,

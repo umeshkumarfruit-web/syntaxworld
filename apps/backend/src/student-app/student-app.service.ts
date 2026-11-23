@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
 import type { AccessContext } from '../access/access-context';
 import { branchIdsWhere, inScope } from '../access/scope';
 import { AttendanceService } from '../attendance/attendance.service';
@@ -94,6 +96,7 @@ export class StudentAppService {
     private readonly notifications: NotificationsService,
     private readonly enrollments: EnrollmentsService,
     private readonly attendance: AttendanceService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   // ------------------------------------------------------------------ public
@@ -245,6 +248,14 @@ export class StudentAppService {
           capacity: true,
           branch: { select: { code: true, name: true } },
           _count: { select: { enrollments: { where: { status: 'active' } } } },
+          branchId: true,
+          onlineAdmission: true,
+          onlineFeePlan: { select: { name: true, totalAmount: true, isActive: true } },
+          enrollments: {
+            where: { studentId: ctx.userId, status: 'active' },
+            select: { id: true },
+            take: 1,
+          },
         },
         orderBy: { startDate: 'asc' },
       }),
@@ -254,14 +265,46 @@ export class StudentAppService {
         orderBy: { totalAmount: 'asc' },
       }),
     ]);
+    // Phase 9: kis branch par online payment chalu hai (Buy button ke liye)
+    const live = this.config.get('PAYMENTS_LIVE_ENABLED', { infer: true });
+    const payReady = new Set(
+      (
+        await this.prisma.paymentGatewayAccount.findMany({
+          where: {
+            instituteId: ctx.instituteId,
+            branchId: { in: [...new Set(batches.map((b) => b.branchId))] },
+            status: 'active',
+            env: { in: live ? ['test', 'live'] : ['test'] },
+          },
+          select: { branchId: true },
+        })
+      ).map((g) => g.branchId),
+    );
     return {
       course,
-      batches: batches.map(({ _count, ...b }) => ({
-        ...b,
-        startDate: ymd(b.startDate),
-        endDate: b.endDate ? ymd(b.endDate) : null,
-        seatsLeft: b.capacity === null ? null : Math.max(0, b.capacity - _count.enrollments),
-      })),
+      batches: batches.map(
+        ({ _count, branchId, onlineAdmission, onlineFeePlan, enrollments, ...b }) => {
+          const seatsLeft =
+            b.capacity === null ? null : Math.max(0, b.capacity - _count.enrollments);
+          const enrolled = enrollments.length > 0;
+          const offered = onlineAdmission && !!onlineFeePlan?.isActive;
+          return {
+            ...b,
+            startDate: ymd(b.startDate),
+            endDate: b.endDate ? ymd(b.endDate) : null,
+            seatsLeft,
+            enrolled,
+            // Online admission: poori fees bharo -> turant batch mein
+            onlineAdmission: offered
+              ? {
+                  price: onlineFeePlan.totalAmount.toFixed(2),
+                  feePlanName: onlineFeePlan.name,
+                  available: payReady.has(branchId) && !enrolled && seatsLeft !== 0,
+                }
+              : null,
+          };
+        },
+      ),
       feePlans: feePlans.map((p) => ({ ...p, totalAmount: p.totalAmount.toFixed(2) })),
     };
   }

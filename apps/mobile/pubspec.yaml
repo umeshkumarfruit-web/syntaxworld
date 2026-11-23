@@ -1,7 +1,7 @@
 name: syntaxworld_mobile
 description: "Syntax World Student - Android app for Syntax World students"
 publish_to: 'none'
-version: 0.7.0+7
+version: 0.8.0+8
 
 environment:
   sdk: ^3.14.0

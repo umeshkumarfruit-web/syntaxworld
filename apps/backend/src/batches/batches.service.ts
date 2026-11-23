@@ -32,6 +32,8 @@ const BATCH_SELECT = {
   branch: { select: { id: true, code: true, name: true } },
   courses: { select: { course: { select: { id: true, code: true, title: true } } } },
   _count: { select: { enrollments: { where: { status: 'active' } } } },
+  onlineAdmission: true,
+  onlineFeePlan: { select: { id: true, name: true, totalAmount: true, courseId: true } },
 } satisfies Prisma.BatchSelect;
 
 type BatchRow = Prisma.BatchGetPayload<{ select: typeof BATCH_SELECT }>;
@@ -72,6 +74,10 @@ export class BatchesService {
       status: b.status,
       branch: b.branch,
       courses: b.courses.map((c) => c.course),
+      onlineAdmission: b.onlineAdmission,
+      onlineFeePlan: b.onlineFeePlan
+        ? { ...b.onlineFeePlan, totalAmount: b.onlineFeePlan.totalAmount.toFixed(2) }
+        : null,
       createdAt: b.createdAt,
       updatedAt: b.updatedAt,
     };
@@ -236,6 +242,15 @@ export class BatchesService {
         `Capacity cannot be less than ${before._count.enrollments} enrolled students`,
       );
     }
+    const onlineOn = dto.onlineAdmission ?? before.onlineAdmission;
+    const planId =
+      dto.onlineFeePlanId !== undefined ? dto.onlineFeePlanId : (before.onlineFeePlan?.id ?? null);
+    if (onlineOn && !planId) {
+      throw ApiError.unprocessable(
+        'ONLINE_FEE_PLAN_REQUIRED',
+        'Choose the fee plan (price) before turning on online admission',
+      );
+    }
     await this.prisma.$transaction(async (tx) => {
       await this.assertCourses(tx, ctx, dto.courseIds);
       await tx.batch.update({
@@ -246,6 +261,8 @@ export class BatchesService {
           capacity: dto.capacity,
           schedule: dto.schedule ? { ...dto.schedule } : undefined,
           status: dto.status,
+          onlineAdmission: dto.onlineAdmission,
+          onlineFeePlanId: dto.onlineFeePlanId,
         },
       });
       if (dto.courseIds) {
@@ -256,6 +273,7 @@ export class BatchesService {
           });
         }
       }
+      await this.assertOnlineAdmission(tx, ctx, id);
       await this.audit.log(
         {
           action:
@@ -280,6 +298,41 @@ export class BatchesService {
       );
     });
     return this.get(ctx, id);
+  }
+
+  /**
+   * Online admission ON ho toh: fee plan isi institute ka, active, aur batch ke kisi course ka ho.
+   * (Update ke baad, usi transaction mein - courseIds badle hon toh bhi sahi jaanch.)
+   */
+  private async assertOnlineAdmission(tx: Tx, ctx: AccessContext, id: string) {
+    const b = await tx.batch.findUniqueOrThrow({
+      where: { id },
+      select: { onlineAdmission: true, onlineFeePlanId: true },
+    });
+    if (!b.onlineAdmission && !b.onlineFeePlanId) return;
+    if (!b.onlineFeePlanId) {
+      throw ApiError.unprocessable(
+        'ONLINE_FEE_PLAN_REQUIRED',
+        'Choose the fee plan (price) before turning on online admission',
+      );
+    }
+    const plan = await tx.feePlan.findFirst({
+      where: { id: b.onlineFeePlanId, instituteId: ctx.instituteId },
+      select: { isActive: true, courseId: true },
+    });
+    if (!plan) throw ApiError.notFound('Fee plan not found');
+    if (b.onlineAdmission && !plan.isActive) {
+      throw ApiError.unprocessable('FEE_PLAN_INACTIVE', 'This fee plan is not active');
+    }
+    const linked = await tx.batchCourse.findUnique({
+      where: { batchId_courseId: { batchId: id, courseId: plan.courseId } },
+    });
+    if (!linked) {
+      throw ApiError.unprocessable(
+        'FEE_PLAN_COURSE_MISMATCH',
+        "The fee plan's course is not part of this batch",
+      );
+    }
   }
 
   async assignTrainer(ctx: AccessContext, id: string, dto: AssignTrainerDto, requestId?: string) {

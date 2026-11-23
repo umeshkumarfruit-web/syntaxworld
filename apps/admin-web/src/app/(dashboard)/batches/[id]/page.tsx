@@ -16,6 +16,8 @@ type BatchDetail = Batch & {
   startDate: string;
   endDate: string | null;
   schedule: { days?: string[]; start?: string; end?: string } | null;
+  onlineAdmission?: boolean;
+  onlineFeePlan?: { id: string; name: string; totalAmount: string } | null;
   trainers: {
     assignmentId: string;
     trainerId: string;
@@ -116,6 +118,8 @@ export default function BatchDetailPage() {
                     end: sch?.end ?? '',
                     status: x.status,
                     courseIds: x.courses.map((c) => c.id),
+                    onlineAdmission: x.onlineAdmission ?? false,
+                    onlineFeePlanId: x.onlineFeePlan?.id ?? '',
                   })
                 }
               >

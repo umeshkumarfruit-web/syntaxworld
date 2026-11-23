@@ -201,6 +201,13 @@ enum GatewayAccountStatus {
 /// failed = saare attempts fail (baad mein capture aaye toh paid ho sakta hai).
 /// expired = order purana, koi capture nahi. needs_review = paisa aaya par fees par lag nahi saka
 /// (jaise balance pehle hi bhar gaya) - staff refund / adjust karega.
+/// fee_payment = maujooda fee account ki fees. batch_purchase = app se batch kharidna
+/// (capture par enrollment + fee account banta hai).
+enum GatewayOrderPurpose {
+  fee_payment
+  batch_purchase
+}
+
 enum GatewayOrderStatus {
   created
   paid
@@ -834,22 +841,27 @@ model CourseModule {
 }
 
 model Batch {
-  id          String      @id @default(uuid(7)) @db.Uuid
-  instituteId String      @map("institute_id") @db.Uuid
-  branchId    String      @map("branch_id") @db.Uuid
-  code        String      @db.VarChar(20)
-  name        String      @db.VarChar(120)
-  startDate   DateTime    @map("start_date") @db.Date
-  endDate     DateTime?   @map("end_date") @db.Date
-  capacity    Int?
-  schedule    Json? // { days: ["MON","WED"], start: "07:00", end: "09:00" }
-  status      BatchStatus @default(upcoming)
-  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt   DateTime?   @map("deleted_at") @db.Timestamptz(6)
+  id              String      @id @default(uuid(7)) @db.Uuid
+  instituteId     String      @map("institute_id") @db.Uuid
+  branchId        String      @map("branch_id") @db.Uuid
+  code            String      @db.VarChar(20)
+  name            String      @db.VarChar(120)
+  startDate       DateTime    @map("start_date") @db.Date
+  endDate         DateTime?   @map("end_date") @db.Date
+  capacity        Int?
+  schedule        Json? // { days: ["MON","WED"], start: "07:00", end: "09:00" }
+  status          BatchStatus @default(upcoming)
+  /// Phase 9: student app se seedha kharid (poori fees online) -> turant enrollment
+  onlineAdmission Boolean     @default(false) @map("online_admission")
+  onlineFeePlanId String?     @map("online_fee_plan_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime?   @map("deleted_at") @db.Timestamptz(6)
 
   institute          Institute           @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   branch             Branch              @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  onlineFeePlan      FeePlan?            @relation("BatchOnlineFeePlan", fields: [onlineFeePlanId], references: [id], onDelete: Restrict)
+  gatewayOrders      GatewayOrder[]
   courses            BatchCourse[]
   trainerAssignments TrainerAssignment[]
   enrollments        StudentEnrollment[]
@@ -939,10 +951,12 @@ model FeePlan {
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  institute    Institute            @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  course       Course               @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
-  installments FeePlanInstallment[]
-  feeAccounts  StudentFeeAccount[]
+  institute     Institute            @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  course        Course               @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
+  installments  FeePlanInstallment[]
+  feeAccounts   StudentFeeAccount[]
+  onlineBatches Batch[]              @relation("BatchOnlineFeePlan")
+  gatewayOrders GatewayOrder[]
 
   @@index([instituteId, courseId])
   @@map("fee_plans")
@@ -1200,38 +1214,45 @@ model PaymentGatewayAccount {
 /// hi Payment row banta hai (paymentId). Amount server tay karta hai; branch fee account se aati hai.
 /// Delete nahi hota (trigger). Amount / account / order id kabhi nahi badalte.
 model GatewayOrder {
-  id                String             @id @default(uuid(7)) @db.Uuid
-  instituteId       String             @map("institute_id") @db.Uuid
-  branchId          String             @map("branch_id") @db.Uuid
-  studentId         String             @map("student_id") @db.Uuid
-  feeAccountId      String             @map("fee_account_id") @db.Uuid
-  gatewayAccountId  String             @map("gateway_account_id") @db.Uuid
-  provider          PaymentProvider    @default(razorpay)
+  id                String              @id @default(uuid(7)) @db.Uuid
+  instituteId       String              @map("institute_id") @db.Uuid
+  branchId          String              @map("branch_id") @db.Uuid
+  studentId         String              @map("student_id") @db.Uuid
+  /// batch_purchase mein capture tak null (tab enrollment + account banta hai)
+  feeAccountId      String?             @map("fee_account_id") @db.Uuid
+  purpose           GatewayOrderPurpose @default(fee_payment)
+  batchId           String?             @map("batch_id") @db.Uuid
+  feePlanId         String?             @map("fee_plan_id") @db.Uuid
+  gatewayAccountId  String              @map("gateway_account_id") @db.Uuid
+  provider          PaymentProvider     @default(razorpay)
   env               GatewayEnv
-  providerOrderId   String             @unique @map("provider_order_id") @db.VarChar(100)
-  amount            Decimal            @db.Decimal(12, 2)
-  amountPaise       BigInt             @map("amount_paise")
-  currency          String             @default("INR") @db.VarChar(3)
-  status            GatewayOrderStatus @default(created)
-  providerPaymentId String?            @unique @map("provider_payment_id") @db.VarChar(100)
-  paymentId         String?            @unique @map("payment_id") @db.Uuid
-  method            String?            @db.VarChar(30) // upi / card / netbanking (Razorpay se)
-  failureReason     String?            @map("failure_reason") @db.VarChar(300)
-  expiresAt         DateTime           @map("expires_at") @db.Timestamptz(6)
-  lastCheckedAt     DateTime?          @map("last_checked_at") @db.Timestamptz(6)
-  paidAt            DateTime?          @map("paid_at") @db.Timestamptz(6)
-  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  providerOrderId   String              @unique @map("provider_order_id") @db.VarChar(100)
+  amount            Decimal             @db.Decimal(12, 2)
+  amountPaise       BigInt              @map("amount_paise")
+  currency          String              @default("INR") @db.VarChar(3)
+  status            GatewayOrderStatus  @default(created)
+  providerPaymentId String?             @unique @map("provider_payment_id") @db.VarChar(100)
+  paymentId         String?             @unique @map("payment_id") @db.Uuid
+  method            String?             @db.VarChar(30) // upi / card / netbanking (Razorpay se)
+  failureReason     String?             @map("failure_reason") @db.VarChar(300)
+  expiresAt         DateTime            @map("expires_at") @db.Timestamptz(6)
+  lastCheckedAt     DateTime?           @map("last_checked_at") @db.Timestamptz(6)
+  paidAt            DateTime?           @map("paid_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   branch         Branch                @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
   student        StudentProfile        @relation(fields: [instituteId, studentId], references: [instituteId, userId], onDelete: Restrict)
-  feeAccount     StudentFeeAccount     @relation(fields: [instituteId, feeAccountId], references: [instituteId, id], onDelete: Restrict)
+  feeAccount     StudentFeeAccount?    @relation(fields: [instituteId, feeAccountId], references: [instituteId, id], onDelete: Restrict)
+  batch          Batch?                @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
+  feePlan        FeePlan?              @relation(fields: [feePlanId], references: [id], onDelete: Restrict)
   gatewayAccount PaymentGatewayAccount @relation(fields: [instituteId, gatewayAccountId], references: [instituteId, id], onDelete: Restrict)
   payment        Payment?              @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@index([instituteId, branchId, status, createdAt])
   @@index([studentId, createdAt])
   @@index([feeAccountId])
+  @@index([batchId, studentId])
   @@index([status, createdAt])
   @@map("gateway_orders")
 }

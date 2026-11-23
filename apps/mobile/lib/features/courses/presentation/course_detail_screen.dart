@@ -8,6 +8,8 @@ import '../../../core/utils/dates.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../batches/data/batches_repository.dart';
 import '../../profile/data/profile_repository.dart';
+import '../../student_fees/data/checkout_launcher.dart';
+import '../../student_fees/data/fees_repository.dart';
 import '../data/courses_repository.dart';
 import '../domain/course.dart';
 
@@ -141,7 +143,7 @@ class _Body extends ConsumerWidget {
                   ),
                 )
               else
-                for (final b in a.batches) ...[_BatchTile(b), const SizedBox(height: 8)],
+                for (final b in a.batches) ...[_BatchTile(b, courseId: course.id), const SizedBox(height: 8)],
               const SizedBox(height: 12),
               if (enrolledIn != null)
                 PaddedCard(
@@ -199,14 +201,109 @@ class _Body extends ConsumerWidget {
   }
 }
 
-class _BatchTile extends StatelessWidget {
-  const _BatchTile(this.b);
+class _BatchTile extends ConsumerStatefulWidget {
+  const _BatchTile(this.b, {required this.courseId});
 
   final OpenBatch b;
+  final String courseId;
+
+  @override
+  ConsumerState<_BatchTile> createState() => _BatchTileState();
+}
+
+class _BatchTileState extends ConsumerState<_BatchTile> {
+  bool _busy = false;
+
+  void _refresh() {
+    ref
+      ..invalidate(courseAvailabilityProvider(widget.courseId))
+      ..invalidate(myBatchesProvider)
+      ..invalidate(myFeesProvider)
+      ..invalidate(onlineOrdersProvider);
+  }
+
+  Future<void> _buy() async {
+    final b = widget.b;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Join this batch'),
+        content: Text(
+          'Pay the full fee of ₹${b.online!.price} for ${b.name}. '
+          'You will be added to the batch as soon as the payment succeeds.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Pay now')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    final repo = ref.read(feesRepositoryProvider);
+    try {
+      final info = await repo.createBatchOrder(b.id);
+      final r = await ref.read(checkoutLauncherProvider).open(info.toCheckoutOptions());
+      if (!mounted) return;
+      switch (r) {
+        case CheckoutSuccess():
+          final o = await repo.verify(orderId: r.orderId, paymentId: r.paymentId, signature: r.signature);
+          if (!mounted) return;
+          if (o.isPaid) {
+            await showDialog<void>(
+              context: context,
+              builder: (c) => AlertDialog(
+                icon: const Icon(Icons.verified, color: SwColors.success, size: 40),
+                title: const Text('You are enrolled'),
+                content: Text(
+                  'Payment received${o.receiptNo == null ? '' : ' (receipt ${o.receiptNo})'}. '
+                  'You now have access to ${b.name}.',
+                ),
+                actions: [
+                  FilledButton(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      context.push('/my-batch');
+                    },
+                    child: const Text('Go to my batch'),
+                  ),
+                ],
+              ),
+            );
+          } else if (o.status == 'needs_review') {
+            showSnack(
+              context,
+              'Payment received, but the seat could not be confirmed. The branch will contact you or refund it.',
+              error: true,
+            );
+          } else {
+            showSnack(context, 'Payment is being confirmed. Check Fees in a few minutes.');
+          }
+        case CheckoutExternalWallet():
+          showSnack(context, 'Payment is being confirmed. Check Fees in a few minutes.');
+        case CheckoutFailed(cancelled: true):
+          showSnack(context, 'Payment cancelled. No money was taken.');
+        case CheckoutFailed():
+          showSnack(
+            context,
+            'Payment was not completed${r.message != null ? ': ${r.message}' : ''}. '
+            'If money was deducted, you will be added automatically within a few minutes.',
+            error: true,
+          );
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, ApiError.from(e).friendly, error: true);
+    } finally {
+      _refresh();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final b = widget.b;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final online = b.online;
     return PaddedCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -232,6 +329,31 @@ class _BatchTile extends StatelessWidget {
                 : '${b.branchName} · ${b.full ? 'Batch full' : '${b.seatsLeft} seats left'}',
             style: TextStyle(color: b.full ? SwColors.danger : muted, fontSize: 13),
           ),
+          if (b.enrolled) ...[
+            const SizedBox(height: 8),
+            const Row(
+              children: [
+                Icon(Icons.verified_outlined, size: 18, color: SwColors.success),
+                SizedBox(width: 6),
+                Text('You are in this batch'),
+              ],
+            ),
+          ] else if (online != null && online.available) ...[
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(child: MoneyText(online.price, size: 18, weight: FontWeight.w700)),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _buy,
+                  icon: _busy
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.shopping_cart_checkout, size: 18),
+                  label: const Text('Buy now'),
+                ),
+              ],
+            ),
+            Text('Full fee · instant access after payment', style: TextStyle(color: muted, fontSize: 12)),
+          ],
         ],
       ),
     );
