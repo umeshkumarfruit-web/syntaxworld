@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { assertSafeKey, type StorageDriver } from './storage.driver';
@@ -34,5 +35,13 @@ export class LocalStorageDriver implements StorageDriver {
     } catch {
       return false;
     }
+  }
+
+  async size(key: string): Promise<number> {
+    return (await stat(this.pathFor(key))).size;
+  }
+
+  stream(key: string, start?: number, end?: number): NodeJS.ReadableStream {
+    return createReadStream(this.pathFor(key), { start, end });
   }
 }

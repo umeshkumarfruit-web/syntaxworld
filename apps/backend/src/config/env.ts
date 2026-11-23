@@ -40,6 +40,10 @@ export const envSchema = z.object({
   STORAGE_LOCAL_DIR: z.string().default('../../storage'),
   /** Upload limit (MB) - images / PDF */
   UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(50).default(10),
+  /** Upload limit (MB) for MP4 lesson videos (multer hard cap is 200MB) */
+  VIDEO_UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(200).default(100),
+  /** Lifetime of signed media URLs (seconds) */
+  MEDIA_URL_TTL_SEC: z.coerce.number().int().min(60).max(86_400).default(3600),
   /** Password reset jaise messages: none = bhejo hi nahi; dev-outbox = local file (sirf dev/test) */
   MESSAGE_DRIVER: z.enum(['none', 'dev-outbox']).default('none'),
 });

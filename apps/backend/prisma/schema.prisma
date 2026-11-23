@@ -45,6 +45,7 @@ enum UserStatus {
 enum CounterType {
   student
   receipt
+  certificate
 }
 
 enum DevicePlatform {
@@ -235,6 +236,7 @@ enum AssessmentStatus {
   draft
   published
   closed
+  archived
 }
 
 enum QuestionType {
@@ -242,6 +244,38 @@ enum QuestionType {
   mcq_multi
   true_false
   short_answer
+  long_answer
+}
+
+enum CourseLevel {
+  beginner
+  intermediate
+  advanced
+}
+
+enum LessonType {
+  video
+  pdf
+  text
+  link
+}
+
+enum Difficulty {
+  easy
+  medium
+  hard
+}
+
+enum BankStatus {
+  active
+  archived
+}
+
+enum SubmissionStatus {
+  submitted
+  under_review
+  reviewed
+  returned
 }
 
 enum AttemptStatus {
@@ -269,6 +303,7 @@ enum NotificationType {
   result
   attendance
   general
+  learning
 }
 
 enum NotificationChannel {
@@ -317,6 +352,11 @@ model Institute {
   learningMaterials LearningMaterial[]
   assessments       Assessment[]
   announcements     Announcement[]
+
+  lessons      Lesson[]
+  questions    Question[]
+  completions  CourseCompletion[]
+  certificates Certificate[]
 
   @@map("institutes")
 }
@@ -371,6 +411,8 @@ model Branch {
   announcements   Announcement[]
   admissionReqs   AdmissionRequest[]
   correctionReqs  AttendanceCorrectionRequest[]
+  questions       Question[]
+  certificates    Certificate[]
 
   @@unique([instituteId, id])
   @@unique([instituteId, code])
@@ -441,6 +483,12 @@ model User {
   announcementsPosted Announcement[]
   admissionsDecided   AdmissionRequest[]            @relation("AdmissionDecidedBy")
   correctionsDecided  AttendanceCorrectionRequest[] @relation("CorrectionDecidedBy")
+  lessonsCreated      Lesson[]                      @relation("LessonCreatedBy")
+  questionsCreated    Question[]                    @relation("QuestionCreatedBy")
+  answersGraded       AttemptAnswer[]               @relation("AnswerGradedBy")
+  attemptsGraded      AssessmentAttempt[]           @relation("AttemptGradedBy")
+  submissionsGraded   AssignmentSubmission[]        @relation("SubmissionGradedBy")
+  certificatesIssued  Certificate[]                 @relation("CertificateIssuedBy")
 
   @@unique([instituteId, id])
   @@unique([instituteId, email])
@@ -599,6 +647,9 @@ model StudentProfile {
   submissions      AssignmentSubmission[]
   admissionReqs    AdmissionRequest[]
   correctionReqs   AttendanceCorrectionRequest[]
+  lessonProgress   LessonProgress[]
+  completions      CourseCompletion[]
+  certificates     Certificate[]
 
   @@unique([instituteId, userId])
   @@unique([instituteId, studentCode])
@@ -673,19 +724,23 @@ model StaffProfile {
 // ---------------------------------------------------------------------
 
 model Course {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  instituteId    String       @map("institute_id") @db.Uuid
-  code           String       @db.VarChar(20)
-  title          String       @db.VarChar(150)
-  description    String?
-  baseFee        Decimal      @map("base_fee") @db.Decimal(12, 2)
-  durationDays   Int?         @map("duration_days")
-  sellableOnline Boolean      @default(false) @map("sellable_online")
-  status         CourseStatus @default(draft)
-  thumbnailId    String?      @map("thumbnail_file_id") @db.Uuid
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  id              String       @id @default(uuid(7)) @db.Uuid
+  instituteId     String       @map("institute_id") @db.Uuid
+  code            String       @db.VarChar(20)
+  title           String       @db.VarChar(150)
+  description     String?
+  baseFee         Decimal      @map("base_fee") @db.Decimal(12, 2)
+  durationDays    Int?         @map("duration_days")
+  sellableOnline  Boolean      @default(false) @map("sellable_online")
+  status          CourseStatus @default(draft)
+  thumbnailId     String?      @map("thumbnail_file_id") @db.Uuid
+  level           CourseLevel?
+  objectives      String?
+  /// { minLessonPercent, requiredAssessmentIds[], requiredAssignmentIds[], minScorePercent }
+  completionRules Json?        @map("completion_rules")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt       DateTime?    @map("deleted_at") @db.Timestamptz(6)
 
   institute          Institute           @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   thumbnail          File?               @relation("CourseThumbnail", fields: [thumbnailId], references: [id], onDelete: Restrict)
@@ -696,24 +751,42 @@ model Course {
   materials          LearningMaterial[]
   assessments        Assessment[]
   admissionReqs      AdmissionRequest[]
+  lessons            Lesson[]
+  questions          Question[]
+  assignments        Assignment[]
+  completions        CourseCompletion[]
+  certificates       Certificate[]
 
   @@unique([instituteId, id])
   @@unique([instituteId, code])
   @@map("courses")
 }
 
+/// batchId NULL = institute-wide syllabus (Super Admin). Set = batch-specific (trainer / branch admin).
 model CourseModule {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  courseId  String   @map("course_id") @db.Uuid
-  title     String   @db.VarChar(150)
-  position  Int
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id          String        @id @default(uuid(7)) @db.Uuid
+  courseId    String        @map("course_id") @db.Uuid
+  batchId     String?       @map("batch_id") @db.Uuid
+  title       String        @db.VarChar(150)
+  description String?
+  objectives  String?
+  position    Int
+  status      PublishStatus @default(published)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?     @map("deleted_at") @db.Timestamptz(6)
 
-  course    Course             @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  materials LearningMaterial[]
-  lectures  Lecture[]
+  course      Course             @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  batch       Batch?             @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  materials   LearningMaterial[]
+  lectures    Lecture[]
+  lessons     Lesson[]
+  questions   Question[]
+  assessments Assessment[]
+  assignments Assignment[]
 
   @@unique([courseId, position])
+  @@index([batchId])
   @@map("course_modules")
 }
 
@@ -744,6 +817,9 @@ model Batch {
   assignments        Assignment[]
   announcements      Announcement[]
   admissionReqs      AdmissionRequest[]
+  modules            CourseModule[]
+  lessons            Lesson[]
+  completions        CourseCompletion[]
 
   @@unique([instituteId, id])
   @@unique([branchId, code])
@@ -1233,16 +1309,19 @@ model File {
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   deletedAt     DateTime?     @map("deleted_at") @db.Timestamptz(6)
 
-  institute        Institute              @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  uploadedBy       User                   @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
-  studentPhotos    StudentProfile[]       @relation("StudentPhoto")
-  staffPhotos      StaffProfile[]         @relation("StaffPhoto")
-  studentDocuments StudentDocument[]
-  courseThumbs     Course[]               @relation("CourseThumbnail")
-  receipts         Receipt[]              @relation("ReceiptPdf")
-  expenseBills     Expense[]              @relation("ExpenseBill")
-  materials        LearningMaterial[]
-  submissions      AssignmentSubmission[]
+  institute             Institute                  @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  uploadedBy            User                       @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  studentPhotos         StudentProfile[]           @relation("StudentPhoto")
+  staffPhotos           StaffProfile[]             @relation("StaffPhoto")
+  studentDocuments      StudentDocument[]
+  courseThumbs          Course[]                   @relation("CourseThumbnail")
+  receipts              Receipt[]                  @relation("ReceiptPdf")
+  expenseBills          Expense[]                  @relation("ExpenseBill")
+  materials             LearningMaterial[]
+  submissions           AssignmentSubmission[]
+  lessonFiles           Lesson[]                   @relation("LessonFile")
+  assignmentAttachments AssignmentAttachment[]
+  submissionFiles       AssignmentSubmissionFile[]
 
   @@index([instituteId])
   @@map("files")
@@ -1253,6 +1332,7 @@ model LearningMaterial {
   instituteId  String        @map("institute_id") @db.Uuid
   courseId     String        @map("course_id") @db.Uuid
   moduleId     String?       @map("module_id") @db.Uuid
+  lessonId     String?       @map("lesson_id") @db.Uuid
   batchId      String?       @map("batch_id") @db.Uuid // NULL = all batches of the course
   kind         MaterialKind
   title        String        @db.VarChar(200)
@@ -1271,6 +1351,7 @@ model LearningMaterial {
   institute  Institute          @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   course     Course             @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
   module     CourseModule?      @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  lesson     Lesson?            @relation(fields: [lessonId], references: [id], onDelete: Restrict)
   batch      Batch?             @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
   file       File?              @relation(fields: [fileId], references: [id], onDelete: Restrict)
   createdBy  User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
@@ -1279,6 +1360,7 @@ model LearningMaterial {
 
   @@index([instituteId, courseId, status])
   @@index([batchId])
+  @@index([lessonId])
   @@map("learning_materials")
 }
 
@@ -1320,32 +1402,39 @@ model Lecture {
 
 /// Tests, quizzes and exercises share one engine (kind).
 model Assessment {
-  id            String           @id @default(uuid(7)) @db.Uuid
-  instituteId   String           @map("institute_id") @db.Uuid
-  courseId      String           @map("course_id") @db.Uuid
-  batchId       String?          @map("batch_id") @db.Uuid
-  kind          AssessmentKind
-  title         String           @db.VarChar(200)
-  instructions  String?
-  durationMin   Int?             @map("duration_min")
-  totalMarks    Decimal          @map("total_marks") @db.Decimal(7, 2)
-  passMarks     Decimal?         @map("pass_marks") @db.Decimal(7, 2)
-  opensAt       DateTime?        @map("opens_at") @db.Timestamptz(6)
-  closesAt      DateTime?        @map("closes_at") @db.Timestamptz(6)
-  maxAttempts   Int              @default(1) @map("max_attempts")
-  shuffle       Boolean          @default(false)
-  showResultsAt DateTime?        @map("show_results_at") @db.Timestamptz(6)
-  status        AssessmentStatus @default(draft)
-  createdById   String           @map("created_by") @db.Uuid
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt     DateTime?        @map("deleted_at") @db.Timestamptz(6)
+  id                String           @id @default(uuid(7)) @db.Uuid
+  instituteId       String           @map("institute_id") @db.Uuid
+  courseId          String           @map("course_id") @db.Uuid
+  batchId           String?          @map("batch_id") @db.Uuid
+  moduleId          String?          @map("module_id") @db.Uuid
+  kind              AssessmentKind
+  title             String           @db.VarChar(200)
+  instructions      String?
+  durationMin       Int?             @map("duration_min")
+  totalMarks        Decimal          @map("total_marks") @db.Decimal(7, 2)
+  passMarks         Decimal?         @map("pass_marks") @db.Decimal(7, 2)
+  opensAt           DateTime?        @map("opens_at") @db.Timestamptz(6)
+  closesAt          DateTime?        @map("closes_at") @db.Timestamptz(6)
+  maxAttempts       Int              @default(1) @map("max_attempts")
+  shuffle           Boolean          @default(false)
+  showResultsAt     DateTime?        @map("show_results_at") @db.Timestamptz(6)
+  /// After results are visible, also show correct answers + explanations
+  showAnswers       Boolean          @default(false) @map("show_answers")
+  /// Quiz only: per-question feedback right after answering
+  immediateFeedback Boolean          @default(false) @map("immediate_feedback")
+  publishedAt       DateTime?        @map("published_at") @db.Timestamptz(6)
+  status            AssessmentStatus @default(draft)
+  createdById       String           @map("created_by") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt         DateTime?        @map("deleted_at") @db.Timestamptz(6)
 
-  institute Institute           @relation(fields: [instituteId], references: [id], onDelete: Restrict)
-  course    Course              @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
-  batch     Batch?              @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
-  createdBy User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
-  questions Question[]
+  institute Institute            @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  course    Course               @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
+  batch     Batch?               @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
+  module    CourseModule?        @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  createdBy User                 @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  questions AssessmentQuestion[]
   attempts  AssessmentAttempt[]
 
   @@index([instituteId, courseId, status])
@@ -1353,22 +1442,56 @@ model Assessment {
   @@map("assessments")
 }
 
+/// Reusable question bank. branchId NULL = institute-wide (Super Admin).
 model Question {
   id            String       @id @default(uuid(7)) @db.Uuid
-  assessmentId  String       @map("assessment_id") @db.Uuid
+  instituteId   String       @map("institute_id") @db.Uuid
+  courseId      String       @map("course_id") @db.Uuid
+  moduleId      String?      @map("module_id") @db.Uuid
+  branchId      String?      @map("branch_id") @db.Uuid
   qtype         QuestionType
   body          String
+  /// Model answer for short/long answers (trainer reference only)
+  answerKey     String?      @map("answer_key")
   explanation   String?
+  topic         String?      @db.VarChar(120)
+  difficulty    Difficulty   @default(medium)
   marks         Decimal      @db.Decimal(6, 2)
   negativeMarks Decimal      @default(0) @map("negative_marks") @db.Decimal(6, 2)
-  position      Int
+  status        BankStatus   @default(active)
+  createdById   String       @map("created_by") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  assessment Assessment       @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
-  options    QuestionOption[]
-  answers    AttemptAnswer[]
+  institute Institute            @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  course    Course               @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
+  module    CourseModule?        @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  branch    Branch?              @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  createdBy User                 @relation("QuestionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  options   QuestionOption[]
+  answers   AttemptAnswer[]
+  usages    AssessmentQuestion[]
 
-  @@unique([assessmentId, position])
+  @@index([instituteId, courseId, status])
+  @@index([branchId])
   @@map("questions")
+}
+
+/// Question placed in a test/quiz (marks frozen per assessment)
+model AssessmentQuestion {
+  assessmentId  String  @map("assessment_id") @db.Uuid
+  questionId    String  @map("question_id") @db.Uuid
+  position      Int
+  marks         Decimal @db.Decimal(6, 2)
+  negativeMarks Decimal @default(0) @map("negative_marks") @db.Decimal(6, 2)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  question   Question   @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@id([assessmentId, questionId])
+  @@unique([assessmentId, position])
+  @@index([questionId])
+  @@map("assessment_questions")
 }
 
 model QuestionOption {
@@ -1385,17 +1508,25 @@ model QuestionOption {
 }
 
 model AssessmentAttempt {
-  id           String        @id @default(uuid(7)) @db.Uuid
-  assessmentId String        @map("assessment_id") @db.Uuid
-  studentId    String        @map("student_id") @db.Uuid
-  attemptNo    Int           @map("attempt_no")
-  startedAt    DateTime      @default(now()) @map("started_at") @db.Timestamptz(6)
-  submittedAt  DateTime?     @map("submitted_at") @db.Timestamptz(6)
-  score        Decimal?      @db.Decimal(7, 2)
-  status       AttemptStatus @default(in_progress)
+  id            String        @id @default(uuid(7)) @db.Uuid
+  assessmentId  String        @map("assessment_id") @db.Uuid
+  studentId     String        @map("student_id") @db.Uuid
+  attemptNo     Int           @map("attempt_no")
+  startedAt     DateTime      @default(now()) @map("started_at") @db.Timestamptz(6)
+  submittedAt   DateTime?     @map("submitted_at") @db.Timestamptz(6)
+  /// Server-side deadline (startedAt + duration, capped by closesAt). Device clock is never used.
+  deadlineAt    DateTime?     @map("deadline_at") @db.Timestamptz(6)
+  score         Decimal?      @db.Decimal(7, 2)
+  percentage    Decimal?      @db.Decimal(5, 2)
+  passed        Boolean?
+  autoSubmitted Boolean       @default(false) @map("auto_submitted")
+  status        AttemptStatus @default(in_progress)
+  gradedById    String?       @map("graded_by") @db.Uuid
+  gradedAt      DateTime?     @map("graded_at") @db.Timestamptz(6)
 
   assessment Assessment      @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
   student    StudentProfile  @relation(fields: [studentId], references: [userId], onDelete: Restrict)
+  gradedBy   User?           @relation("AttemptGradedBy", fields: [gradedById], references: [id], onDelete: Restrict)
   answers    AttemptAnswer[]
 
   @@unique([assessmentId, studentId, attemptNo])
@@ -1404,57 +1535,206 @@ model AssessmentAttempt {
 }
 
 model AttemptAnswer {
-  attemptId         String   @map("attempt_id") @db.Uuid
-  questionId        String   @map("question_id") @db.Uuid
-  selectedOptionIds String[] @map("selected_option_ids") @db.Uuid
-  answerText        String?  @map("answer_text")
-  marksAwarded      Decimal? @map("marks_awarded") @db.Decimal(6, 2)
-  answeredAt        DateTime @default(now()) @map("answered_at") @db.Timestamptz(6)
+  attemptId         String    @map("attempt_id") @db.Uuid
+  questionId        String    @map("question_id") @db.Uuid
+  selectedOptionIds String[]  @map("selected_option_ids") @db.Uuid
+  answerText        String?   @map("answer_text")
+  marksAwarded      Decimal?  @map("marks_awarded") @db.Decimal(6, 2)
+  isCorrect         Boolean?  @map("is_correct")
+  feedback          String?   @db.VarChar(1000)
+  gradedById        String?   @map("graded_by") @db.Uuid
+  gradedAt          DateTime? @map("graded_at") @db.Timestamptz(6)
+  answeredAt        DateTime  @default(now()) @map("answered_at") @db.Timestamptz(6)
 
   attempt  AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   question Question          @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  gradedBy User?             @relation("AnswerGradedBy", fields: [gradedById], references: [id], onDelete: Restrict)
 
   @@id([attemptId, questionId])
   @@map("attempt_answers")
 }
 
 model Assignment {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  batchId      String    @map("batch_id") @db.Uuid
-  title        String    @db.VarChar(200)
-  instructions String?
-  dueAt        DateTime  @map("due_at") @db.Timestamptz(6)
-  maxMarks     Decimal   @map("max_marks") @db.Decimal(6, 2)
-  createdById  String    @map("created_by") @db.Uuid
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt    DateTime? @map("deleted_at") @db.Timestamptz(6)
+  id            String        @id @default(uuid(7)) @db.Uuid
+  batchId       String        @map("batch_id") @db.Uuid
+  courseId      String?       @map("course_id") @db.Uuid
+  moduleId      String?       @map("module_id") @db.Uuid
+  title         String        @db.VarChar(200)
+  instructions  String?
+  dueAt         DateTime      @map("due_at") @db.Timestamptz(6)
+  maxMarks      Decimal       @map("max_marks") @db.Decimal(6, 2)
+  status        PublishStatus @default(draft)
+  allowResubmit Boolean       @default(false) @map("allow_resubmit")
+  allowLate     Boolean       @default(false) @map("allow_late")
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdById   String        @map("created_by") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt     DateTime?     @map("deleted_at") @db.Timestamptz(6)
 
   batch       Batch                  @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  course      Course?                @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  module      CourseModule?          @relation(fields: [moduleId], references: [id], onDelete: Restrict)
   createdBy   User                   @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  attachments AssignmentAttachment[]
   submissions AssignmentSubmission[]
 
   @@index([batchId, dueAt])
+  @@index([courseId])
   @@map("assignments")
 }
 
-model AssignmentSubmission {
-  id           String    @id @default(uuid(7)) @db.Uuid
-  assignmentId String    @map("assignment_id") @db.Uuid
-  studentId    String    @map("student_id") @db.Uuid
-  fileId       String?   @map("file_id") @db.Uuid
-  answerText   String?   @map("answer_text")
-  submittedAt  DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
-  marks        Decimal?  @db.Decimal(6, 2)
-  feedback     String?   @db.VarChar(1000)
-  gradedAt     DateTime? @map("graded_at") @db.Timestamptz(6)
+model AssignmentAttachment {
+  assignmentId String @map("assignment_id") @db.Uuid
+  fileId       String @map("file_id") @db.Uuid
 
-  assignment Assignment     @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
-  student    StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Restrict)
-  file       File?          @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  file       File       @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@id([assignmentId, fileId])
+  @@map("assignment_attachments")
+}
+
+/// One row per student per assignment; resubmission bumps version (history in audit log)
+model AssignmentSubmission {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  assignmentId String           @map("assignment_id") @db.Uuid
+  studentId    String           @map("student_id") @db.Uuid
+  fileId       String?          @map("file_id") @db.Uuid
+  answerText   String?          @map("answer_text")
+  submittedAt  DateTime         @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  isLate       Boolean          @default(false) @map("is_late")
+  version      Int              @default(1)
+  status       SubmissionStatus @default(submitted)
+  marks        Decimal?         @db.Decimal(6, 2)
+  feedback     String?          @db.VarChar(1000)
+  gradedAt     DateTime?        @map("graded_at") @db.Timestamptz(6)
+  gradedById   String?          @map("graded_by") @db.Uuid
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  assignment Assignment                 @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  student    StudentProfile             @relation(fields: [studentId], references: [userId], onDelete: Restrict)
+  file       File?                      @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  gradedBy   User?                      @relation("SubmissionGradedBy", fields: [gradedById], references: [id], onDelete: Restrict)
+  files      AssignmentSubmissionFile[]
 
   @@unique([assignmentId, studentId])
+  @@index([studentId])
   @@map("assignment_submissions")
+}
+
+model AssignmentSubmissionFile {
+  submissionId String @map("submission_id") @db.Uuid
+  fileId       String @map("file_id") @db.Uuid
+
+  submission AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  file       File                 @relation(fields: [fileId], references: [id], onDelete: Restrict)
+
+  @@id([submissionId, fileId])
+  @@map("assignment_submission_files")
+}
+
+/// batchId NULL = institute-wide lesson (Super Admin). Set = batch-specific (trainer / branch admin).
+model Lesson {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  instituteId  String        @map("institute_id") @db.Uuid
+  courseId     String        @map("course_id") @db.Uuid
+  moduleId     String        @map("module_id") @db.Uuid
+  batchId      String?       @map("batch_id") @db.Uuid
+  title        String        @db.VarChar(200)
+  description  String?
+  lessonType   LessonType    @map("lesson_type")
+  /// Text lesson body
+  body         String?
+  fileId       String?       @map("file_id") @db.Uuid
+  externalUrl  String?       @map("external_url") @db.VarChar(500)
+  durationSec  Int?          @map("duration_sec")
+  estimatedMin Int?          @map("estimated_min")
+  position     Int           @default(0)
+  status       PublishStatus @default(draft)
+  publishedAt  DateTime?     @map("published_at") @db.Timestamptz(6)
+  createdById  String        @map("created_by") @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  institute Institute          @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  course    Course             @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
+  module    CourseModule       @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  batch     Batch?             @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
+  file      File?              @relation("LessonFile", fields: [fileId], references: [id], onDelete: Restrict)
+  createdBy User               @relation("LessonCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  materials LearningMaterial[]
+  progress  LessonProgress[]
+
+  @@index([moduleId, position])
+  @@index([instituteId, courseId, status])
+  @@index([batchId])
+  @@map("lessons")
+}
+
+model LessonProgress {
+  studentId   String    @map("student_id") @db.Uuid
+  lessonId    String    @map("lesson_id") @db.Uuid
+  positionSec Int       @default(0) @map("position_sec")
+  watchedSec  Int       @default(0) @map("watched_sec")
+  completed   Boolean   @default(false)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  student StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Restrict)
+  lesson  Lesson         @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  @@id([studentId, lessonId])
+  @@index([lessonId])
+  @@map("lesson_progress")
+}
+
+/// Written only by the backend completion evaluator
+model CourseCompletion {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  studentId   String   @map("student_id") @db.Uuid
+  courseId    String   @map("course_id") @db.Uuid
+  batchId     String   @map("batch_id") @db.Uuid
+  completedAt DateTime @default(now()) @map("completed_at") @db.Timestamptz(6)
+  /// Rules + computed values at the moment of completion (audit snapshot)
+  snapshot    Json
+
+  institute   Institute      @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  student     StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Restrict)
+  course      Course         @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
+  batch       Batch          @relation(fields: [instituteId, batchId], references: [instituteId, id], onDelete: Restrict)
+  certificate Certificate?
+
+  @@unique([studentId, courseId])
+  @@index([instituteId, courseId])
+  @@map("course_completions")
+}
+
+model Certificate {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  instituteId   String    @map("institute_id") @db.Uuid
+  branchId      String    @map("branch_id") @db.Uuid
+  studentId     String    @map("student_id") @db.Uuid
+  courseId      String    @map("course_id") @db.Uuid
+  completionId  String    @unique @map("completion_id") @db.Uuid
+  certificateNo String    @map("certificate_no") @db.VarChar(40)
+  verifyCode    String    @unique @map("verify_code") @db.VarChar(32)
+  issuedAt      DateTime  @default(now()) @map("issued_at") @db.Timestamptz(6)
+  issuedById    String    @map("issued_by") @db.Uuid
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  institute  Institute        @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  branch     Branch           @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+  student    StudentProfile   @relation(fields: [studentId], references: [userId], onDelete: Restrict)
+  course     Course           @relation(fields: [instituteId, courseId], references: [instituteId, id], onDelete: Restrict)
+  completion CourseCompletion @relation(fields: [completionId], references: [id], onDelete: Restrict)
+  issuedBy   User             @relation("CertificateIssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+
+  @@unique([instituteId, certificateNo])
+  @@index([studentId])
+  @@map("certificates")
 }
 
 // ---------------------------------------------------------------------

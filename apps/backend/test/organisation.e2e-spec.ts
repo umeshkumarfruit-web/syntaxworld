@@ -334,7 +334,7 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
         'trainer',
       ]);
       const perms = await http(app).get('/api/v1/permissions').set(auth(saA)).expect(200);
-      expect(perms.body.data).toHaveLength(81);
+      expect(perms.body.data).toHaveLength(87); // +6 Phase 8 LMS permissions
       await http(app).get('/api/v1/roles').set(auth(baA)).expect(403);
       await http(app).get('/api/v1/permissions').set(auth(trA)).expect(403);
     });

@@ -9,6 +9,10 @@ export interface StorageDriver {
   put(key: string, data: Buffer): Promise<void>;
   get(key: string): Promise<Buffer>;
   exists(key: string): Promise<boolean>;
+  /** Size in bytes (for HTTP Range responses) */
+  size(key: string): Promise<number>;
+  /** Stream a byte range [start, end] inclusive - large videos are never loaded fully in memory */
+  stream(key: string, start?: number, end?: number): NodeJS.ReadableStream;
 }
 
 export const STORAGE_DRIVER = Symbol('STORAGE_DRIVER');

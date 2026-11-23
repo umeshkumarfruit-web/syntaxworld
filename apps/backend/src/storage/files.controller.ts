@@ -17,8 +17,8 @@ import type { AccessContext } from '../access/access-context';
 import { AnyAuthenticated, CurrentUser, RequirePermissions } from '../common/decorators';
 import { FilesService, type UploadedBlob } from './files.service';
 
-/** Multer ki hard limit (env ki UPLOAD_MAX_MB se badi nahi ho sakti - max 50MB) */
-const HARD_LIMIT_BYTES = 50 * 1024 * 1024;
+/** Multer hard cap (video max). Per-type limits (UPLOAD_MAX_MB / VIDEO_UPLOAD_MAX_MB) are enforced in FilesService. */
+const HARD_LIMIT_BYTES = 200 * 1024 * 1024;
 
 @ApiTags('Files')
 @ApiBearerAuth('access-token')
@@ -33,7 +33,7 @@ export class FilesController {
   @ApiBody({
     schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
   })
-  @ApiOperation({ summary: 'Upload: sirf JPG/PNG/WEBP/PDF (asli type check hota hai)' })
+  @ApiOperation({ summary: 'Upload: JPG/PNG/WEBP/PDF/MP4/DOCX/PPTX/XLSX (real type is checked)' })
   async upload(
     @CurrentUser() ctx: AccessContext,
     @UploadedFile() file: UploadedBlob | undefined,
