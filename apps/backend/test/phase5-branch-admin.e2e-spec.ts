@@ -84,7 +84,7 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
     await app.close();
   });
 
-  it('batches: BA creates in own branch only; course create is SA-only; trainer assignment validated', async () => {
+  it('batches: BA creates in own branch only; BA can create courses (not delete); trainer assignment validated', async () => {
     const body = (branchId: string, code: string) => ({
       branchId,
       code,
@@ -120,11 +120,13 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
       .set(auth(sa))
       .send({ status: 'running' })
       .expect(200);
-    await http(app)
+    // Branch Admin course bana sakta hai (owner decision 2026-11-23); delete sirf SA
+    const baCourse = await http(app)
       .post('/api/v1/courses')
       .set(auth(ba))
-      .send({ code: `X${rnd()}`, title: 'No', baseFee: 1 })
-      .expect(403);
+      .send({ code: `X${rnd()}`, title: 'By BA', baseFee: 1 })
+      .expect(201);
+    await http(app).delete(`/api/v1/courses/${baCourse.body.data.id}`).set(auth(ba)).expect(403);
     // Trainer B (branch B) ko branch A ke batch mein nahi
     const bad = await http(app)
       .post(`/api/v1/batches/${batchA}/trainers`)

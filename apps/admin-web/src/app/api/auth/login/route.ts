@@ -1,6 +1,14 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { API_URL, csrfOk, forwardHeaders, setSession, type TokenPair } from '@/lib/session';
 
+const DEFAULT_SLUG = process.env.NEXT_PUBLIC_INSTITUTE_SLUG ?? 'syntax-world';
+
+/** "syntaxworld", "Syntax World" -> "syntax-world" (server par bhi, purana browser page ho tab bhi) */
+function normalizeSlug(input: string): string {
+  const v = String(input ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+  return v.replace(/-/g, '') === DEFAULT_SLUG.replace(/-/g, '') ? DEFAULT_SLUG : v;
+}
+
 export async function POST(req: NextRequest) {
   if (!csrfOk(req)) {
     return NextResponse.json({ error: { code: 'CSRF', message: 'Bad request' } }, { status: 403 });
@@ -14,7 +22,7 @@ export async function POST(req: NextRequest) {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...forwardHeaders(req) },
     body: JSON.stringify({
-      instituteSlug: body.instituteSlug,
+      instituteSlug: normalizeSlug(body.instituteSlug),
       identifier: body.identifier,
       password: body.password,
     }),

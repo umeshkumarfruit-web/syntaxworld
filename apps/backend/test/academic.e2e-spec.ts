@@ -86,16 +86,24 @@ describe('Courses, batches, trainers, enrollments (e2e)', () => {
         modules: [],
       });
       courseId = res.body.data.id;
-      await course(baA, { code: 'X1', title: 'Nope', baseFee: 1 }).expect(403);
+      // Branch Admin bhi course bana sakta hai (2026-11-23 owner decision); trainer nahi
+      await course(baA, {
+        code: `BA${Date.now() % 100000}`,
+        title: 'By branch admin',
+        baseFee: 1,
+      }).expect(201);
+      await course(trA, { code: 'X1', title: 'Nope', baseFee: 1 }).expect(403);
       const dup = await course(saA, { code: 'JEE26', title: 'Dup', baseFee: 1 }).expect(409);
       expect(dup.body.error.code).toBe('COURSE_CODE_TAKEN');
       await course(saB, { code: 'JEE26', title: 'Same code other tenant', baseFee: 1 }).expect(201);
       await course(saA, { code: 'BAD', title: 'Neg', baseFee: -5 }).expect(400);
       await course(saA, { code: 'FEE3', title: 'Paise', baseFee: 10.123 }).expect(400);
 
-      await http(app).get(`/api/v1/courses/${courseId}`).set(auth(baA)).expect(404);
-      const baList = await http(app).get('/api/v1/courses').set(auth(baA)).expect(200);
-      expect(baList.body.data.map((c: { id: string }) => c.id)).not.toContain(courseId);
+      // Draft: editor (SA/BA) dekh sakta hai, trainer nahi
+      await http(app).get(`/api/v1/courses/${courseId}`).set(auth(baA)).expect(200);
+      await http(app).get(`/api/v1/courses/${courseId}`).set(auth(trA)).expect(404);
+      const trList = await http(app).get('/api/v1/courses').set(auth(trA)).expect(200);
+      expect(trList.body.data.map((c: { id: string }) => c.id)).not.toContain(courseId);
 
       await http(app)
         .patch(`/api/v1/courses/${courseId}`)
@@ -133,7 +141,7 @@ describe('Courses, batches, trainers, enrollments (e2e)', () => {
       const c = await http(app).get(`/api/v1/courses/${courseId}`).set(auth(saA)).expect(200);
       const positions = c.body.data.modules.map((m: { position: number }) => m.position);
       expect(positions).toEqual([1, 2, 3, 4, 5]);
-      await add('Hack').set(auth(baA)).expect(403);
+      await add('Hack').set(auth(trA)).expect(403);
 
       const ids = c.body.data.modules.map((m: { id: string }) => m.id) as string[];
       const reversed = [...ids].reverse();

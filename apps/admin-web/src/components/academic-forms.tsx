@@ -143,6 +143,13 @@ export function BatchModal({
   const toggle = (k: 'days' | 'courseIds', v: string) =>
     setF({ ...f, [k]: f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v] });
 
+  const missing = [
+    !f.branchId && 'Branch',
+    !f.code && 'Code',
+    f.name.trim().length < 2 && 'Name (at least 2 letters)',
+    !f.startDate && 'Start date',
+  ].filter(Boolean) as string[];
+
   async function save() {
     setBusy(true);
     setError('');
@@ -220,7 +227,7 @@ export function BatchModal({
             </Field>
           )}
         </div>
-        <Field label="Date">
+        <Field label="Class days">
           <div className="flex flex-wrap gap-1">
             {DAYS.map((d) => (
               <button
@@ -248,8 +255,17 @@ export function BatchModal({
                   {c.code} · {c.title}
                 </button>
               ))}
+            {courses.data && courses.data.length === 0 && (
+              <p className="text-xs text-muted">
+                No courses yet. A Super Admin must add a course (Courses → New course) before it can be linked
+                to a batch. Students see a batch's course in the app only after it is linked here.
+              </p>
+            )}
           </div>
         </Field>
+        {!f.id && missing.length > 0 && (
+          <p className="text-xs text-muted">To save, fill in: {missing.join(', ')}.</p>
+        )}
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>

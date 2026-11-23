@@ -195,7 +195,7 @@ export const PERMISSIONS = [
     key: 'courses.create',
     module: 'courses',
     description: 'Course banana',
-    roles: ['super_admin'],
+    roles: ['super_admin', 'branch_admin'],
   },
   {
     key: 'courses.delete',
@@ -213,7 +213,7 @@ export const PERMISSIONS = [
     key: 'courses.update',
     module: 'courses',
     description: 'Course edit karna',
-    roles: ['super_admin'],
+    roles: ['super_admin', 'branch_admin'],
   },
   {
     key: 'dashboard.read',
