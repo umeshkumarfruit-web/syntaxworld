@@ -72,7 +72,7 @@ class FeePayment {
     status: j['status'] as String,
     receivedAt: DateTime.parse(j['receivedAt'] as String).toLocal(),
     receiptNo: j['receiptNo'] as String?,
-    reference: j['upiReference'] as String?,
+    reference: (j['upiReference'] ?? j['gatewayPaymentId']) as String?,
   );
 }
 
@@ -89,6 +89,7 @@ class FeeAccount {
     this.grossAmount = '0.00',
     this.discountAmount = '0.00',
     this.feePlanName,
+    this.onlinePaymentAvailable = false,
   });
 
   final String id;
@@ -100,6 +101,9 @@ class FeeAccount {
   final String paidAmount;
   final String balanceAmount;
   final String? feePlanName;
+
+  /// Backend decides: branch has an active payment account and fees are pending
+  final bool onlinePaymentAvailable;
   final List<Installment> installments;
   final List<FeePayment> payments;
 
@@ -123,6 +127,7 @@ class FeeAccount {
     paidAmount: j['paidAmount'] as String,
     balanceAmount: j['balanceAmount'] as String,
     feePlanName: (j['feePlan'] as Map<String, dynamic>?)?['name'] as String?,
+    onlinePaymentAvailable: (j['onlinePaymentAvailable'] ?? false) as bool,
     installments: [
       for (final i in (j['installments'] as List? ?? const [])) Installment.fromJson(i as Map<String, dynamic>),
     ],
@@ -158,4 +163,112 @@ class MyFees {
     totalBalance: j['totalBalance'] as String,
     accounts: [for (final a in j['accounts'] as List) FeeAccount.fromJson(a as Map<String, dynamic>)],
   );
+}
+
+/// One online payment attempt (Razorpay order) from `/finance/online-payments`
+class OnlineOrder {
+  const OnlineOrder({
+    required this.id,
+    required this.feeAccountId,
+    required this.amount,
+    required this.status,
+    required this.createdAt,
+    this.method,
+    this.providerPaymentId,
+    this.receiptNo,
+    this.failureReason,
+  });
+
+  final String id;
+  final String feeAccountId;
+  final String amount;
+
+  /// created | paid | failed | expired | needs_review
+  final String status;
+  final DateTime createdAt;
+  final String? method;
+  final String? providerPaymentId;
+  final String? receiptNo;
+  final String? failureReason;
+
+  bool get isPaid => status == 'paid';
+
+  /// Worth showing in "Pending online payments" (money may be on its way)
+  bool get isPending => status == 'created' || status == 'failed' || status == 'needs_review';
+
+  String get statusLabel => switch (status) {
+    'created' => 'Waiting',
+    'paid' => 'Paid',
+    'failed' => 'Failed',
+    'expired' => 'Expired',
+    'needs_review' => 'Under review',
+    _ => status,
+  };
+
+  factory OnlineOrder.fromJson(Map<String, dynamic> j) => OnlineOrder(
+    id: j['id'] as String,
+    feeAccountId: j['feeAccountId'] as String,
+    amount: j['amount'] as String,
+    status: j['status'] as String,
+    createdAt: DateTime.parse(j['createdAt'] as String).toLocal(),
+    method: j['method'] as String?,
+    providerPaymentId: j['providerPaymentId'] as String?,
+    receiptNo: j['receiptNo'] as String?,
+    failureReason: j['failureReason'] as String?,
+  );
+}
+
+/// What the Razorpay Checkout needs. Only public values: never a secret.
+class CheckoutInfo {
+  const CheckoutInfo({
+    required this.order,
+    required this.keyId,
+    required this.orderId,
+    required this.amountPaise,
+    required this.currency,
+    required this.name,
+    required this.description,
+    required this.prefill,
+  });
+
+  final OnlineOrder order;
+  final String keyId;
+  final String orderId;
+  final int amountPaise;
+  final String currency;
+  final String name;
+  final String description;
+  final Map<String, String> prefill;
+
+  /// Options map for `Razorpay.open`
+  Map<String, dynamic> toCheckoutOptions() => {
+    'key': keyId,
+    'order_id': orderId,
+    'amount': amountPaise,
+    'currency': currency,
+    'name': name,
+    'description': description,
+    'prefill': {
+      for (final e in prefill.entries)
+        if (e.value.isNotEmpty) e.key: e.value,
+    },
+    'retry': {'enabled': true, 'max_count': 2},
+    'theme': {'color': '#4F46E5'},
+  };
+
+  factory CheckoutInfo.fromJson(Map<String, dynamic> j) {
+    final c = j['checkout'] as Map<String, dynamic>;
+    return CheckoutInfo(
+      order: OnlineOrder.fromJson(j['order'] as Map<String, dynamic>),
+      keyId: c['keyId'] as String,
+      orderId: c['orderId'] as String,
+      amountPaise: c['amount'] as int,
+      currency: c['currency'] as String,
+      name: c['name'] as String,
+      description: c['description'] as String,
+      prefill: {
+        for (final e in ((c['prefill'] as Map<String, dynamic>?) ?? const {}).entries) e.key: '${e.value ?? ''}',
+      },
+    );
+  }
 }

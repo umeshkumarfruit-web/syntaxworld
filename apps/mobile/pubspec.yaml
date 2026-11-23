@@ -1,7 +1,7 @@
 name: syntaxworld_mobile
 description: "Syntax World Student - Android app for Syntax World students"
 publish_to: 'none'
-version: 0.6.0+6
+version: 0.7.0+7
 
 environment:
   sdk: ^3.14.0
@@ -19,6 +19,7 @@ dependencies:
   intl: ^0.20.3
   material_ui: ^1.1.0
   path_provider: ^2.1.6
+  razorpay_flutter: ^1.4.7
   share_plus: ^13.3.1
   url_launcher: ^6.3.3
   video_player: ^2.14.1

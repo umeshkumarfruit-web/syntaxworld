@@ -1,7 +1,7 @@
 # Phase 9: Finance & branch-wise payments (implementation plan)
 
 > **Status: approved (2026-11-23).** Decisions D1–D5: suggested options. D6: test keys baad mein (tab tak Razorpay mock).
-> Progress: **M1 ho gaya** (`M1_PAYMENT_GATEWAY_ACCOUNTS.md`), **M2 ho gaya** (`M2_ONLINE_PAYMENTS.md`). Agla: M3 student app Pay Fees.
+> Progress: **M1 ho gaya** (`M1_PAYMENT_GATEWAY_ACCOUNTS.md`), **M2 ho gaya** (`M2_ONLINE_PAYMENTS.md`), **M3 ho gaya** (`M3_STUDENT_APP_PAY_FEES.md`). Agla: M4 branch fee structures + late fee.
 > Note (M2): Payment row order ke waqt nahi, **capture hone par** banta hai. Pending attempts `gateway_orders` table mein rehte hain, isliye payments list/report mein adhoore payments nahi aate.
 > Date: 2026-11-23 · Base commit: `d0608fe`
 

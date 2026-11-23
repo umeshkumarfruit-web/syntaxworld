@@ -20,6 +20,7 @@ import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/student_fees/presentation/fees_screen.dart';
+import '../features/student_fees/presentation/pay_fees_screen.dart';
 import '../features/support/presentation/support_screen.dart';
 import '../features/trainer/presentation/trainer_attendance_screens.dart';
 import '../features/trainer/presentation/trainer_batches_screens.dart';
@@ -112,6 +113,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       page('/courses/:id', (s) => CourseDetailScreen(courseId: s.pathParameters['id']!)),
       page('/admission-requests', (_) => const AdmissionRequestsScreen()),
       page('/fees', (_) => const FeesScreen()),
+      page('/fees/pay/:id', (s) => PayFeesScreen(accountId: s.pathParameters['id']!)),
       page('/timetable', (_) => const TimetableScreen()),
       page('/my-batch', (_) => const MyBatchScreen()),
       page('/notifications', (_) => const NotificationsScreen()),

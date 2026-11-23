@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
 import type { AccessContext } from '../access/access-context';
 import { assertBranchInScope, branchIdsWhere } from '../access/scope';
 import { AuditService } from '../audit/audit.service';
@@ -165,6 +167,7 @@ const ACCOUNT_DETAIL_SELECT = {
       status: true,
       receivedAt: true,
       upiReference: true,
+      gatewayPayId: true,
       receipt: { select: { receiptNo: true } },
     },
     orderBy: { receivedAt: 'asc' },
@@ -192,6 +195,7 @@ function accountDetailView(a: AccountDetailRow, t: Date) {
       status: p.status,
       receivedAt: p.receivedAt,
       upiReference: p.upiReference,
+      gatewayPaymentId: p.gatewayPayId,
       receiptNo: p.receipt?.receiptNo ?? null,
     })),
   };
@@ -211,6 +215,7 @@ export class FeeAccountsService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly notify: NotificationsService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   // ------------------------------------------------------------------ create
@@ -829,7 +834,26 @@ export class FeeAccountsService {
       orderBy: { createdAt: 'asc' },
     });
     const t = today();
-    const accounts = rows.map((r) => accountDetailView(r, t));
+    // Phase 9: kis branch par online payment chalu hai (branch ka active Razorpay account)
+    const live = this.config.get('PAYMENTS_LIVE_ENABLED', { infer: true });
+    const ready = new Set(
+      (
+        await this.prisma.paymentGatewayAccount.findMany({
+          where: {
+            instituteId: ctx.instituteId,
+            branchId: { in: [...new Set(rows.map((r) => r.branch.id))] },
+            status: 'active',
+            env: { in: live ? ['test', 'live'] : ['test'] },
+          },
+          select: { branchId: true },
+        })
+      ).map((g) => g.branchId),
+    );
+    const accounts = rows.map((r) => ({
+      ...accountDetailView(r, t),
+      onlinePaymentAvailable:
+        ready.has(r.branch.id) && r.status === 'open' && r.balanceAmount.gt(0),
+    }));
     const totalBalance = rows.reduce((s, r) => s.add(r.balanceAmount), ZERO);
     return { totalBalance: fmt(totalBalance), accounts };
   }

@@ -27,6 +27,35 @@ class FeesRepository {
     await f.writeAsBytes(bytes, flush: true);
     return f;
   }
+
+  /// Server decides the branch account and checks the amount. [amount] null = next installment.
+  Future<CheckoutInfo> createOrder(String feeAccountId, {String? amount}) async {
+    final r = await _api.postJson(
+      '/finance/online-payments/orders',
+      body: {'feeAccountId': feeAccountId, 'amount': ?amount},
+    );
+    return CheckoutInfo.fromJson(r!['data'] as Json);
+  }
+
+  /// Sends the three Checkout values; the server checks the signature and asks Razorpay
+  Future<OnlineOrder> verify({required String orderId, required String paymentId, required String signature}) async {
+    final r = await _api.postJson(
+      '/finance/online-payments/verify',
+      body: {'razorpayOrderId': orderId, 'razorpayPaymentId': paymentId, 'razorpaySignature': signature},
+    );
+    return OnlineOrder.fromJson(r!['data'] as Json);
+  }
+
+  /// "Check status": the server asks Razorpay again
+  Future<OnlineOrder> checkStatus(String id) async {
+    final r = await _api.postJson('/finance/online-payments/$id/reconcile');
+    return OnlineOrder.fromJson(r!['data'] as Json);
+  }
+
+  Future<List<OnlineOrder>> recentOnlineOrders() async {
+    final j = await _api.getJson('/finance/online-payments', query: {'pageSize': 20});
+    return [for (final e in j['data'] as List) OnlineOrder.fromJson(e as Json)];
+  }
 }
 
 final feesRepositoryProvider = Provider<FeesRepository>((ref) {
@@ -35,3 +64,7 @@ final feesRepositoryProvider = Provider<FeesRepository>((ref) {
 });
 
 final myFeesProvider = FutureProvider.autoDispose<MyFees>((ref) => ref.watch(feesRepositoryProvider).myFees());
+
+final onlineOrdersProvider = FutureProvider.autoDispose<List<OnlineOrder>>(
+  (ref) => ref.watch(feesRepositoryProvider).recentOnlineOrders(),
+);

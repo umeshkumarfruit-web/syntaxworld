@@ -237,6 +237,12 @@ describe('Phase 9 M2: student online payments (e2e)', () => {
     const r = await order(stuB, { feeAccountId: accB }).expect(409);
     expect(r.body.error.code).toBe('PAYMENT_GATEWAY_NOT_CONFIGURED');
     expect(rzp.orders.size).toBe(before);
+
+    // app ko pehle se pata: kis account par "Pay online" dikhana hai
+    const feesB = await http(app).get('/api/v1/me/fees').set(auth(stuB)).expect(200);
+    expect(feesB.body.data.accounts[0].onlinePaymentAvailable).toBe(false);
+    const feesA = await http(app).get('/api/v1/me/fees').set(auth(stuA)).expect(200);
+    expect(feesA.body.data.accounts[0].onlinePaymentAvailable).toBe(true);
   });
 
   it('trainer is denied; staff and other students cannot order on someone else’s account', async () => {

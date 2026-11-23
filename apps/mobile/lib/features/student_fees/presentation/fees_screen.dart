@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -22,7 +23,10 @@ class FeesScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Fees and payments')),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(myFeesProvider.future),
+        onRefresh: () {
+          ref.invalidate(onlineOrdersProvider);
+          return ref.refresh(myFeesProvider.future);
+        },
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -84,6 +88,7 @@ class _FeesBody extends StatelessWidget {
           ),
         ),
         for (final a in f.accounts) ...[const SizedBox(height: 16), _AccountCard(a)],
+        const _PendingOnline(),
         const SectionHeader('Payment history'),
         if (payments.isEmpty)
           PaddedCard(
@@ -103,8 +108,11 @@ class _FeesBody extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Pay by cash or UPI at your branch office. Payments appear here once the branch records them. '
-                  'Online payment in the app is not available yet.',
+                  f.accounts.any((a) => a.onlinePaymentAvailable)
+                      ? 'Pay online with "Pay online", or by cash or UPI at your branch office. '
+                            'Branch payments appear here once the branch records them.'
+                      : 'Pay by cash or UPI at your branch office. Payments appear here once the branch records them. '
+                            'Online payment is not available for your branch yet.',
                   style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ),
@@ -189,6 +197,10 @@ class _AccountCard extends StatelessWidget {
               child: MoneyText(a.balanceAmount, weight: FontWeight.w700),
             ),
           ),
+          if (a.onlinePaymentAvailable) ...[
+            const SizedBox(height: 12),
+            AppButton(label: 'Pay online', icon: Icons.payment, onPressed: () => context.push('/fees/pay/${a.id}')),
+          ],
           if (a.installments.isNotEmpty) ...[
             const SizedBox(height: 10),
             const Text('Installments', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -286,6 +298,94 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
                     onPressed: _receipt,
                     icon: const Icon(Icons.picture_as_pdf_outlined),
                   ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Online attempts that are not settled yet (waiting / failed / under review), with "Check status"
+class _PendingOnline extends ConsumerWidget {
+  const _PendingOnline();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final orders = ref.watch(onlineOrdersProvider).value ?? const <OnlineOrder>[];
+    final pending = orders.where((o) => o.isPending).toList();
+    if (pending.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionHeader('Pending online payments'),
+        for (final o in pending) ...[_OnlineTile(o), const SizedBox(height: 8)],
+      ],
+    );
+  }
+}
+
+class _OnlineTile extends ConsumerStatefulWidget {
+  const _OnlineTile(this.o);
+
+  final OnlineOrder o;
+
+  @override
+  ConsumerState<_OnlineTile> createState() => _OnlineTileState();
+}
+
+class _OnlineTileState extends ConsumerState<_OnlineTile> {
+  bool _busy = false;
+
+  Future<void> _check() async {
+    setState(() => _busy = true);
+    try {
+      final n = await ref.read(feesRepositoryProvider).checkStatus(widget.o.id);
+      if (mounted) {
+        showSnack(context, n.isPaid ? 'Payment confirmed.' : 'Status: ${n.statusLabel}');
+      }
+    } catch (e) {
+      if (mounted) showSnack(context, ApiError.from(e).friendly, error: true);
+    } finally {
+      ref
+        ..invalidate(onlineOrdersProvider)
+        ..invalidate(myFeesProvider);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.o;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return PaddedCard(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    MoneyText(o.amount),
+                    const SizedBox(width: 8),
+                    Text(o.statusLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text('${_dt.format(o.createdAt)} · Online', style: TextStyle(fontSize: 13, color: muted)),
+                if (o.status == 'needs_review')
+                  Text(
+                    'Received. The branch office will adjust or refund it.',
+                    style: TextStyle(fontSize: 12, color: muted),
+                  )
+                else if (o.failureReason != null)
+                  Text(o.failureReason!, style: TextStyle(fontSize: 12, color: muted)),
+              ],
+            ),
+          ),
+          if (o.status != 'needs_review')
+            _busy
+                ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                : TextButton(onPressed: _check, child: const Text('Check status')),
         ],
       ),
     );
