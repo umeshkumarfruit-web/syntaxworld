@@ -14,6 +14,7 @@ import type {
 } from './auth.dto';
 import { MessageSender } from '../messaging/message-sender';
 import { nextStudentCode } from '../students/student-code';
+import { SESSION_REPLACED, SESSION_REPLACED_REASON } from './session-replaced';
 import { hashPassword, passwordProblems, verifyPassword } from './password';
 import { TokenService } from './token.service';
 
@@ -47,6 +48,7 @@ function identifierWhere(identifier: string): { email: string } | { phone: strin
 type RefreshOutcome =
   | { kind: 'ok'; userId: string; instituteId: string; sessionId: string; raw: string }
   | { kind: 'reuse'; sessionId: string; userId: string }
+  | { kind: 'replaced' }
   | { kind: 'invalid' };
 
 @Injectable()
@@ -172,6 +174,16 @@ export class AuthService implements OnModuleInit {
         });
         deviceId = d.id;
       }
+      // Ek id, ek mobile: mobile app (Student/Trainer) se login par is account ke baaki
+      // mobile sessions band. Admin web ke sessions (device nahi) par asar nahi.
+      let replacedSessions = 0;
+      if (dto.loginAs) {
+        const r = await tx.authSession.updateMany({
+          where: { userId: user.id, revokedAt: null, deviceId: { not: null } },
+          data: { revokedAt: now, revokedReason: SESSION_REPLACED_REASON },
+        });
+        replacedSessions = r.count;
+      }
       const s = await tx.authSession.create({
         data: {
           userId: user.id,
@@ -190,7 +202,9 @@ export class AuthService implements OnModuleInit {
           entityId: user.id,
           instituteId: user.instituteId,
           actorUserId: user.id,
-          after: { sessionId: s.id },
+          after: replacedSessions
+            ? { sessionId: s.id, replacedSessions }
+            : { sessionId: s.id },
           ip: meta.ip,
           requestId: meta.requestId,
         },
@@ -219,6 +233,7 @@ export class AuthService implements OnModuleInit {
             select: {
               id: true,
               revokedAt: true,
+              revokedReason: true,
               expiresAt: true,
               user: { select: { id: true, instituteId: true, status: true, deletedAt: true } },
             },
@@ -227,6 +242,7 @@ export class AuthService implements OnModuleInit {
       });
       if (!token) return { kind: 'invalid' };
       const s = token.session;
+      if (s.revokedAt && s.revokedReason === SESSION_REPLACED_REASON) return { kind: 'replaced' };
       if (token.usedAt) return { kind: 'reuse', sessionId: s.id, userId: s.user.id };
       if (s.revokedAt || s.expiresAt <= now || token.expiresAt <= now) return { kind: 'invalid' };
       if (s.user.status !== 'active' || s.user.deletedAt) return { kind: 'invalid' };
@@ -280,6 +296,7 @@ export class AuthService implements OnModuleInit {
         'TOKEN_REUSED',
       );
     }
+    if (outcome.kind === 'replaced') throw SESSION_REPLACED();
     if (outcome.kind === 'invalid') {
       throw ApiError.unauthenticated('Invalid or expired refresh token', 'INVALID_REFRESH_TOKEN');
     }

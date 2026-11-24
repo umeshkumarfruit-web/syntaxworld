@@ -269,6 +269,44 @@ describe('Auth (e2e)', () => {
         .expect(401);
     });
 
+    it('one account, one phone: app login on a new phone logs the old phone out', async () => {
+      const u = await createUser(prisma, world, 'student');
+      const appLogin = (deviceUid: string) =>
+        http(app)
+          .post('/api/v1/auth/login')
+          .send({
+            instituteSlug: world.slug,
+            identifier: u.email,
+            password: u.password,
+            loginAs: 'student',
+            device: { deviceUid, platform: 'android' },
+          })
+          .expect(200)
+          .then((r) => r.body.data as { accessToken: string; refreshToken: string });
+
+      const web = await login(app, world, u); // web login (no device) is not affected
+      const phone1 = await appLogin('phone-one-uid-0001');
+      await http(app).get(ME).set(bearer(phone1.accessToken)).expect(200);
+
+      const phone2 = await appLogin('phone-two-uid-0002');
+
+      const me = await http(app).get(ME).set(bearer(phone1.accessToken)).expect(401);
+      expect(me.body.error.code).toBe('SESSION_REPLACED');
+      const rf = await http(app)
+        .post('/api/v1/auth/refresh')
+        .send({ refreshToken: phone1.refreshToken })
+        .expect(401);
+      expect(rf.body.error.code).toBe('SESSION_REPLACED');
+
+      await http(app).get(ME).set(bearer(phone2.accessToken)).expect(200);
+      await http(app).get(ME).set(bearer(web.accessToken)).expect(200);
+      const audit = await prisma.auditLog.findFirst({
+        where: { actorUserId: u.id, action: 'auth.login' },
+        orderBy: { id: 'desc' },
+      });
+      expect(audit?.afterValue).toMatchObject({ replacedSessions: 1 });
+    });
+
     it('logout-all ends every device', async () => {
       const u = await createUser(prisma, world, 'student');
       const phone = await login(app, world, u);

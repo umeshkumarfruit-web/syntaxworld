@@ -25,7 +25,8 @@ class ApiClient {
   final Dio dio;
   final Dio _refreshDio;
   final TokenStore tokens;
-  void Function()? onSessionExpired;
+  /// [code] = server ka error code, jaise SESSION_REPLACED (doosre mobile par login)
+  void Function(String? code)? onSessionExpired;
 
   Future<bool>? _refreshing;
 
@@ -78,9 +79,17 @@ class ApiClient {
       // network fail par logout nahi; sirf jab server ne token mana kiya
       if (code == 401 || code == 403 || code == 400) {
         await tokens.clear();
-        onSessionExpired?.call();
+        onSessionExpired?.call(_errorCode(e.response?.data));
       }
       return false;
     }
+  }
+
+  static String? _errorCode(Object? body) {
+    if (body is Map && body['error'] is Map) {
+      final c = (body['error'] as Map)['code'];
+      if (c is String) return c;
+    }
+    return null;
   }
 }

@@ -630,14 +630,16 @@ model Device {
 /// One login = one session. Refresh tokens rotate inside it; reuse of a
 /// used token revokes the whole session.
 model AuthSession {
-  id        String    @id @default(uuid(7)) @db.Uuid
-  userId    String    @map("user_id") @db.Uuid
-  deviceId  String?   @map("device_id") @db.Uuid
-  ip        String?   @db.Inet
-  userAgent String?   @map("user_agent") @db.VarChar(400)
-  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  deviceId      String?   @map("device_id") @db.Uuid
+  ip            String?   @db.Inet
+  userAgent     String?   @map("user_agent") @db.VarChar(400)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(6)
+  /// Kyun band hua: "new_device_login" = same account doosre mobile par login (ek id, ek mobile)
+  revokedReason String?   @map("revoked_reason") @db.VarChar(40)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
   device        Device?        @relation(fields: [deviceId], references: [id], onDelete: Restrict)

@@ -5,6 +5,7 @@ import { AccessService } from '../../access/access.service';
 import { ApiError } from '../../common/api-error';
 import { IS_PUBLIC } from '../../common/decorators';
 import { PrismaService } from '../../database/prisma.service';
+import { SESSION_REPLACED, SESSION_REPLACED_REASON } from '../session-replaced';
 import { TokenService } from '../token.service';
 
 /**
@@ -51,8 +52,14 @@ export class JwtAuthGuard implements CanActivate {
       },
       select: { id: true },
     });
-    if (!session)
+    if (!session) {
+      const ended = await this.prisma.authSession.findFirst({
+        where: { id: payload.sid, userId: payload.sub },
+        select: { revokedReason: true },
+      });
+      if (ended?.revokedReason === SESSION_REPLACED_REASON) throw SESSION_REPLACED();
       throw ApiError.unauthenticated('Session has ended. Please log in again.', 'SESSION_REVOKED');
+    }
 
     const ctx = await this.access.load(payload.sub, payload.inst, payload.sid);
     if (!ctx) throw ApiError.unauthenticated('Account is not active');

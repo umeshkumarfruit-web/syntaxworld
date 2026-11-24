@@ -91,10 +91,30 @@ void main() {
         baseUrl: 'http://test',
         tokens: tokens,
         adapter: adapter,
-        onSessionExpired: () => expired = true,
+        onSessionExpired: (_) => expired = true,
       );
       await expectLater(api.dio.get<void>('/me/fees'), throwsA(anything));
       expect(expired, isTrue);
+      expect(await tokens.refreshToken, isNull);
+    });
+
+    test('logged in on another phone: server code SESSION_REPLACED reaches the app', () async {
+      String? code;
+      final adapter = FakeAdapter(
+        (o) => o.path == '/auth/refresh'
+            ? (status: 401, body: apiError('SESSION_REPLACED', 'other device', 401))
+            : (status: 401, body: apiError('SESSION_REPLACED', 'other device', 401)),
+      );
+      final tokens = TokenStore();
+      await tokens.save(_access1, _refresh1);
+      final api = ApiClient(
+        baseUrl: 'http://test',
+        tokens: tokens,
+        adapter: adapter,
+        onSessionExpired: (c) => code = c,
+      );
+      await expectLater(api.dio.get<void>('/me/fees'), throwsA(anything));
+      expect(code, 'SESSION_REPLACED');
       expect(await tokens.refreshToken, isNull);
     });
 
