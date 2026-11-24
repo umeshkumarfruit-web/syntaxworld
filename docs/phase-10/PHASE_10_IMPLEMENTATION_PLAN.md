@@ -1,225 +1,201 @@
-# Phase 10: Notifications, analytics & reports (inspection report + plan)
+# Phase 10: Notifications, announcements, analytics, reports, salary, audit, backup
 
-> **Status: decisions ho gaye (2026-11-23), Phase 9 poora hone ke baad shuru hoga.**
-> D0: pehle Phase 9 (M2–M11). D1: `@nestjs/schedule` haan. D3: `exceljs` haan. D4: salary manage = SA + accountant, BA sirf apni branch ka read. D5: roz 02:00 backup task ✅ register ho gaya (`scripts/register-backup-task.ps1`).
-> Date: 2026-11-23
+> **Version 2 – inspection report + plan (2026-11-24). Status: approval ka intezaar. Koi code change nahi hua.**
+> Version 1 (2026-11-23) git history mein hai. Is version mein actual code dobara check kiya gaya; v1 ki kuch baatein ab sahi nahi thi (section 2.9 dekho).
 >
-> **Decision D2 (user, 2026-11-23): Firebase/FCM use NAHI hoga.** Notifications sirf PostgreSQL mein (in-app).
-> Iska matlab: app band ho toh phone par push alert nahi aayega; app kholne par / foreground mein
-> unread count refresh (polling) se notification dikhega. Plan ke FCM, push token, push retry aur
-> `firebase_messaging` wale hisse plan se hata diye gaye hain (section 3.1 aur 6 updated).
-> D6 done: Branch Admin `rohitsyntaxworld@gmail.com` (BR01) ban gaya.
+> Pehle ke decisions (v1, user ne diye) jo abhi bhi lagu hain, jab tak aap badlein nahi:
+> **D1** `@nestjs/schedule` haan · **D2** Firebase/FCM nahi (sirf PostgreSQL in-app) · **D3** `exceljs` haan · **D4** salary manage = SA + accountant, BA sirf apni branch ka read · **D5** roz 02:00 backup task (register ho chuka, chal raha hai).
 
 ---
 
-## 0. Sabse pehle: Phase 9 abhi adhoora hai ⚠️
+## 1. Phase 1–9 ki asli sthiti (code + git se check kiya)
 
-| Phase 9 module | Status |
-|---|---|
-| M1 Branch payment gateway accounts | ✅ Bana + tested (commit nahi hua) |
-| M2 Online payments (order, verify, webhook, reconcile) | ❌ Baaki |
-| M3 Student app Pay Fees | ❌ Baaki |
-| M4 Branch fee structures, late fee | ❌ Baaki |
-| M5 Coupons / scholarships | ❌ Baaki |
-| M6 Payment corrections + gateway refunds | ❌ Baaki |
-| M7 Receipt upgrades + verification | ❌ Baaki |
-| M8 Expense approval | ❌ Baaki |
-| M9 **Salary** | ❌ Baaki ← Phase 10 section 7 se overlap |
-| M10 Finance dashboards | ❌ Baaki ← Phase 10 analytics/finance reports se overlap |
-| M11 Phase 9 docs | Partial |
-
-Aapke Phase 9 niyam ke hisaab se *"Phase 10 se pehle explicit approval"* chahiye tha. Isliye ye decision aapka hai (**D0**, neeche dekho). Phase 10 ke finance reports sirf wahi data dikha sakte hain jo abhi hai: cash/UPI payments, refunds, expenses aur discounts. Online payments aur salary tab tak khaali rahenge jab tak M2 aur M9 nahi bante.
-
----
-
-## 1. Kya pehle se bana hai (reuse hoga, dobara nahi banega)
-
-### Notifications
-| Feature | Kahan | Status |
+| Phase | Kya hai | Status |
 |---|---|---|
-| In-app notification table | `notifications` (userId, type, title, body, data, readAt) | ✅ |
-| List, unread count, mark read, mark all read | `GET /me/notifications`, `/me/notifications/unread-count`, `POST /me/notifications/:id/read`, `/read-all` | ✅ |
-| Preferences (channel × category) | `notification_preferences`, `GET/PUT /me/notification-preferences` | ✅ (sirf `in_app` par lagu hota hai) |
-| Sender helpers | `NotificationsService.notifyUsers / notifyRoles` (opt-out respect karte hain) | ✅ |
-| Triggers (18 jagah) | Announcement publish, LMS (material, assignment, test, result, grading, certificate), attendance correction, admission request → BA/SA, discount/void → SA | ✅ |
-| Mobile: notification centre | `features/notifications` (Student + Trainer) | ✅ |
-| Admin: notifications page + unread badge | `/notifications` | ✅ |
-| Push tokens table | `push_tokens` (provider `fcm`) | ⚠️ Sirf table hai. Register API nahi, sender nahi |
-| FCM / Firebase | backend aur Flutter dono mein | ❌ Kuch nahi |
+| 1–3 | Architecture, DB schema, auth (JWT + refresh rotation), roles/permissions, multi-branch scope, backup scripts | ✅ |
+| 4 | Fees, EMI, discounts, payments, refunds, cash closing, Super Admin panel | ✅ |
+| 5 | Branch Admin panel | ✅ |
+| 6 | Student app | ✅ |
+| 7 | Trainer app | ✅ |
+| 8 | LMS (lessons, materials, question bank, tests/quizzes, assignments, progress, certificates) | ✅ |
+| 9 | M1 gateway accounts ✅ · M2 online payments ✅ · M3 student Pay Fees ✅ · M3b online admission ✅ | Partial |
+| 9 | M4 branch fee structures/late fee · M5 coupons · M6 gateway refunds/corrections · M7 receipt upgrades · M8 expense approval · M9 salary · M10 finance dashboards · M11 docs | ❌ Baaki |
+| Extra (24 Nov, commit nahi hua) | Ek account ek mobile (single-device login), Lectures (class + recording), trainer content auto-publish | Bana + tested, **uncommitted** |
 
-### Announcements
+**Test baseline (aaj chalaye):** backend e2e 174/174, unit 35/35; mobile 59/59, `flutter analyze` clean. **Admin web mein koi automated test nahi hai** (na Jest, na Playwright).
+
+---
+
+## 2. Har area: kya hai, kya nahi
+
+### 2.1 Notifications
 | Feature | Status |
 |---|---|
-| Scope: institute / branch / batch; audience: all / students / staff | ✅ |
-| Schedule (`publishAt`, max 90 din aage) | ✅ |
-| BA sirf apni branch, SA institute-wide | ✅ |
-| Student/trainer feed `GET /me/announcements` | ✅ |
-| Publish par notification | ⚠️ **Sirf turant publish hone par.** Scheduled announcement ka time aane par notification nahi jaata (koi scheduler nahi hai) |
-| Expiry date, status (draft/archived), "important" flag, read status | ❌ |
-| SA ka **chuni hui kai branches** ko bhejna | ❌ (ya poora institute, ya ek branch) |
-| Audience sirf trainers (staff mein BA/accountant bhi aate hain) | ❌ |
+| `notifications` table, list / unread count / mark read / read all (`/me/notifications...`) | ✅ |
+| Preferences (`notification_preferences`, channel × category), `notifyUsers` opt-out respect karta hai | ✅ (sirf `in_app` use hota hai) |
+| Mobile notification centre (Student + Trainer), admin `/notifications` page + badge | ✅ |
+| Triggers mile (code mein): payment received, discount/refund approval pending (SA), online payment needs review (SA/BA), admission request new/approved/rejected, attendance correction request/approved/rejected, new assignment, assignment graded, test result, certificate, material/lesson published, announcement publish, **lecture scheduled, recording available** | ✅ |
+| Fee due / overdue reminders, upcoming test/class reminders, scheduled announcement notification | ❌ (koi scheduler nahi) |
+| Trainer: batch assigned, submission received, timetable change | ❌ |
+| BA/SA: new student registration, pending fee alert, security events (account locked, token reuse), branch performance | ❌ |
+| Templates (ek jagah), delivery log, failure log | ❌ (title/body har service mein alag likha hai) |
+| `notifications` par `institute_id` / `branch_id` / template key | ❌ |
+| Mobile unread badge auto-refresh | ❌ Sirf screen refresh par. Koi polling nahi |
+| `push_tokens` table | Hai, lekin koi API/sender nahi. D2 ke hisaab se use nahi hoga |
 
-### Analytics (`/reports/*`)
-| Endpoint | Kya deta hai | Status |
-|---|---|---|
-| `GET /reports/overview` | Branches, students, employees, courses, batches, today's attendance | ✅ |
-| `GET /reports/trends` | Monthly attendance %, admissions, enrollments, collection | ✅ |
-| `GET /reports/branches` | Branch-wise students, enrollments, admissions, trainers, collected, pending | ✅ |
-| `GET /reports/finance` | Collected, refunded, net, voided, pending, overdue, by mode, by branch, monthly | ✅ |
-| `GET /reports/academic` | Course-wise enrollments, batch data | ✅ |
-| `GET /lms/reports/summary`, `/courses` | Learning reports | ✅ (Phase 8) |
-| Admin pages: Dashboard, Reports, Financial overview, Learning | ✅ Charts real API se |
-| Batch-wise distribution, trainer strength per branch on dashboard, activity summary, course/batch filters | ⚠️ Partial |
-
-### Reports / export
-- Admin mein **CSV export sirf current page ka** hai (browser side, `lib/csv.ts`).
-- Server-side report generation, PDF report, Excel (.xlsx): ❌ Koi library nahi hai. Receipt PDF ke liye ek chhota custom PDF generator hai (sirf text).
-
-### Salary
-- `salary_records` table + `salary.read/manage` permissions + staff `monthlySalary` (sirf SA dekh sakta hai). **API/UI nahi hai.** (Phase 9 M9)
-
-### Audit & activity
+### 2.2 Announcements
 | Feature | Status |
 |---|---|
-| `audit_logs` append-only (DB trigger), secret keys scrub hote hain | ✅ |
-| ~75 action types (auth, students, staff, roles, fees, payments, attendance, LMS, gateway...) | ✅ |
-| `activity_logs` (login, failed login, logout, token reuse) | ✅ |
-| `GET /audit-logs` + admin "Admin activity" page | ✅ |
-| Gaps: admin ka student edit, staff update, batch/course update, enrollment change, branch update, refund approve/reject/paid ke alag actions, fee plan update | ⚠️ Har ek code mein verify karke bharna hai |
-| `module` field, security-event alerts SA ko | ❌ |
+| Scope institute / branch / batch; audience all / students / staff; `publishAt` (schedule) | ✅ |
+| BA sirf apni branch; SA poora institute; feed `GET /me/announcements` | ✅ |
+| Publish par notification | ⚠️ Sirf turant publish par. Scheduled ka time aane par nahi jaata |
+| Expiry, status (draft/published/archived), important flag, read status, read count | ❌ |
+| SA ka kai chuni hui branches ko bhejna; audience "sirf trainers" | ❌ |
 
-### Backup
-- `scripts/backup-db.ps1` (pg_dump custom format, verify, keep 14) aur `restore-db.ps1` (hamesha NAYE DB mein, kabhi overwrite nahi) ✅. Docs: `docs/phase-3/10-backup-restore.md` ✅
-- Scheduled backup, backup history/status, failure log, encrypted/offsite copy: ❌
+### 2.3 Analytics (`/reports/*`)
+| Endpoint | Status |
+|---|---|
+| `overview`, `trends` (monthly), `branches` (branch-wise), `finance`, `academic`; BA hamesha apni branch (`branchIds(ctx)`) | ✅ Real data |
+| `/lms/reports/*` (Phase 8) | ✅ |
+| Batch-wise distribution, trainer strength per branch, activity summary, course/batch filters, online vs offline collection split | ⚠️ / ❌ |
 
-### Scheduler
-- Backend mein koi cron/queue library nahi hai (`@nestjs/schedule`, BullMQ: kuch nahi). Isliye fee due reminders, upcoming class reminders, scheduled announcement notifications aur push retry abhi possible nahi hain.
+### 2.4 Reports + export
+- Admin mein CSV export **sirf current page ka, browser side** (attendance, expenses, finance, learning, reports, staff attendance, admissions).
+- Server-side report catalog, full export, Excel (.xlsx), PDF report: ❌. Receipt ke liye ek chhota custom PDF generator hai (sirf text).
 
----
+### 2.5 Salary
+- `salary_records` table (gross, deductions, net, status `draft|paid`), `StaffProfile.monthlySalary`, permissions `salary.read/manage`. Staff screen par salary sirf SA dekh/badal sakta hai.
+- **Salary records ka koi API ya UI nahi** (Phase 9 M9 baaki).
 
-## 2. Inspection mein mile issues (sirf report kiye, kuch badla nahi)
+### 2.6 Audit & activity
+- `audit_logs` append-only (DB trigger), secrets scrub, ~85 action types. `activity_logs` (login, failed login, logout, token reuse). `GET /audit-logs` + admin "Activity" page.
+- Check kiya: student, staff, batch, course, branch, fee plan ke **update** functions sab audit likhte hain; enrollment status aur refund approve/reject/paid template string se log hote hain. ✅
+- Kami: `module` column/filter nahi, login events admin page par audit ke saath nahi dikhte, `report.exported` aur `salary.*` actions nahi (kyunki features nahi), security alerts SA ko nahi jaate, audit CSV export nahi.
 
-1. **Latent branch-leak risk:** `notifyRoles(branchId)` filter `branchId = X OR branchId IS NULL` use karta hai. Students ka role `branchId = NULL` ke saath save hota hai. Abhi ye function sirf SA/BA ke liye use hota hai, isliye **aaj koi leak nahi hai**. Lekin agar kal koi `roles: ['student']` ke saath branch notification bhejega, to wo saari branches ke students tak pahunchega. Fix: student/trainer ke liye branch home-branch/batch se resolve ho, aur ek test bhi likhenge.
-2. Scheduled announcements ka notification kabhi nahi jaata (upar dekho).
-3. `notifications` table par `institute_id` / `branch_id` nahi hai. Isolation abhi `user_id` se hai, jo sahi hai, lekin delivery logs aur admin reports ke liye ye columns chahiye.
-4. Branch Admin account abhi dev DB mein nahi hai (password policy: min 10 characters). Aapse naya password chahiye.
+### 2.7 Backup
+- `scripts/backup-db.ps1` (pg_dump, verify, keep 14), `restore-db.ps1` (hamesha naye DB mein), docs `docs/phase-3/10-backup-restore.md` ✅
+- Windows task **`SyntaxWorld-DB-Backup`** registered, aaj 10:34 chala, result 0, agla 25 Nov 02:00 ✅. `database/backups/backup-task.log` (plain text) bhi ban raha hai.
+- Machine-readable history, admin mein backup status, failure alert, encrypted offsite copy: ❌
 
----
+### 2.8 Security / isolation
+- Har route server-side permission + branch scope ✅. Tenant (institute) isolation ✅. Throttle 21 controllers par ✅.
+- ⚠️ **Latent leak risk (v1 wala, abhi bhi hai):** `notifyRoles(branchId)` filter `branchId = X OR branchId IS NULL` hai, aur students ke role `branchId = NULL` ke saath save hote hain. **Aaj koi leak nahi**, kyunki saare 6 callers sirf `super_admin` / `branch_admin` ko bhejte hain. Lekin koi bhi aage `roles: ['student']` ke saath branch notification bheje to wo saari branches ke students tak jaayega. Phase 10 ke pehle step mein fix + test.
 
-## 3. Phase 10 architecture plan
-
-### 3.1 Notifications
-- **Templates (code mein, English):** `fee.due_soon`, `fee.overdue`, `payment.success`, `receipt.ready`, `announcement.new`, `course.new`, `material.new`, `assignment.new`, `test.upcoming`, `result.published`, `attendance.marked`, `batch.timetable_changed`, `holiday.new`, `trainer.batch_assigned`, `class.upcoming`, `submission.received`, `admission.new`, `fee.pending_alert`, `security.alert`... Ek jagah, typed variables ke saath. DB templates nahi: English-only fixed text zyada safe hai, aur admin galti se kisi dusri bhasha ka text nahi daal payega.
-- **Delivery (sirf PostgreSQL, D2):** `NotificationDispatcher`. Har trigger ka ek `notification_events` record banega (template, audience, branch, recipient count, skipped-by-preference count, status). Isse delivery log aur failures dikhenge. Insert fail ho to transaction rollback hota hai, aur scheduler jobs ke failure `scheduled_job_runs` mein jaate hain. **Koi FCM/Firebase nahi, koi push token nahi.**
-- **Mobile/admin refresh:** app foreground mein aaye, ya har 60 second par, `unread-count` poll hoga (existing endpoint). Halka sa `GET /me/notifications?since=` jodenge.
-- **Preferences:** existing table, sirf `in_app` channel. Categories mein `finance`, `system` jodenge.
-- **Isolation:** recipients hamesha server par resolve honge (role + branch + batch membership). Naya helper `resolveRecipients({ branchIds, audience, batchIds })` jo students ko enrollment/home branch se aur trainers ko assignment/branch se resolve karega. Har trigger ke liye isolation test.
-- **Scheduler:** `@nestjs/schedule` (in-process cron). Jobs:
-  - har 5 min: due scheduled announcements → notify
-  - roz 9:00 IST: fee due in 3 din / overdue reminders (ek installment par ek din mein max ek)
-  - har 15 min: aane wali classes (Lecture `scheduledAt` 60 min mein) → trainer + students
-  - Ek DB lock (`pg_try_advisory_lock`) taaki do server instance ek job dobara na chalayein.
-
-### 3.2 Announcements (existing module extend)
-- Naye columns: `expiresAt`, `status` (draft/published/archived), `isImportant`, `branchIds[]` (SA multi-branch; naya scope `branches`), audience `trainers` jodna.
-- `announcement_reads` (userId, announcementId, readAt). Feed mein `read` flag, aur admin ko read count.
-- Expired announcements feed mein nahi dikhte. Archived sirf admin ko dikhte hain.
-
-### 3.3 Analytics
-- Existing `/reports/*` extend karenge, naye endpoints kam se kam. Additions: batch-wise distribution, course-wise per branch, trainer strength, activity summary (audit counts by module), filters `courseId`, `batchId`.
-- BA ko hamesha sirf assigned branch (existing `branchIds(ctx)` helper).
-
-### 3.4 Reports + export
-- Naya `ReportsExportModule`: catalog of reports (student admissions, active/inactive, course-wise, batch-wise, student attendance, fee status, LMS performance, trainer details/batches/attendance/activity, daily/monthly/batch/student attendance, branch summary, daily/monthly collection, pending fees, payment method, refunds, expenses, branch financial summary).
-- `GET /reports/catalog`, `GET /reports/run/:key?filters&page` (JSON, paginated), `GET /reports/export/:key?format=csv|xlsx|pdf&filters`.
-- Server-side generation, wahi permission + branch scope jo JSON report mein. Export row limit (50,000). Rate limit (10/min/user). Export audit log (`report.exported`).
-- **Excel:** `exceljs` library (D3). **PDF:** existing custom PDF generator extend (table, multi-page, landscape). Koi naya PDF dependency nahi.
-- Finance reports **Phase 9 ke tables se padhte hain**, finance logic dobara nahi likhenge.
-
-### 3.5 Salary (D0/D4 par depend)
-- Phase 9 M9 ka plan hi use hoga: `salary_records` + `salary_adjustments`, monthly generate (staff `monthlySalary` se draft), adjust, approve, mark paid (mode/reference), history, reports, branch-wise + consolidated overview.
-- **Data fake nahi:** draft sirf asli staff ke monthly salary se banega.
-
-### 3.6 Audit
-- `audit_logs` par `module` column (action prefix se backfill) + gaps bharna (section 1 ki list).
-- Login/logout: `activity_logs` already hai. Admin activity page par dono ek saath dikhenge (merged view, read-only).
-- Security alerts → SA notification: account locked, refresh token reuse, gateway account change, role/permission change.
-- Audit export (CSV) sirf `audit.read` wale ko.
-
-### 3.7 Backup foundation
-- `backup-db.ps1` mein log file (`database\backups\backup-history.jsonl`: start, end, size, status, error) + exit code.
-- `scripts\register-backup-task.ps1`: **Windows Task Scheduler** mein roz raat 2 baje backup ka task (aapke confirm karne par hi chalega).
-- Admin panel: `GET /system/backups` (sirf SA, `system.backups.read`). History file padhta hai: last backup kab hua, size, status, failure. **Restore UI se nahi hoga**, sirf documented manual `restore-db.ps1` (naye DB mein).
-- Optional encrypted copy (7-Zip AES) offsite folder mein. Ye docs mein rahega.
+### 2.9 v1 plan mein jo galat / purana tha
+- v1 ne kaha tha audit mein student/staff/batch/course/branch update, enrollment change, refund approve/reject/paid, fee plan update ke gaps hain. **Code check karne par ye sab log ho rahe hain.** Ye kaam plan se hata diya.
+- v1 ke time M2/M3 baaki the. Ab ho gaye, isliye online payments ka data finance reports mein aa sakta hai.
+- Lectures ab hain, isliye "upcoming class reminder" ab possible hai.
 
 ---
 
-## 4. Database changes (sirf additive migration)
+## 3. Phase 10 plan (sirf jo nahi hai wahi banega)
+
+### 3.1 Notification foundation
+- **Recipient resolver** (`resolveRecipients`): students ko enrollment/home branch se, trainers ko active assignment se, BA ko role branch se resolve karega. `notifyRoles` ka leak risk isi se fix hoga. Har trigger ke liye isolation test.
+- **Templates in code** (English, typed variables): `fee.due_soon`, `fee.overdue`, `payment.success`, `announcement.new`, `material.new`, `assignment.new`, `test.upcoming`, `result.published`, `attendance.marked`, `batch.timetable_changed`, `holiday.new`, `trainer.batch_assigned`, `class.upcoming`, `submission.received`, `admission.new`, `student.registered`, `fee.pending_alert`, `security.alert`. Maujooda triggers dheere-dheere templates par shift honge, text same rahega.
+- **Delivery log:** naya `notification_events` table (template, branch, audience, recipients, skipped by preference, status, error).
+- **D2 (Firebase nahi):** push nahi. Mobile mein foreground + har 60 sec unread poll. Channel ka design aisa rakhenge ki baad mein FCM jodna ho to sirf ek naya sender likhna pade, baaki code na badle.
+
+### 3.2 Scheduler (`@nestjs/schedule`, D1)
+- Har 5 min: due scheduled announcements → notify.
+- Roz 09:00 IST: fee installment 3 din mein due / overdue → student (ek installment par din mein max ek); BA ko daily pending fee summary.
+- Har 15 min: 60 min mein shuru hone wali lecture/test → trainer + students.
+- `pg_try_advisory_lock` taaki ek job do baar na chale; har run `scheduled_job_runs` mein.
+
+### 3.3 Announcements upgrade
+- `status`, `expires_at`, `is_important`, `branch_ids[]` (SA multi-branch), audience `trainers`, `announcement_reads` + read count. Expired feed mein nahi, archived sirf admin ko.
+
+### 3.4 Analytics additions
+- Existing `/reports/*` hi extend: batch-wise distribution, course-wise per branch, trainer strength, activity summary (audit counts by module), online vs offline collection, `courseId` / `batchId` filters. Koi fake/hardcoded number nahi.
+
+### 3.5 Reports centre + export
+- `GET /reports/catalog`, `GET /reports/run/:key` (JSON, paginated), `GET /reports/export/:key?format=csv|xlsx|pdf`.
+- Reports: student admissions, active/inactive, course-wise, batch-wise, student attendance, fee status, LMS performance; trainer details / batches / courses / attendance / activity; daily / monthly / batch / student attendance, branch summary; daily / monthly collection, pending fees, payment method, refunds, expenses, branch financial summary.
+- Wahi permission + branch scope jo JSON mein. Max 50,000 rows, rate limit 10/min/user, har export audit (`report.exported`). Excel = `exceljs` (D3); PDF = existing generator extend (table, multi-page). Finance reports Phase 9 tables se padhenge, finance logic dobara nahi.
+
+### 3.6 Salary (= Phase 9 M9, D4)
+- Monthly generate (asli staff ke `monthlySalary` se draft), adjustments (allowance/deduction, reason), approve, mark paid (mode, reference, date), cancel, history, branch-wise + consolidated overview, salary reports.
+- SA + accountant manage; BA sirf apni branch read (D4). Salary amounts sirf `salary.read` walon ko, staff ko sirf apni payslip (optional, aap batao).
+- **Fake data nahi.**
+
+### 3.7 Audit
+- `audit_logs.module` column (action prefix se backfill), module filter, login events + audit merged read-only view, audit CSV export (sirf `audit.read`), security alerts → SA notification (account locked, token reuse, gateway account change, role change).
+
+### 3.8 Backup foundation
+- `backup-db.ps1` mein `backup-history.jsonl` (start, end, size, status, error) + exit code.
+- `GET /system/backups` (sirf SA): last backup, size, status, failures. Failure par SA notification. **Restore UI se nahi**, sirf documented manual `restore-db.ps1` (naye DB mein).
+- Optional: encrypted offsite copy (docs mein steps).
+
+---
+
+## 4. Database changes (sirf additive migration, koi reset/drop nahi)
 | Change | Kyun |
 |---|---|
-| `notifications`: + `institute_id`, `branch_id?`, `template_key?`, `priority` | Isolation, reports, templates |
-| New `notification_events` (templateKey, branchId?, audience, recipients, skippedByPreference, status, error) | Delivery logs (Postgres only) |
+| `notifications` + `institute_id`, `branch_id?`, `template_key?` | Isolation, logs |
+| New `notification_events` | Delivery log |
 | `NotificationCategory` + `finance`, `system`; `NotificationType` + naye types | Naye triggers |
-| `announcements`: + `status`, `expires_at`, `is_important`, `branch_ids uuid[]`; `AnnouncementScope` + `branches`; `AnnouncementAudience` + `trainers` | Announcements requirement |
+| `announcements` + `status`, `expires_at`, `is_important`, `branch_ids uuid[]`; scope `branches`; audience `trainers` | Announcements |
 | New `announcement_reads` | Read status |
-| New `scheduled_job_runs` (job, startedAt, finishedAt, status, processed, error) | Scheduler monitoring |
-| `audit_logs`: + `module` | Filter/report |
-| Salary (agar Phase 10 mein): `salary_records` + columns, new `salary_adjustments`, `SalaryStatus` + `approved`, `cancelled` | Salary |
+| New `scheduled_job_runs` | Scheduler monitoring |
+| `audit_logs` + `module` | Filter, reports |
+| `salary_records` + `allowances`, `payment_mode`, `reference`, `paid_by`, `notes`; new `salary_adjustments`; `SalaryStatus` + `approved`, `cancelled` | Salary |
 
-Migration se pehle backup, `--create-only`, SQL review, phir dev + test DB par apply. **Koi reset/drop nahi.**
+Migration se pehle backup, `--create-only`, SQL review, phir dev + test DB par apply.
 
-## 5. Backend APIs (naye)
+## 5. Naye / badle APIs
 | Method | Path | Kaun |
 |---|---|---|
-| GET | `/notifications/events?template&status&from&to` | SA (sab branches), BA (apni branch), `notifications.logs.read` |
+| GET | `/notifications/events` | SA (sab), BA (apni branch) |
 | POST | `/me/announcements/:id/read` | Student, trainer |
-| GET | `/announcements/:id/reads` | Creator / SA / BA (scope) |
-| GET | `/reports/catalog`, `/reports/run/:key`, `/reports/export/:key` | Permission per report |
-| GET/POST/PATCH | `/finance/salaries...` (Phase 9 M9 plan) | `salary.read/manage` |
-| GET | `/system/backups` | SA |
-| GET | `/system/jobs` | SA |
-| Existing extend | `/announcements`, `/reports/overview|trends|branches|academic`, `/audit-logs` (`module` filter, export) | as now |
+| GET | `/announcements/:id/reads` | SA / BA (scope) |
+| GET | `/reports/catalog`, `/reports/run/:key`, `/reports/export/:key` | Har report ki apni permission |
+| GET/POST/PATCH | `/salaries`, `/salaries/generate`, `/salaries/:id/adjustments`, `/salaries/:id/approve`, `/salaries/:id/pay`, `/salaries/summary` | `salary.read` / `salary.manage` |
+| GET | `/system/backups`, `/system/jobs` | SA |
+| Extend | `/announcements`, `/reports/overview|trends|branches|academic|finance`, `/audit-logs` (module, export) | Jaise abhi |
 
-## 6. Mobile app changes (Student + Trainer, English only)
-- **Firebase nahi (D2).** Foreground / 60s polling se unread badge. Notification tap karne par sahi screen khulegi (`data.route`).
-- Notification centre (pehle se hai) + filters (category), announcement detail + read mark, "Important" badge, settings mein in-app preferences.
-- **APK size:** koi naya heavy package nahi. 30MB limit ke andar rahega (abhi 20.3MB).
-- Trainer: upcoming class, batch assigned, submission received notifications.
+## 6. Mobile (Student + Trainer, English only, APK 30 MB ke andar, koi heavy package nahi)
+- Unread badge: foreground + 60 sec poll; notification tap → sahi screen (`data.route`).
+- Notification centre mein category filter; announcement detail + read mark + "Important" badge; settings mein in-app preferences.
+- Trainer: batch assigned, submission received, upcoming class notifications.
 
-## 7. Admin panel changes
-- Notifications: notification events log page (SA/BA).
-- Announcements: status, expiry, important, multi-branch select (SA), trainers audience, read count.
-- Dashboard (SA/BA): batch-wise, course-wise, trainer strength, activity summary, filters.
-- **Reports centre:** catalog → filters (date range, branch (SA), course, batch, search) → preview table (paginated) → export CSV / Excel / PDF.
-- Salary pages (D0/D4).
-- Admin activity: module filter, login events, CSV export.
-- Settings → System: backups history, scheduled jobs status (SA only).
+## 7. Admin panel
+- Notification delivery log page; announcements form mein status, expiry, important, multi-branch (SA), trainers audience, read count.
+- Dashboard (SA/BA): batch-wise, course-wise, trainer strength, activity, filters.
+- **Reports centre:** catalog → filters (date, branch (SA), course, batch, search) → preview (paginated) → CSV / Excel / PDF.
+- Salary pages (list, generate, adjust, approve, pay, history, overview).
+- Activity page: module filter, login events, CSV export.
+- Settings → System: backup history, scheduled jobs (SA).
 
-## 8. Implementation order (har step ke baad tests + aapko update)
-1. Notification foundation: migration, recipient resolver (+ leak fix), templates, delivery log
-2. Scheduler + scheduled announcements + fee reminders + class reminders
-3. Mobile (Student + Trainer): polling badge, deep links, announcement reads, preferences
-5. Announcements upgrade (status, expiry, multi-branch, trainers, reads)
-6. Analytics additions
-7. Reports centre + CSV/XLSX/PDF export
-8. Salary (agar D0 mein Phase 10 chuna)
-9. Audit gaps + module + security alerts + activity view
-10. Backup history, Task Scheduler script, admin backup page
-11. Docs (Notifications, Announcements, Analytics API, Reports, Salary, Audit, Backup & Recovery, Environment, Testing)
+## 8. Order (har step ke baad tests + aapko update)
+1. Notification foundation (migration, resolver + leak fix, templates, delivery log)
+2. Scheduler + scheduled announcements + fee reminders + class/test reminders
+3. Mobile: polling badge, deep links, preferences
+4. Announcements upgrade
+5. Analytics additions
+6. Reports centre + CSV/XLSX/PDF
+7. Salary
+8. Audit module + security alerts + activity view + export
+9. Backup history + admin backup page
+10. Docs + final report
 
-**Tests:** 3 test branches (fixtures mein `branchC` jodenge, sirf test DB par). Notification create/deliver, role-based, branch isolation (har trigger), announcement visibility/expiry/scheduled, analytics numbers seed data se match, report permissions + branch scope + export formats, salary access, audit entries + no secrets, backup script (test DB par), tenant isolation. 
+## 9. Testing
+- Backend e2e: 3 branches (fixtures mein `branchC`, **sirf `*_test` DB par**). Notification create/deliver, role-based, branch isolation (har trigger), announcement visibility/expiry/schedule, analytics numbers seed se match, report permissions + branch scope + har format, salary access, audit entries + secrets na hon, scheduler jobs (time freeze), tenant isolation.
+- Backup script test DB par.
+- Mobile widget/unit tests. Admin web: abhi koi test framework nahi hai. Kya Phase 10 mein Playwright/Vitest jodna hai? (D9)
 
-**Phase 10 mein nahi banega:** white-label app, APK/AAB generation, signing, Play Console, package IDs, Razorpay ya Phase 9 payment architecture mein koi change.
+## 10. Docs
+Notifications, Announcements, Analytics API, Reports, Salary, Audit, Backup & Recovery, Environment, Testing. PowerShell commands ke saath, Hinglish explanation, UI English.
+
+## 11. Phase 10 mein nahi
+White-label app, APK/AAB generation, signing, Play Console, package IDs, Razorpay/Phase 9 payment architecture change, Phase 9 finance modules dobara banana.
 
 ---
 
-## 9. Aapke decisions chahiye
+## 12. Aapke decisions chahiye
 | # | Sawaal | Mera suggestion |
 |---|---|---|
-| **D0** | Phase 9 ke baaki modules (M2–M11) ka kya karein? | **Pehle Phase 9 poora karo**, phir Phase 10. Doosra option: Phase 9 pause karke Phase 10 karo, aur salary (M9) + finance dashboards (M10) Phase 10 mein le aao |
-| **D1** | Scheduler: backend ke andar `@nestjs/schedule` (naya dependency) | Haan |
-| **D2** | ~~FCM~~ | ✅ Decided: Firebase nahi, sirf PostgreSQL in-app |
-| **D3** | Excel export ke liye `exceljs` dependency | Haan. PDF existing generator se |
-| **D4** | Salary: Phase 9 mein tay hua tha "sirf SA + accountant". Phase 10 kehta hai "BA apni branch ka manage kare (permission ke saath)". Kya BA ko `salary.manage` dein? | BA ko sirf **read** apni branch ka; manage SA + accountant |
-| **D5** | Daily backup ke liye Windows Task Scheduler task register karein (raat 2 baje)? | Haan, aapke confirm karne par |
-| **D6** | Branch Admin (Rohit) | ✅ Done |
+| **D0** | Phase 9 ke baaki modules (M4 fee structures/late fee, M5 coupons, M6 gateway refunds, M7 receipts, M8 expense approval, M10 dashboards) ka kya? Salary (M9) is plan mein shaamil hai. | **Phase 10 abhi karo**, M9 salary isi mein. M4–M8 baad mein Phase 9 ke roop mein. Finance reports wahi data dikhayenge jo abhi hai |
+| **D2** | Prompt mein FCM "subject to configuration" likha hai, aur aapne pehle "Firebase nahi" kaha tha | Firebase nahi, polling. Code baad mein FCM jodne layak rahega |
+| **D7** | Uncommitted kaam (ek id ek mobile, lectures, auto-publish, IP change) ko Phase 10 shuru karne se pehle commit karein? | Haan, alag commits mein |
+| **D8** | Staff (trainer) ko app mein apni salary slip dikhe? | Abhi nahi, sirf admin side |
+| **D9** | Admin web ke liye test framework (Playwright) jodein? | Haan, kam se kam login + reports + salary permissions ke liye |
