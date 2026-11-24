@@ -7,6 +7,7 @@ import { CurrentUser, Public, RequirePermissions } from '../common/decorators';
 import { AssessmentsService } from './assessments.service';
 import { AssignmentsService } from './assignments.service';
 import { ContentService } from './content.service';
+import { LecturesService } from './lectures.service';
 import {
   LessonProgressDto,
   MaterialListQueryDto,
@@ -30,7 +31,14 @@ export class LmsStudentController {
     private readonly assessments: AssessmentsService,
     private readonly assignments: AssignmentsService,
     private readonly progress: ProgressService,
+    private readonly lectures: LecturesService,
   ) {}
+
+  @RequirePermissions('lectures.read')
+  @Get('lectures')
+  async lectureList(@CurrentUser() ctx: Ctx) {
+    return { data: await this.lectures.studentList(ctx) };
+  }
 
   @RequirePermissions('lessons.read')
   @Get('dashboard')

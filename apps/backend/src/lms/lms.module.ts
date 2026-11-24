@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AssessmentsService } from './assessments.service';
 import { AssignmentsService } from './assignments.service';
 import { ContentService } from './content.service';
+import { LecturesService } from './lectures.service';
 import { LmsScope } from './lms-scope';
 import { LmsStaffController } from './lms-staff.controller';
 import { CertificateVerifyController, LmsStudentController } from './lms-student.controller';
@@ -15,6 +16,7 @@ import { LmsReportsService } from './reports.service';
   providers: [
     LmsScope,
     ContentService,
+    LecturesService,
     QuestionsService,
     AssessmentsService,
     AssignmentsService,

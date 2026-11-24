@@ -732,3 +732,57 @@ export class ReportQueryDto {
 export class IssueCertificateDto {
   @ApiProperty() @IsUUID() completionId: string;
 }
+
+// ================= Lectures (batch class + recording) =================
+
+export class LectureListQueryDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() batchId?: string;
+}
+
+export class CreateLectureDto {
+  @ApiProperty() @IsUUID() batchId: string;
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  @IsEnglishText()
+  title: string;
+
+  @ApiProperty({ description: 'ISO date-time' }) @IsDateString() scheduledAt: string;
+
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(5) @Max(600) durationMin?: number;
+}
+
+export class UpdateLectureDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(200)
+  @IsEnglishText()
+  title?: string;
+
+  @ApiPropertyOptional() @IsOptional() @IsDateString() scheduledAt?: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(5) @Max(600) durationMin?: number;
+}
+
+/** Recording: uploaded MP4 (fileId) ya https video link. Students ko video material ban kar dikhti hai. */
+export class LectureRecordingDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() fileId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(500)
+  externalUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Needed only when the batch has more than one course' })
+  @IsOptional()
+  @IsUUID()
+  courseId?: string;
+
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(36_000) durationSec?: number;
+}

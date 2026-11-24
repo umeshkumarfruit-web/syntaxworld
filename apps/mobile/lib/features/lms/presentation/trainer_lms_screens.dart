@@ -9,6 +9,7 @@ import '../../../l10n/lms_strings.dart';
 import '../../../l10n/strings.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/lms_repository.dart';
+import 'lecture_screens.dart';
 import 'lms_widgets.dart';
 
 Future<void> _run(BuildContext context, Future<void> Function() action, {String? ok}) async {
@@ -116,13 +117,14 @@ class TrainerCourseScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final outline = ref.watch(staffOutlineProvider((courseId, batchId)));
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Scaffold(
         appBar: AppBar(
           title: Text((outline.value?['course'] as Json?)?['title'] as String? ?? L.lessons),
           bottom: const TabBar(
             isScrollable: true,
             tabs: [
+              Tab(text: L.lectures),
               Tab(text: L.lessons),
               Tab(text: L.studyMaterials),
               Tab(text: L.testsAndQuizzes),
@@ -133,6 +135,7 @@ class TrainerCourseScreen extends ConsumerWidget {
         ),
         body: TabBarView(
           children: [
+            LecturesTab(courseId: courseId, batchId: batchId),
             _LessonsTab(courseId: courseId, batchId: batchId),
             _MaterialsTab(courseId: courseId, batchId: batchId),
             _AssessmentsTab(courseId: courseId, batchId: batchId),
@@ -380,10 +383,12 @@ class _LessonEditorScreenState extends ConsumerState<LessonEditorScreen> {
       if (_editing) {
         await repo.updateLesson(widget.lesson!['id'] as String, body);
       } else {
-        await repo.createLesson(widget.moduleId, {...body, 'lessonType': _type, 'batchId': ?widget.batchId});
+        final l = await repo.createLesson(widget.moduleId, {...body, 'lessonType': _type, 'batchId': ?widget.batchId});
+        // Live publish: students see it right away (and get notified)
+        await repo.setLessonPublished(l['id'] as String, true);
       }
       if (mounted) {
-        showSnack(context, L.saved);
+        showSnack(context, _editing ? L.saved : L.liveForStudents);
         context.pop();
       }
     } catch (e) {
@@ -504,7 +509,8 @@ class _MaterialsTabState extends ConsumerState<_MaterialsTab> {
     final name = f.$2.toLowerCase();
     final kind = name.endsWith('.pdf') ? 'pdf' : (name.endsWith('.mp4') ? 'video' : 'note');
     await _run(context, () async {
-      await ref.read(lmsRepositoryProvider).createMaterial({
+      final repo = ref.read(lmsRepositoryProvider);
+      final m = await repo.createMaterial({
         'courseId': widget.courseId,
         'batchId': widget.batchId,
         'kind': kind,
@@ -512,8 +518,9 @@ class _MaterialsTabState extends ConsumerState<_MaterialsTab> {
         'fileId': f.$1,
         'downloadable': true,
       });
+      await repo.setMaterialPublished(m['id'] as String, true);
       await _list.currentState?.refresh();
-    }, ok: L.saved);
+    }, ok: L.liveForStudents);
   }
 
   @override
@@ -812,7 +819,7 @@ class TrainerAssessmentScreen extends ConsumerWidget {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text(L.cancel)),
-            FilledButton(onPressed: () => Navigator.pop(d, chosen), child: const Text(L.save)),
+            FilledButton(onPressed: () => Navigator.pop(d, chosen), child: const Text(L.saveAndPublish)),
           ],
         ),
       ),
@@ -820,8 +827,10 @@ class TrainerAssessmentScreen extends ConsumerWidget {
     if (result == null || result.isEmpty || !context.mounted) return;
     await _run(context, () async {
       await repo.setAssessmentQuestions(id, result.toList());
+      // Live publish as soon as it has questions
+      await repo.publishAssessment(id);
       ref.invalidate(staffAssessmentProvider(id));
-    }, ok: L.saved);
+    }, ok: L.liveForStudents);
   }
 
   @override
@@ -1385,7 +1394,11 @@ class _AssignmentFormScreenState extends ConsumerState<AssignmentFormScreen> {
         'allowLate': _late,
         'attachmentFileIds': [for (final f in _files) f.$1],
       });
-      if (mounted) context.pushReplacement('/t/lms/assignment/${a['id']}');
+      await repo.publishAssignment(a['id'] as String);
+      if (mounted) {
+        showSnack(context, L.liveForStudents);
+        context.pushReplacement('/t/lms/assignment/${a['id']}');
+      }
     } catch (e) {
       if (mounted) showSnack(context, ApiError.from(e).friendly, error: true);
     } finally {

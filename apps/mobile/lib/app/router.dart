@@ -13,6 +13,7 @@ import '../features/courses/presentation/admission_requests_screen.dart';
 import '../features/courses/presentation/course_detail_screen.dart';
 import '../features/courses/presentation/courses_screen.dart';
 import '../features/dashboard/presentation/home_screen.dart';
+import '../features/lms/presentation/lecture_screens.dart';
 import '../features/lms/presentation/student_lms_screens.dart';
 import '../features/lms/presentation/trainer_lms_screens.dart';
 import '../features/notifications/presentation/notifications_screens.dart';
@@ -151,6 +152,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       page('/learn/course/:id', (s) => StudentCourseScreen(courseId: s.pathParameters['id']!)),
       page('/learn/lesson/:id', (s) => LessonScreen(lessonId: s.pathParameters['id']!)),
       page('/learn/materials', (s) => MaterialsScreen(courseId: s.uri.queryParameters['courseId'])),
+      page('/learn/classes', (_) => const StudentLecturesScreen()),
       page('/learn/tests', (s) => StudentAssessmentsScreen(kind: s.uri.queryParameters['kind'] ?? 'test')),
       page('/learn/test/:id', (s) => AssessmentDetailScreen(id: s.pathParameters['id']!)),
       page('/learn/attempt/:id', (s) => AttemptScreen(attemptId: s.pathParameters['id']!)),

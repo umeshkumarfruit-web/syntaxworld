@@ -3,8 +3,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syntaxworld_mobile/core/api/api_client.dart';
+import 'package:syntaxworld_mobile/core/api/api_x.dart';
 import 'package:syntaxworld_mobile/core/storage/token_store.dart';
 import 'package:syntaxworld_mobile/features/lms/data/lms_repository.dart';
+import 'package:syntaxworld_mobile/features/lms/presentation/lecture_screens.dart';
 import 'package:syntaxworld_mobile/features/lms/presentation/lms_widgets.dart';
 import 'package:syntaxworld_mobile/features/lms/presentation/student_lms_screens.dart';
 import 'package:syntaxworld_mobile/features/lms/presentation/trainer_lms_screens.dart';
@@ -170,5 +172,65 @@ void main() {
       {'body': 'Cascading Style Sheets', 'isCorrect': true},
       {'body': 'Computer Style Sheets', 'isCorrect': false},
     ]);
+  });
+
+  testWidgets('student classes: upcoming and past lectures, recording can be watched', (tester) async {
+    tall(tester);
+    Json lecture(String id, String title, Duration offset, {bool rec = false}) => {
+      'id': id,
+      'batchId': 'b1',
+      'batch': {'code': 'WD1', 'name': 'Web batch'},
+      'title': title,
+      'scheduledAt': DateTime.now().add(offset).toUtc().toIso8601String(),
+      'durationMin': 60,
+      'trainer': {'id': 't1', 'fullName': 'Test Trainer'},
+      'recording': rec ? {'materialId': 'm1', 'title': 'Recording: $title', 'hasFile': true, 'published': true} : null,
+    };
+    final adapter = FakeAdapter((o) {
+      if (o.path.endsWith('/lms/student/lectures')) {
+        return (
+          status: 200,
+          body: {
+            'data': [
+              lecture('l2', 'CSS Grid', const Duration(days: 1)),
+              lecture('l1', 'HTML Forms', const Duration(days: -1), rec: true),
+            ],
+          },
+        );
+      }
+      return (status: 404, body: null);
+    });
+    await tester.pumpWidget(app(adapter, const StudentLecturesScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text(L.upcoming), findsOneWidget);
+    expect(find.text(L.past), findsOneWidget);
+    expect(find.text('CSS Grid'), findsOneWidget);
+    expect(find.text('HTML Forms'), findsOneWidget);
+    expect(find.text(L.watchRecording), findsOneWidget);
+  });
+
+  test('schedule lecture sends batch, title, UTC time and duration', () async {
+    final adapter = FakeAdapter(
+      (o) => (
+        status: 201,
+        body: {
+          'data': <String, dynamic>{'id': 'l1'},
+        },
+      ),
+    );
+    final repo = LmsRepository(
+      ApiClient(baseUrl: 'http://test/api/v1', tokens: TokenStore(), adapter: adapter),
+      'http://test',
+    );
+    final at = DateTime(2026, 12, 1, 10, 30);
+    await repo.createLecture(batchId: 'b1', title: 'HTML Forms', scheduledAt: at, durationMin: 60);
+    final sent = adapter.calls.single;
+    expect(sent.path, endsWith('/lms/lectures'));
+    expect(sent.data, {
+      'batchId': 'b1',
+      'title': 'HTML Forms',
+      'scheduledAt': at.toUtc().toIso8601String(),
+      'durationMin': 60,
+    });
   });
 }

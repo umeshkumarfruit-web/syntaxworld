@@ -173,6 +173,31 @@ class LmsRepository {
   Future<Json> returnSubmission(String id, String feedback) =>
       _post('/lms/submissions/$id/return', {'feedback': feedback});
 
+  // ---------------- lectures (batch class + recording) ----------------
+  Future<List<Json>> lectures({required String batchId}) => _list('/lms/lectures', query: {'batchId': batchId});
+  Future<Json> createLecture({
+    required String batchId,
+    required String title,
+    required DateTime scheduledAt,
+    int? durationMin,
+  }) => _post('/lms/lectures', {
+    'batchId': batchId,
+    'title': title,
+    'scheduledAt': scheduledAt.toUtc().toIso8601String(),
+    'durationMin': ?durationMin,
+  });
+  Future<Json> updateLecture(String id, Json body) => _patch('/lms/lectures/$id', body);
+  Future<void> deleteLecture(String id) => _delete('/lms/lectures/$id');
+  Future<Json> setLectureRecording(String id, {String? fileId, String? externalUrl, String? courseId}) async =>
+      (await _put('/lms/lectures/$id/recording', {
+            'fileId': ?fileId,
+            'externalUrl': ?externalUrl,
+            'courseId': ?courseId,
+          }))!['data']
+          as Json;
+  Future<void> removeLectureRecording(String id) => _delete('/lms/lectures/$id/recording');
+  Future<List<Json>> studentLectures() => _list('/lms/student/lectures');
+
   Future<Paged<Json>> studentsProgress({required String courseId, String? batchId, int page = 1}) =>
       _paged('/lms/progress/students', {'courseId': courseId, 'batchId': batchId, 'page': page});
 }
@@ -206,6 +231,10 @@ final lmsAssignmentProvider = FutureProvider.autoDispose.family<Json, String>(
   (ref, id) => ref.watch(lmsRepositoryProvider).myAssignment(id),
 );
 
+final lmsStudentLecturesProvider = FutureProvider.autoDispose<List<Json>>(
+  (ref) => ref.watch(lmsRepositoryProvider).studentLectures(),
+);
+
 // ---------------- providers (trainer) ----------------
 final staffCoursesProvider = FutureProvider.autoDispose<List<Json>>(
   (ref) => ref.watch(lmsRepositoryProvider).staffCourses(),
@@ -221,4 +250,7 @@ final attemptReviewProvider = FutureProvider.autoDispose.family<Json, String>(
 );
 final submissionProvider = FutureProvider.autoDispose.family<Json, String>(
   (ref, id) => ref.watch(lmsRepositoryProvider).submission(id),
+);
+final staffLecturesProvider = FutureProvider.autoDispose.family<List<Json>, String>(
+  (ref, batchId) => ref.watch(lmsRepositoryProvider).lectures(batchId: batchId),
 );

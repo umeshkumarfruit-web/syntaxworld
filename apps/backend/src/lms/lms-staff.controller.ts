@@ -27,11 +27,13 @@ import type { Prisma } from '../generated/prisma/client';
 import { AssessmentsService } from './assessments.service';
 import { AssignmentsService } from './assignments.service';
 import { ContentService } from './content.service';
+import { LecturesService } from './lectures.service';
 import {
   AssessmentListQueryDto,
   AssignmentListQueryDto,
   CreateAssessmentDto,
   CreateAssignmentDto,
+  CreateLectureDto,
   CreateLessonDto,
   CreateMaterialDto,
   CreateModuleDto,
@@ -39,6 +41,8 @@ import {
   GradeAttemptDto,
   GradeSubmissionDto,
   IssueCertificateDto,
+  LectureListQueryDto,
+  LectureRecordingDto,
   MaterialListQueryDto,
   OrderDto,
   OutlineQueryDto,
@@ -50,6 +54,7 @@ import {
   UpdateAssessmentDto,
   UpdateAssignmentDto,
   UpdateCourseLmsDto,
+  UpdateLectureDto,
   UpdateLessonDto,
   UpdateMaterialDto,
   UpdateModuleDto,
@@ -69,6 +74,7 @@ type Ctx = AccessContext;
 export class LmsStaffController {
   constructor(
     private readonly content: ContentService,
+    private readonly lectures: LecturesService,
     private readonly questions: QuestionsService,
     private readonly assessments: AssessmentsService,
     private readonly assignments: AssignmentsService,
@@ -245,6 +251,62 @@ export class LmsStaffController {
   })
   async lessonMedia(@CurrentUser() ctx: Ctx, @Param('id', uuid()) id: string) {
     return { data: await this.content.lessonMedia(ctx, id) };
+  }
+
+  // ---------- lectures (batch class + recording) ----------
+  @RequirePermissions('lectures.manage')
+  @Get('lectures')
+  async lectureList(@CurrentUser() ctx: Ctx, @Query() q: LectureListQueryDto) {
+    return { data: await this.lectures.list(ctx, q) };
+  }
+
+  @RequirePermissions('lectures.manage')
+  @Post('lectures')
+  async createLecture(@CurrentUser() ctx: Ctx, @Body() dto: CreateLectureDto, @Req() req: Request) {
+    return { data: await this.lectures.create(ctx, dto, req.requestId) };
+  }
+
+  @RequirePermissions('lectures.manage')
+  @Patch('lectures/:id')
+  async updateLecture(
+    @CurrentUser() ctx: Ctx,
+    @Param('id', uuid()) id: string,
+    @Body() dto: UpdateLectureDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.lectures.update(ctx, id, dto, req.requestId) };
+  }
+
+  @RequirePermissions('lectures.manage')
+  @Delete('lectures/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async deleteLecture(
+    @CurrentUser() ctx: Ctx,
+    @Param('id', uuid()) id: string,
+    @Req() req: Request,
+  ) {
+    await this.lectures.remove(ctx, id, req.requestId);
+  }
+
+  @RequirePermissions('lectures.manage')
+  @Put('lectures/:id/recording')
+  async setLectureRecording(
+    @CurrentUser() ctx: Ctx,
+    @Param('id', uuid()) id: string,
+    @Body() dto: LectureRecordingDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.lectures.setRecording(ctx, id, dto, req.requestId) };
+  }
+
+  @RequirePermissions('lectures.manage')
+  @Delete('lectures/:id/recording')
+  async removeLectureRecording(
+    @CurrentUser() ctx: Ctx,
+    @Param('id', uuid()) id: string,
+    @Req() req: Request,
+  ) {
+    return { data: await this.lectures.removeRecording(ctx, id, req.requestId) };
   }
 
   // ---------- materials ----------

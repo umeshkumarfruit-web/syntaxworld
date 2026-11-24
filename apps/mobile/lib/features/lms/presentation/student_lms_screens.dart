@@ -73,6 +73,7 @@ class _Dashboard extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
+            _Quick(Icons.videocam_outlined, L.classes, '/learn/classes'),
             _Quick(Icons.quiz_outlined, L.tests, '/learn/tests?kind=test'),
             _Quick(Icons.psychology_outlined, L.quizzes, '/learn/tests?kind=quiz'),
             _Quick(Icons.assignment_outlined, L.assignments, '/learn/assignments'),
