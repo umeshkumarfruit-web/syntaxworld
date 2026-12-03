@@ -1033,7 +1033,7 @@ class _AttemptReviewScreenState extends ConsumerState<AttemptReviewScreen> {
                             child: Text('${L.yourAnswer}: ${q['answerText']}'),
                           ),
                         if (q['answerKey'] != null)
-                          Text('${L.modelAnswer}: ${q['answerKey']}', style: const TextStyle(color: SwColors.muted)),
+                          Text('${L.modelAnswer}: ${q['answerKey']}', style: TextStyle(color: SwColors.muted)),
                         if (_marks.containsKey(q['id'])) ...[
                           TextField(
                             controller: _marks[q['id']],

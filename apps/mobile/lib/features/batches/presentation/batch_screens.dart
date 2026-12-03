@@ -76,7 +76,7 @@ class _BatchCard extends StatelessWidget {
           InfoRow('End date', b.endDate == null ? 'Not fixed yet' : Dates.day(b.endDate)),
           InfoRow('Class days', s?.daysLabel ?? 'Not scheduled yet', icon: Icons.calendar_view_week_outlined),
           InfoRow('Class timing', s?.timeLabel ?? 'Not scheduled yet', icon: Icons.schedule),
-          InfoRow('Classroom', 'Not recorded', icon: Icons.meeting_room_outlined),
+          const InfoRow('Classroom', 'Not recorded', icon: Icons.meeting_room_outlined),
         ],
       ),
     );

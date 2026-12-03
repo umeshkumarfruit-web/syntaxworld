@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_theme.dart';
+
 /// Purane screens ke tokens, ab naye dark "glass" design (app_theme.dart AppColors) par.
-/// App sirf dark hai, isliye sab rang dark background par padhne layak hain.
+/// Neutral rang AppColors se aate hain, isliye light/dark dono mein sahi.
 abstract final class SwColors {
   static const midnight = Color(0xFF090C1C);
   static const midnight2 = Color(0xFF1A1F45);
@@ -36,12 +38,12 @@ abstract final class SwColors {
   static const gold = Color(0xFFFFB547);
   static const goldDark = Color(0xFFFFC66B);
 
-  /// Paise ka rang (dark background par bhi chamakdaar)
-  static const goldText = Color(0xFFFFB547);
-  static const pearl = Color(0xFF090C1C);
-  static const ink = Color(0xFFF4F5FB);
-  static const muted = Color(0xFF9AA3C7);
-  static const line = Color(0x14FFFFFF);
+  /// Paise ka rang (background ke hisaab se padhne layak)
+  static Color get goldText => AppColors.isDark ? gold : const Color(0xFFB45309);
+  static Color get pearl => AppColors.bg;
+  static Color get ink => AppColors.text;
+  static Color get muted => AppColors.muted;
+  static Color get line => AppColors.cardBorder;
   static const success = Color(0xFF34D399);
   static const warning = Color(0xFFFFB547);
   static const danger = Color(0xFFF87171);

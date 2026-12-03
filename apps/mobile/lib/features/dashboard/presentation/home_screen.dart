@@ -118,7 +118,7 @@ class _IdCardShell extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: DefaultTextStyle.merge(
-                      style: const TextStyle(color: AppColors.text),
+                      style: TextStyle(color: AppColors.text),
                       child: child,
                     ),
                   ),
@@ -138,16 +138,16 @@ class _PendingProfile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(20),
+    return Padding(
+      padding: const EdgeInsets.all(20),
       child: _IdCardShell(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Icon(Icons.hourglass_top, color: AppColors.goldSoft, size: 32),
-            SizedBox(height: 12),
-            Text('Admission pending', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-            SizedBox(height: 6),
+            const SizedBox(height: 12),
+            const Text('Admission pending', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
             Text(
               'Your account is ready, but your student profile has not been created yet. '
               'Please visit your branch office to complete admission. Your Student ID will appear here.',
@@ -168,16 +168,15 @@ class _Dashboard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sections = <Widget>[
-      _Header(profile: profile),
       _StudentIdCard(profile: profile),
       if (!profile.isEnrolled)
         GlassCard(
           onTap: () => context.go('/courses'),
-          child: const Row(
+          child: Row(
             children: [
-              _IconBox(icon: Icons.school_outlined),
-              SizedBox(width: 12),
-              Expanded(
+              const _IconBox(icon: Icons.school_outlined),
+              const SizedBox(width: 12),
+              const Expanded(
                 child: Text(
                   'You are not enrolled in a course yet. Browse courses and request admission.',
                   style: TextStyle(fontSize: 13, height: 1.35),
@@ -194,29 +193,29 @@ class _Dashboard extends ConsumerWidget {
       const _QuickActions(),
     ];
     // Column (lazy list nahi) taaki scroll karke wapas aane par entry animation dobara na chale
-    return SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        20,
-        MediaQuery.paddingOf(context).top + 18,
-        20,
-        MediaQuery.paddingOf(context).bottom + 24,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, s) in sections.indexed) ...[if (i > 0) const SizedBox(height: 20), s.fadeUp(i)],
-        ],
-      ),
+    // Header fixed rehta hai; sirf neeche ka content scroll hota hai
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 14, 20, 10),
+          child: _Header(profile: profile).fadeUp(0),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(20, 8, 20, MediaQuery.paddingOf(context).bottom + 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, s) in sections.indexed) ...[if (i > 0) const SizedBox(height: 20), s.fadeUp(i + 1)],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
-
-String _greeting(DateTime now) => now.hour < 12
-    ? 'Good morning'
-    : now.hour < 17
-    ? 'Good afternoon'
-    : 'Good evening';
 
 class _Header extends ConsumerWidget {
   const _Header({required this.profile});
@@ -228,24 +227,10 @@ class _Header extends ConsumerWidget {
     final unread = ref.watch(unreadCountProvider).value ?? 0;
     return Row(
       children: [
-        _HeaderAvatar(profile: profile),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _greeting(DateTime.now()),
-                style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500),
-              ),
-              Text(
-                'Hello, ${profile.fullName.split(' ').first}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
-              ),
-            ],
-          ),
+        const BrandMark(size: 34),
+        const SizedBox(width: 10),
+        const Expanded(
+          child: BrandName(style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         ),
         PressScale(
           label: unread > 0 ? '$unread unread notifications' : 'Notifications',
@@ -295,46 +280,6 @@ class _PulseDot extends StatelessWidget {
   }
 }
 
-/// Rounded-square photo (authenticated download) or gradient initials
-class _HeaderAvatar extends ConsumerWidget {
-  const _HeaderAvatar({required this.profile});
-
-  final StudentProfile profile;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final radius = BorderRadius.circular(AppRadius.tile);
-    final fallback = Container(
-      width: 46,
-      height: 46,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFFA78BFA)]),
-        borderRadius: radius,
-        boxShadow: [
-          BoxShadow(color: AppColors.primary.withValues(alpha: 0.45), blurRadius: 24, offset: const Offset(0, 8)),
-        ],
-      ),
-      child: Text(profile.initials, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-    );
-    final id = profile.photoFileId;
-    return Semantics(
-      label: 'Profile photo',
-      child: id == null
-          ? fallback
-          : ref
-                .watch(photoProvider(id))
-                .maybeWhen(
-                  data: (bytes) => ClipRRect(
-                    borderRadius: radius,
-                    child: Image.memory(bytes, width: 46, height: 46, fit: BoxFit.cover),
-                  ),
-                  orElse: () => fallback,
-                ),
-    );
-  }
-}
-
 class _StudentIdCard extends StatelessWidget {
   const _StudentIdCard({required this.profile});
 
@@ -356,11 +301,11 @@ class _StudentIdCard extends StatelessWidget {
               if (profile.isEnrolled)
                 const GlassPill('Enrolled', dot: true)
               else
-                const GlassPill('Not enrolled', color: AppColors.lavender),
+                GlassPill('Not enrolled', color: AppColors.lavender),
             ],
           ),
           const SizedBox(height: 18),
-          const Text(
+          Text(
             'STUDENT ID',
             style: TextStyle(fontSize: 11, letterSpacing: 1.4, color: AppColors.lavender, fontWeight: FontWeight.w600),
           ),
@@ -369,7 +314,7 @@ class _StudentIdCard extends StatelessWidget {
           const SizedBox(height: 14),
           _BatchSummary(profile: profile),
           const SizedBox(height: 2),
-          Text(profile.homeBranch.name, style: const TextStyle(fontSize: 12, color: AppColors.lavender)),
+          Text(profile.homeBranch.name, style: TextStyle(fontSize: 12, color: AppColors.lavender)),
         ],
       ),
     );
@@ -384,12 +329,12 @@ class _BatchSummary extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!profile.isEnrolled) {
-      return const Text('No active batch', style: TextStyle(color: AppColors.lavender));
+      return Text('No active batch', style: TextStyle(color: AppColors.lavender));
     }
     final batches = ref.watch(myBatchesProvider);
     return batches.when(
       loading: () => const GradientProgressBar(gradient: AppColors.goldGradient),
-      error: (e, _) => Text(ApiError.from(e).friendly, style: const TextStyle(color: AppColors.lavender)),
+      error: (e, _) => Text(ApiError.from(e).friendly, style: TextStyle(color: AppColors.lavender)),
       data: (list) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -401,7 +346,7 @@ class _BatchSummary extends ConsumerWidget {
             const SizedBox(height: 2),
             Text(
               '${b.name} · ${b.trainers.isEmpty ? 'Trainer not assigned yet' : b.trainers.join(', ')}',
-              style: const TextStyle(color: AppColors.lavender, fontSize: 12),
+              style: TextStyle(color: AppColors.lavender, fontSize: 12),
             ),
             const SizedBox(height: 6),
           ],
@@ -436,7 +381,7 @@ class _TodaySection extends ConsumerWidget {
                   GlassCard(
                     child: Text(
                       all.isEmpty ? 'No classes scheduled.' : 'No class today.',
-                      style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                      style: TextStyle(color: AppColors.muted, fontSize: 13),
                     ),
                   )
                 else
@@ -537,7 +482,7 @@ class _SlotTile extends StatelessWidget {
                   slot.cancelled
                       ? 'Holiday: ${slot.holiday!.title}'
                       : '${Dates.hm(slot.start)} – ${Dates.hm(slot.end)} · ${slot.batch.name}',
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                  style: TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
               ],
             ),
@@ -585,7 +530,7 @@ class _Overview extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Text('Fees pending', style: TextStyle(fontSize: 12, color: AppColors.goldMuted)),
+          Text('Fees pending', style: TextStyle(fontSize: 12, color: AppColors.goldMuted)),
           const SizedBox(height: 4),
           Text(
             fees.hasValue ? (fees.value!.accounts.isEmpty ? 'No fees' : inr(fees.value!.totalBalance)) : pending(fees),
@@ -597,7 +542,7 @@ class _Overview extends ConsumerWidget {
             const SizedBox(height: 2),
             Text(
               'Due ${Dates.day(Dates.ymd(fees.value!.nextDue!.inst.dueDate))}',
-              style: const TextStyle(fontSize: 11, color: AppColors.goldMuted),
+              style: TextStyle(fontSize: 11, color: AppColors.goldMuted),
             ),
           ],
         ],
@@ -611,7 +556,7 @@ class _Overview extends ConsumerWidget {
     );
     final notices = _OverviewTile(
       onTap: () => context.push('/notifications'),
-      leading: const _IconBox(icon: Icons.campaign_outlined, color: AppColors.pinkSoft),
+      leading: _IconBox(icon: Icons.campaign_outlined, color: AppColors.pinkSoft),
       label: 'Notifications',
       value: unread.hasValue ? '${unread.value} new' : pending(unread),
     );
@@ -660,7 +605,7 @@ class _OverviewTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                Text(label, style: TextStyle(fontSize: 12, color: AppColors.muted)),
                 const SizedBox(height: 2),
                 Text(
                   value,
@@ -678,10 +623,13 @@ class _OverviewTile extends StatelessWidget {
 }
 
 class _IconBox extends StatelessWidget {
-  const _IconBox({required this.icon, this.color = AppColors.primarySoft});
+  const _IconBox({required this.icon, this._color});
 
   final IconData icon;
-  final Color color;
+  final Color? _color;
+
+  /// Default AppColors.primarySoft (light/dark ke hisaab se)
+  Color get color => _color ?? AppColors.primarySoft;
 
   @override
   Widget build(BuildContext context) {
@@ -725,7 +673,7 @@ class _RingPainter extends CustomPainter {
     final track = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 5
-      ..color = const Color(0x1AFFFFFF);
+      ..color = AppColors.faint;
     canvas.drawArc(rect, 0, math.pi * 2, false, track);
     if (value <= 0) return;
     final arc = Paint()
@@ -754,7 +702,7 @@ class _FeeSummary extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+            child: Text(label, style: TextStyle(fontSize: 13, color: AppColors.muted)),
           ),
           Text(
             inr(amount),
@@ -785,7 +733,7 @@ class _FeeSummary extends ConsumerWidget {
                 const Divider(height: 20),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text('Next installment', style: TextStyle(fontSize: 13, color: AppColors.muted)),
                     ),
                     Column(
@@ -830,7 +778,7 @@ class _Announcements extends ConsumerWidget {
           onRetry: () => ref.invalidate(recentAnnouncementsProvider),
           loading: const GradientProgressBar(),
           data: (items) => items.isEmpty
-              ? const GlassCard(
+              ? GlassCard(
                   child: Text('No announcements right now.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
                 )
               : Column(
@@ -862,7 +810,7 @@ class _Announcements extends ConsumerWidget {
                                   const SizedBox(height: 2),
                                   Text(
                                     '${a.audienceLabel} · ${Dates.relative(a.publishAt)}',
-                                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                    style: TextStyle(fontSize: 12, color: AppColors.muted),
                                   ),
                                 ],
                               ),

@@ -135,7 +135,7 @@ class SplashScreen extends ConsumerWidget {
                   const SizedBox(height: 6),
                   ShaderMask(
                     shaderCallback: (r) =>
-                        const LinearGradient(colors: [AppColors.lavender, AppColors.pinkSoft, AppColors.goldSoft])
+                        LinearGradient(colors: [AppColors.lavender, AppColors.pinkSoft, AppColors.goldSoft])
                             .createShader(r),
                     child: const Text(
                       'Learn. Build. Grow.',

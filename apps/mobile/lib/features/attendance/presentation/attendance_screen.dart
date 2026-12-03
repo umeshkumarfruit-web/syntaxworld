@@ -76,7 +76,7 @@ class AttendanceScreen extends ConsumerWidget {
                             ),
                             Text(
                               '${b.counts.present + b.counts.late}/${b.counts.total}',
-                              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+                              style: TextStyle(color: AppColors.muted, fontSize: 12.5),
                             ),
                             const SizedBox(width: 10),
                             GlassPill(pctLabel(b.counts.pct)),
@@ -183,7 +183,7 @@ class _MonthButton extends StatelessWidget {
       child: Container(
         width: 44,
         height: 44,
-        decoration: BoxDecoration(color: const Color(0x0FFFFFFF), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: AppColors.faint, borderRadius: BorderRadius.circular(14)),
         child: Icon(icon, color: onTap == null ? AppColors.navInactive.withValues(alpha: 0.4) : AppColors.text),
       ),
     ),
@@ -225,7 +225,7 @@ class _Stats extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(label, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                  Text(label, style: TextStyle(fontSize: 11, color: AppColors.muted)),
                 ],
               ),
             ),
@@ -245,17 +245,20 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final o = a.overall;
     if (!o.started) {
-      return const HeroCard(
+      return HeroCard(
         child: Row(
           children: [
             Icon(Icons.event_note_outlined, color: AppColors.goldSoft, size: 32),
-            SizedBox(width: 14),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Attendance has not started yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                  SizedBox(height: 4),
+                  const Text(
+                    'Attendance has not started yet',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
                   Text(
                     'Your percentage will appear after your first class is marked.',
                     style: TextStyle(color: AppColors.lavender, fontSize: 12.5, height: 1.4),
@@ -287,7 +290,7 @@ class _Summary extends StatelessWidget {
                       strokeWidth: 8,
                       strokeCap: StrokeCap.round,
                       color: AppColors.goldSoft,
-                      backgroundColor: const Color(0x24FFFFFF),
+                      backgroundColor: AppColors.faint,
                     ),
                   ),
                   Text('${(v * 100).round()}%', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
@@ -300,7 +303,7 @@ class _Summary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'OVERALL ATTENDANCE',
                   style: TextStyle(
                     fontSize: 11,
@@ -315,7 +318,7 @@ class _Summary extends StatelessWidget {
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
-                const Text('Late counts as attended.', style: TextStyle(color: AppColors.lavender, fontSize: 11.5)),
+                Text('Late counts as attended.', style: TextStyle(color: AppColors.lavender, fontSize: 11.5)),
               ],
             ),
           ),
@@ -347,7 +350,7 @@ class _Calendar extends StatelessWidget {
                 child: Center(
                   child: Text(
                     d,
-                    style: const TextStyle(color: AppColors.navInactive, fontSize: 11, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: AppColors.navInactive, fontSize: 11, fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -434,7 +437,7 @@ class _Legend extends StatelessWidget {
                 decoration: BoxDecoration(color: statusColor(s), shape: BoxShape.circle),
               ),
               const SizedBox(width: 5),
-              Text(s[0].toUpperCase() + s.substring(1), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+              Text(s[0].toUpperCase() + s.substring(1), style: TextStyle(fontSize: 11, color: AppColors.muted)),
             ],
           ),
       ],
@@ -478,7 +481,7 @@ class _RecordTile extends ConsumerWidget {
                   '${Dates.weekday(Dates.parseDay(r.date))} · ${Dates.hm(r.startsAt)}',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                Text(r.batch.name, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                Text(r.batch.name, style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
                 if (r.pendingCorrection != null)
                   Text(
                     'Correction to "${r.pendingCorrection}" requested',

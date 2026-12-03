@@ -3,36 +3,45 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../shared/widgets/glass.dart' show FadeSlidePageTransitionsBuilder;
 
-/// Jyoti Coaching design (dark glass). Design: claude.ai/artifact/P4y3D7gRcuKRyHkyGvtR1i
+/// Jyoti Coaching design (dark glass) + light version. Design: claude.ai/artifact/P4y3D7gRcuKRyHkyGvtR1i
+/// Neutral/text rang [brightness] ke hisaab se badalte hain; app.dart ise set karta hai
+/// aur rang badalne par poora tree naya banata hai.
 abstract final class AppColors {
-  static const bg = Color(0xFF090C1C);
-  static const sheet = Color(0xFF121630);
+  static Brightness brightness = Brightness.dark;
+  static bool get isDark => brightness == Brightness.dark;
+  static Color _p(int dark, int light) => Color(isDark ? dark : light);
 
-  /// Card = white 5% + white 8% border
-  static const card = Color(0x0DFFFFFF);
-  static const cardBorder = Color(0x14FFFFFF);
-  static const glassBorder = Color(0x17FFFFFF);
+  static Color get bg => _p(0xFF090C1C, 0xFFF4F5FB);
+  static Color get sheet => _p(0xFF121630, 0xFFFFFFFF);
+
+  /// Card = white 5% + white 8% border (light: white card + navy 10% border)
+  static Color get card => _p(0x0DFFFFFF, 0xFFFFFFFF);
+  static Color get cardBorder => _p(0x14FFFFFF, 0x1A1A1F45);
+  static Color get glassBorder => _p(0x17FFFFFF, 0x241A1F45);
+
+  /// Halka fill/track (dark par safed, light par navy)
+  static Color get faint => _p(0x1AFFFFFF, 0x141A1F45);
 
   static const primary = Color(0xFF6C6CFF);
   static const violet = Color(0xFF8B5CF6);
-  static const primarySoft = Color(0xFFA5A6FF);
-  static const lavender = Color(0xFFC7C9FF);
+  static Color get primarySoft => _p(0xFFA5A6FF, 0xFF4F46E5);
+  static Color get lavender => _p(0xFFC7C9FF, 0xFF4338CA);
 
   static const gold = Color(0xFFFFB547);
-  static const goldSoft = Color(0xFFFFC66B);
-  static const goldMuted = Color(0xFFE9C98F);
+  static Color get goldSoft => _p(0xFFFFC66B, 0xFFB45309);
+  static Color get goldMuted => _p(0xFFE9C98F, 0xFF92600A);
   static const green = Color(0xFF34D399);
-  static const greenSoft = Color(0xFF6EE7B7);
+  static Color get greenSoft => _p(0xFF6EE7B7, 0xFF059669);
   static const pink = Color(0xFFF472B6);
-  static const pinkSoft = Color(0xFFF9A8D4);
+  static Color get pinkSoft => _p(0xFFF9A8D4, 0xFFDB2777);
   static const danger = Color(0xFFF87171);
   static const cyan = Color(0xFF22D3EE);
-  static const cyanSoft = Color(0xFF67E8F9);
+  static Color get cyanSoft => _p(0xFF67E8F9, 0xFF0891B2);
 
-  static const text = Color(0xFFF4F5FB);
-  static const muted = Color(0xFF9AA3C7);
-  static const navInactive = Color(0xFF8A93B8);
-  static const navBg = Color(0xD1121630);
+  static Color get text => _p(0xFFF4F5FB, 0xFF141833);
+  static Color get muted => _p(0xFF9AA3C7, 0xFF5B6488);
+  static Color get navInactive => _p(0xFF8A93B8, 0xFF6B7499);
+  static Color get navBg => _p(0xD1121630, 0xEBFFFFFF);
 
   static const primaryGradient = LinearGradient(
     colors: [primary, violet],
@@ -40,7 +49,7 @@ abstract final class AppColors {
     end: Alignment.bottomRight,
   );
 
-  /// Student ID card
+  /// Student ID card (dono mode mein gehra, text safed)
   static const idCardGradient = LinearGradient(
     colors: [Color(0xFF4F46E5), Color(0xFF2A1F8F), Color(0xFF160F4D)],
     stops: [0, 0.55, 1],
@@ -57,10 +66,12 @@ abstract final class AppColors {
     end: Alignment.bottomRight,
   );
 
-  /// Screen ke peeche base: upar halka indigo, neeche gehra navy
-  static const bgGradient = LinearGradient(
-    colors: [Color(0xFF0E1230), bg, Color(0xFF070914)],
-    stops: [0, 0.45, 1],
+  /// Screen ke peeche base
+  static LinearGradient get bgGradient => LinearGradient(
+    colors: isDark
+        ? const [Color(0xFF0E1230), Color(0xFF090C1C), Color(0xFF070914)]
+        : const [Color(0xFFE9EBFF), Color(0xFFF4F5FB), Color(0xFFFFFFFF)],
+    stops: const [0, 0.45, 1],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
@@ -74,8 +85,12 @@ abstract final class AppRadius {
 }
 
 abstract final class AppText {
-  static TextStyle mono({double size = 19, Color color = AppColors.goldSoft}) =>
-      GoogleFonts.jetBrainsMono(fontSize: size, fontWeight: FontWeight.w600, color: color, letterSpacing: 0.5);
+  static TextStyle mono({double size = 19, Color? color}) => GoogleFonts.jetBrainsMono(
+    fontSize: size,
+    fontWeight: FontWeight.w600,
+    color: color ?? AppColors.goldSoft,
+    letterSpacing: 0.5,
+  );
 }
 
 /// Card decoration: glass by default, or tinted (e.g. gold for fees)
@@ -85,7 +100,9 @@ BoxDecoration glassDecoration({Color? tint, double radius = AppRadius.card}) => 
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
     colors: tint == null
-        ? const [Color(0x14FFFFFF), Color(0x08FFFFFF)]
+        ? (AppColors.isDark
+              ? const [Color(0x14FFFFFF), Color(0x08FFFFFF)]
+              : const [Color(0xFFFFFFFF), Color(0xFFF8F9FF)])
         : [tint.withValues(alpha: 0.14), tint.withValues(alpha: 0.05)],
   ),
   borderRadius: BorderRadius.circular(radius),
@@ -93,10 +110,11 @@ BoxDecoration glassDecoration({Color? tint, double radius = AppRadius.card}) => 
 );
 
 ThemeData buildAppTheme() {
-  final base = ThemeData(useMaterial3: true, brightness: Brightness.dark);
+  final b = AppColors.brightness;
+  final base = ThemeData(useMaterial3: true, brightness: b);
   final scheme = ColorScheme.fromSeed(
     seedColor: AppColors.primary,
-    brightness: Brightness.dark,
+    brightness: b,
     primary: AppColors.primary,
     onPrimary: Colors.white,
     secondary: AppColors.violet,
@@ -113,7 +131,7 @@ ThemeData buildAppTheme() {
       .apply(bodyColor: AppColors.text, displayColor: AppColors.text);
   final controlBorder = OutlineInputBorder(
     borderRadius: BorderRadius.circular(AppRadius.control),
-    borderSide: const BorderSide(color: AppColors.cardBorder),
+    borderSide: BorderSide(color: AppColors.cardBorder),
   );
 
   return base.copyWith(
@@ -142,16 +160,16 @@ ThemeData buildAppTheme() {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.card),
-        side: const BorderSide(color: AppColors.cardBorder),
+        side: BorderSide(color: AppColors.cardBorder),
       ),
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.cardBorder, space: 1),
-    listTileTheme: const ListTileThemeData(iconColor: AppColors.muted, textColor: AppColors.text),
-    iconTheme: const IconThemeData(color: AppColors.text),
+    dividerTheme: DividerThemeData(color: AppColors.cardBorder, space: 1),
+    listTileTheme: ListTileThemeData(iconColor: AppColors.muted, textColor: AppColors.text),
+    iconTheme: IconThemeData(color: AppColors.text),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: AppColors.primary,
-      linearTrackColor: const Color(0x1AFFFFFF),
-      circularTrackColor: const Color(0x14FFFFFF),
+      linearTrackColor: AppColors.faint,
+      circularTrackColor: AppColors.faint,
       borderRadius: BorderRadius.circular(99),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -171,15 +189,15 @@ ThemeData buildAppTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: AppColors.text,
-        side: const BorderSide(color: AppColors.glassBorder),
+        side: BorderSide(color: AppColors.glassBorder),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.control)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.card,
-      labelStyle: const TextStyle(color: AppColors.muted),
-      hintStyle: const TextStyle(color: AppColors.muted),
+      labelStyle: TextStyle(color: AppColors.muted),
+      hintStyle: TextStyle(color: AppColors.muted),
       border: controlBorder,
       enabledBorder: controlBorder,
       focusedBorder: controlBorder.copyWith(borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
@@ -189,21 +207,21 @@ ThemeData buildAppTheme() {
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.hero),
-        side: const BorderSide(color: AppColors.glassBorder),
+        side: BorderSide(color: AppColors.glassBorder),
       ),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
+    bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: AppColors.sheet,
       surfaceTintColor: Colors.transparent,
-      dragHandleColor: Color(0x40FFFFFF),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.hero))),
+      dragHandleColor: AppColors.glassBorder,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.hero))),
     ),
-    snackBarTheme: const SnackBarThemeData(
+    snackBarTheme: SnackBarThemeData(
       backgroundColor: AppColors.sheet,
       contentTextStyle: TextStyle(color: AppColors.text),
       behavior: SnackBarBehavior.floating,
     ),
-    badgeTheme: const BadgeThemeData(backgroundColor: AppColors.gold, textColor: AppColors.bg),
+    badgeTheme: BadgeThemeData(backgroundColor: AppColors.gold, textColor: AppColors.bg),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
         TargetPlatform.android: FadeSlidePageTransitionsBuilder(),
@@ -215,7 +233,7 @@ ThemeData buildAppTheme() {
         (s) => s.contains(WidgetState.selected) ? Colors.white : AppColors.muted,
       ),
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? AppColors.primary : const Color(0x1FFFFFFF),
+        (s) => s.contains(WidgetState.selected) ? AppColors.primary : AppColors.faint,
       ),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
@@ -223,17 +241,19 @@ ThemeData buildAppTheme() {
         backgroundColor: WidgetStateProperty.resolveWith(
           (s) => s.contains(WidgetState.selected) ? AppColors.primary : AppColors.card,
         ),
-        foregroundColor: const WidgetStatePropertyAll(AppColors.text),
-        side: const WidgetStatePropertyAll(BorderSide(color: AppColors.cardBorder)),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? Colors.white : AppColors.text,
+        ),
+        side: WidgetStatePropertyAll(BorderSide(color: AppColors.cardBorder)),
       ),
     ),
-    chipTheme: const ChipThemeData(
+    chipTheme: ChipThemeData(
       backgroundColor: AppColors.card,
       selectedColor: AppColors.primary,
       side: BorderSide(color: AppColors.cardBorder),
       labelStyle: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600),
     ),
-    tabBarTheme: const TabBarThemeData(
+    tabBarTheme: TabBarThemeData(
       labelColor: AppColors.text,
       unselectedLabelColor: AppColors.muted,
       indicatorColor: AppColors.primary,
@@ -243,11 +263,19 @@ ThemeData buildAppTheme() {
       color: AppColors.sheet,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.control),
-        side: const BorderSide(color: AppColors.cardBorder),
+        side: BorderSide(color: AppColors.cardBorder),
       ),
     ),
   );
 }
 
-/// Purana naam (app.dart isko bulata hai). Design sirf dark hai.
-ThemeData buildTheme(Brightness _) => buildAppTheme();
+/// [b] ke rang se theme (AppColors.brightness thodi der ke liye badal kar)
+ThemeData buildTheme(Brightness b) {
+  final prev = AppColors.brightness;
+  AppColors.brightness = b;
+  try {
+    return buildAppTheme();
+  } finally {
+    AppColors.brightness = prev;
+  }
+}

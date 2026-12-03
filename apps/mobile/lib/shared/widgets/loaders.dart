@@ -115,7 +115,7 @@ class _OrbitPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
-        ..color = const Color(0x14FFFFFF),
+        ..color = AppColors.faint,
     );
 
     // outer gradient arc (indigo -> violet -> pink)
@@ -202,7 +202,7 @@ class PageLoader extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               label!,
-              style: const TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
+              style: TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
             ),
           ],
         ],
@@ -265,7 +265,7 @@ class _GradientProgressBarState extends State<GradientProgressBar> with SingleTi
         borderRadius: radius,
         child: Container(
           height: widget.height,
-          color: const Color(0x1FFFFFFF),
+          color: AppColors.faint,
           child: LayoutBuilder(
             builder: (_, box) {
               final w = box.maxWidth;
@@ -312,7 +312,7 @@ class SkeletonBox extends StatelessWidget {
     width: circle ? height : width,
     height: height,
     decoration: BoxDecoration(
-      color: const Color(0x14FFFFFF),
+      color: AppColors.faint,
       shape: circle ? BoxShape.circle : BoxShape.rectangle,
       borderRadius: circle ? null : BorderRadius.circular(radius),
     ),

@@ -131,12 +131,9 @@ class _CheckInTileState extends ConsumerState<_CheckInTile> {
                 Text(c.batchName, style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text(
                   [if (time.isNotEmpty) time, if (c.branchName.isNotEmpty) c.branchName].join(' · '),
-                  style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+                  style: TextStyle(color: AppColors.muted, fontSize: 12.5),
                 ),
-                ...[
-                  const SizedBox(height: 4),
-                  Text(hint, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                ],
+                ...[const SizedBox(height: 4), Text(hint, style: TextStyle(color: AppColors.muted, fontSize: 12))],
               ],
             ),
           ),

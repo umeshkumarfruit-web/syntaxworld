@@ -70,7 +70,7 @@ class _Dashboard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        Wrap(
+        const Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [

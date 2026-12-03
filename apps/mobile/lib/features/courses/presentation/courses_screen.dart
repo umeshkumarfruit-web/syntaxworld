@@ -89,7 +89,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                         controller: _search,
                         autofocus: _search.text.isEmpty,
                         textInputAction: TextInputAction.search,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           hintText: 'Search courses',
                           prefixIcon: Icon(Icons.search_rounded, color: AppColors.muted),
                         ),
@@ -134,7 +134,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
                   const SizedBox(height: 14),
                   Text(
                     'Showing ${page.items.length} of ${page.total}. Search to find more.',
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                    style: TextStyle(color: AppColors.muted, fontSize: 12),
                   ),
                 ],
               ],
@@ -168,8 +168,8 @@ class _Tabs extends StatelessWidget {
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            gradient: on ? AppColors.primaryGradient : const LinearGradient(colors: [AppColors.card, AppColors.card]),
-            border: Border.all(color: on ? Colors.transparent : const Color(0x1AFFFFFF)),
+            gradient: on ? AppColors.primaryGradient : LinearGradient(colors: [AppColors.card, AppColors.card]),
+            border: Border.all(color: on ? Colors.transparent : AppColors.cardBorder),
             boxShadow: [
               BoxShadow(
                 color: AppColors.primary.withValues(alpha: on ? 0.4 : 0),
@@ -184,7 +184,7 @@ class _Tabs extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
-                color: on ? Colors.white : const Color(0xFFC3C9E6),
+                color: on ? Colors.white : AppColors.muted,
               ),
             ),
           ),
@@ -254,9 +254,9 @@ class _CourseCard extends StatelessWidget {
                       ),
                       const Spacer(),
                       if (enrolled)
-                        const _HeaderPill('● Enrolled', AppColors.greenSoft)
+                        _HeaderPill('● Enrolled', AppColors.greenSoft)
                       else if (pending)
-                        const _HeaderPill('Request pending', AppColors.goldSoft),
+                        _HeaderPill('Request pending', AppColors.goldSoft),
                     ],
                   ),
                 )
@@ -274,7 +274,7 @@ class _CourseCard extends StatelessWidget {
                       desc,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, height: 1.5, color: AppColors.muted),
+                      style: TextStyle(fontSize: 12.5, height: 1.5, color: AppColors.muted),
                     ),
                   ],
                   const SizedBox(height: 12),

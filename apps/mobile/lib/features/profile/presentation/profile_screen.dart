@@ -86,7 +86,7 @@ class ProfileScreen extends ConsumerWidget {
                   Center(
                     child: Text(
                       '${ref.watch(brandProvider).name} · v$appVersion',
-                      style: const TextStyle(fontSize: 12, color: AppColors.navInactive),
+                      style: TextStyle(fontSize: 12, color: AppColors.navInactive),
                     ),
                   ).fadeUp(6),
                 ],
@@ -128,12 +128,7 @@ class _Label extends StatelessWidget {
     padding: const EdgeInsets.only(left: 4, bottom: 10),
     child: Text(
       text.toUpperCase(),
-      style: const TextStyle(
-        fontSize: 11,
-        letterSpacing: 1.4,
-        fontWeight: FontWeight.w700,
-        color: AppColors.navInactive,
-      ),
+      style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w700, color: AppColors.navInactive),
     ),
   );
 }
@@ -150,7 +145,7 @@ class _RowsCard extends StatelessWidget {
     child: Column(
       children: [
         for (final (i, r) in rows.indexed) ...[
-          if (i > 0) const Divider(height: 1, indent: 64, color: Color(0x0FFFFFFF)),
+          if (i > 0) Divider(height: 1, indent: 64, color: AppColors.cardBorder),
           r,
         ],
       ],
@@ -159,10 +154,13 @@ class _RowsCard extends StatelessWidget {
 }
 
 class _IconBox extends StatelessWidget {
-  const _IconBox(this.icon, {this.color = AppColors.primarySoft});
+  const _IconBox(this.icon, {this._color});
 
   final IconData icon;
-  final Color color;
+  final Color? _color;
+
+  /// Default AppColors.primarySoft (light/dark ke hisaab se)
+  Color get color => _color ?? AppColors.primarySoft;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -199,7 +197,7 @@ class _NavRow extends StatelessWidget {
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: color ?? AppColors.text),
               ),
             ),
-            if (chevron) const Icon(Icons.chevron_right_rounded, color: AppColors.navInactive),
+            if (chevron) Icon(Icons.chevron_right_rounded, color: AppColors.navInactive),
           ],
         ),
       ),
@@ -229,7 +227,7 @@ class _InfoLine extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                Text(label, style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
                 const SizedBox(height: 2),
                 Text(
                   empty ? 'Not provided' : value!,
@@ -275,7 +273,7 @@ class _RingAvatar extends StatelessWidget {
           Container(
             width: 104,
             height: 104,
-            decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.bg),
+            decoration: BoxDecoration(shape: BoxShape.circle, color: AppColors.bg),
           ),
           StudentAvatar(profile: profile, radius: 48),
           Positioned(
@@ -322,7 +320,7 @@ class _ProfileBody extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+          Text(label, style: TextStyle(fontSize: 11.5, color: AppColors.muted)),
           const SizedBox(height: 4),
           Text(
             value,
@@ -380,7 +378,7 @@ class _ProfileBody extends ConsumerWidget {
                 value: p.address,
                 trailing: IconButton(
                   tooltip: 'Edit address',
-                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.primarySoft),
+                  icon: Icon(Icons.edit_outlined, size: 18, color: AppColors.primarySoft),
                   onPressed: () => _editAddress(context, ref),
                 ),
               ),
@@ -393,7 +391,7 @@ class _ProfileBody extends ConsumerWidget {
         children: [
           const _Label('Guardian'),
           if (g == null)
-            const PaddedCard(
+            PaddedCard(
               child: Text(
                 'No guardian on record. Your branch office can add one.',
                 style: TextStyle(color: AppColors.muted, fontSize: 13),
@@ -432,8 +430,8 @@ class _ProfileBody extends ConsumerWidget {
             tile('Fee plan', enrolledOn.map((a) => a.feePlanName ?? '-').join(', ')),
           ],
           const SizedBox(height: 10),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               'Student ID, branch, batch and fees are managed by your branch office and cannot be changed in the app.',
               style: TextStyle(fontSize: 11.5, height: 1.45, color: AppColors.navInactive),

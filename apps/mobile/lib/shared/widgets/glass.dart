@@ -127,7 +127,7 @@ class GlassSectionHeader extends StatelessWidget {
                 child: Center(
                   child: Text(
                     '$action →',
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primarySoft),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primarySoft),
                   ),
                 ),
               ),
@@ -140,10 +140,13 @@ class GlassSectionHeader extends StatelessWidget {
 
 /// Small rounded label (Enrolled, Completed, Live...)
 class GlassPill extends StatelessWidget {
-  const GlassPill(this.label, {super.key, this.color = AppColors.greenSoft, this.dot = false});
+  const GlassPill(this.label, {super.key, this._color, this.dot = false});
 
   final String label;
-  final Color color;
+  final Color? _color;
+
+  /// Default AppColors.greenSoft (light/dark ke hisaab se)
+  Color get color => _color ?? AppColors.greenSoft;
   final bool dot;
 
   @override
@@ -201,7 +204,7 @@ class AmbientBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: DecoratedBox(
-        decoration: const BoxDecoration(gradient: AppColors.bgGradient),
+        decoration: BoxDecoration(gradient: AppColors.bgGradient),
         child: Stack(
           clipBehavior: Clip.hardEdge,
           children: [
@@ -475,7 +478,7 @@ class GlassPage extends StatelessWidget {
               if (subtitle != null)
                 Text(
                   subtitle!,
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500),
+                  style: TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500),
                 ),
               Text(
                 title,

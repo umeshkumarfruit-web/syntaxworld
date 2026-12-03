@@ -287,9 +287,9 @@ class EmptyState extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
         decoration: BoxDecoration(
-          color: const Color(0x0AFFFFFF),
+          color: AppColors.card,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: const Color(0x24FFFFFF)),
+          border: Border.all(color: AppColors.glassBorder),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -316,7 +316,7 @@ class EmptyState extends StatelessWidget {
               Text(
                 hint!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.5),
+                style: TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.5),
               ),
             ],
             if (onRetry != null) ...[
@@ -468,7 +468,7 @@ class InfoRow extends StatelessWidget {
           ],
           Expanded(
             flex: 4,
-            child: Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+            child: Text(label, style: TextStyle(color: AppColors.muted, fontSize: 13)),
           ),
           Expanded(
             flex: 6,
@@ -507,7 +507,7 @@ class PaddedCard extends StatelessWidget {
         color: AppColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: const BorderSide(color: AppColors.cardBorder),
+          side: BorderSide(color: AppColors.cardBorder),
         ),
         child: SizedBox(
           width: double.infinity,
@@ -554,7 +554,7 @@ class StatTile extends StatelessWidget {
             child: Icon(icon, color: c, size: 20),
           ),
           const SizedBox(height: 10),
-          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          Text(label, style: TextStyle(fontSize: 12, color: AppColors.muted)),
           const SizedBox(height: 2),
           DefaultTextStyle.merge(
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
@@ -566,7 +566,7 @@ class StatTile extends StatelessWidget {
               sub!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
+              style: TextStyle(fontSize: 11.5, color: AppColors.muted),
             ),
           ],
         ],
@@ -596,12 +596,12 @@ class ComingSoon extends StatelessWidget {
               children: [
                 Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
-                Text(description, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                Text(description, style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          const GlassPill('Coming soon', color: AppColors.muted),
+          GlassPill('Coming soon', color: AppColors.muted),
         ],
       ),
     );

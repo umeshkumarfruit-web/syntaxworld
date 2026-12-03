@@ -10,7 +10,6 @@ import '../../notifications/data/notifications_repository.dart';
 import '../data/trainer_repository.dart';
 import '../domain/trainer_models.dart';
 import 'my_day_card.dart';
-import 'staff_avatar.dart';
 import '../../../app/theme/brand.dart';
 import '../../onboarding/presentation/splash_screen.dart';
 
@@ -35,40 +34,17 @@ class TrainerDashboardScreen extends ConsumerWidget {
     final p = profile.value;
     return Scaffold(
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => refreshTrainerDashboard(ref),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Row(
+        child: Column(
+          children: [
+            // Fixed header: scroll karne par upar nahi jata
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+              child: Row(
                 children: [
-                  BrandMark(size: 34),
-                  SizedBox(width: 10),
-                  Expanded(
+                  const BrandMark(size: 34),
+                  const SizedBox(width: 10),
+                  const Expanded(
                     child: BrandName(style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  if (p != null) StaffAvatar(profile: p, radius: 24) else const CircleAvatar(radius: 24),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          S.hello(p?.fullName.split(' ').first ?? ''),
-                          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                        ),
-                        if (p != null && p.branches.isNotEmpty)
-                          Text(
-                            p.branches.map((b) => b.name).join(', '),
-                            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                          ),
-                      ],
-                    ),
                   ),
                   IconButton(
                     tooltip: S.notifications,
@@ -81,47 +57,56 @@ class TrainerDashboardScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              if (profile.hasError)
-                EmptyState(message: S.profileLoadFailed, onRetry: () => ref.invalidate(staffProfileProvider)),
-              if (p != null)
-                HeroCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(S.employeeId, style: TextStyle(color: Colors.white70, fontSize: 12)),
-                      const SizedBox(height: 2),
-                      SelectableText(
-                        p.employeeCode,
-                        style: const TextStyle(
-                          color: SwColors.goldDark,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
+            ),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () => refreshTrainerDashboard(ref),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  children: [
+                    if (profile.hasError)
+                      EmptyState(message: S.profileLoadFailed, onRetry: () => ref.invalidate(staffProfileProvider)),
+                    if (p != null)
+                      HeroCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(S.employeeId, style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            const SizedBox(height: 2),
+                            SelectableText(
+                              p.employeeCode,
+                              style: const TextStyle(
+                                color: SwColors.goldDark,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              p.courses.isEmpty ? S.notAssigned : p.courses.map((c) => c.name).join(', '),
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            if (p.batches.isNotEmpty)
+                              Text(
+                                p.batches.map((b) => b.name).join(' · '),
+                                style: const TextStyle(color: Colors.white70, fontSize: 13),
+                              ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        p.courses.isEmpty ? S.notAssigned : p.courses.map((c) => c.name).join(', '),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      if (p.batches.isNotEmpty)
-                        Text(
-                          p.batches.map((b) => b.name).join(' · '),
-                          style: const TextStyle(color: Colors.white70, fontSize: 13),
-                        ),
-                    ],
-                  ),
+                    const SizedBox(height: 12),
+                    const MyDayCard(),
+                    AsyncView(
+                      value: summary,
+                      onRetry: () => ref.invalidate(trainerSummaryProvider),
+                      data: (s) => _SummaryBody(s),
+                    ),
+                  ],
                 ),
-              const SizedBox(height: 12),
-              const MyDayCard(),
-              AsyncView(
-                value: summary,
-                onRetry: () => ref.invalidate(trainerSummaryProvider),
-                data: (s) => _SummaryBody(s),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

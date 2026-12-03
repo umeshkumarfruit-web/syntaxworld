@@ -66,7 +66,7 @@ class AuthScaffold extends StatelessWidget {
                       const SizedBox(height: 30),
                       ShaderMask(
                         shaderCallback: (r) =>
-                            const LinearGradient(colors: [Colors.white, AppColors.lavender]).createShader(r),
+                            LinearGradient(colors: [AppColors.text, AppColors.lavender]).createShader(r),
                         child: Text(
                           title,
                           style: const TextStyle(
@@ -78,10 +78,7 @@ class AuthScaffold extends StatelessWidget {
                         ),
                       ).fadeUp(2),
                       const SizedBox(height: 6),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.45),
-                      ).fadeUp(3),
+                      Text(subtitle, style: TextStyle(color: AppColors.muted, fontSize: 14, height: 1.45)).fadeUp(3),
                       const SizedBox(height: 24),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadius.hero),

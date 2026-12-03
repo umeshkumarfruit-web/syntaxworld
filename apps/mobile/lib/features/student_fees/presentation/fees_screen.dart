@@ -86,7 +86,7 @@ class _FeesBody extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.info_outline_rounded, color: AppColors.primarySoft, size: 20),
+            Icon(Icons.info_outline_rounded, color: AppColors.primarySoft, size: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -95,7 +95,7 @@ class _FeesBody extends StatelessWidget {
                           'Branch payments appear here once the branch records them.'
                     : 'Pay by cash or UPI at your branch office. Payments appear here once the branch records them. '
                           'Online payment is not available for your branch yet.',
-                style: const TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.muted),
+                style: TextStyle(fontSize: 12.5, height: 1.45, color: AppColors.muted),
               ),
             ),
           ],
@@ -162,7 +162,7 @@ class _Summary extends StatelessWidget {
                             '${(v * 100).round()}%',
                             style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
                           ),
-                          const Text('paid', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                          Text('paid', style: TextStyle(fontSize: 11, color: AppColors.muted)),
                         ],
                       ),
                     ],
@@ -176,7 +176,7 @@ class _Summary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Total payable', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                Text('Total payable', style: TextStyle(fontSize: 12, color: AppColors.muted)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
@@ -213,7 +213,7 @@ class _MiniStat extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(label, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+      Text(label, style: TextStyle(fontSize: 11, color: AppColors.muted)),
       FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
@@ -242,7 +242,7 @@ class _RingPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 12
-        ..color = const Color(0x14FFFFFF),
+        ..color = AppColors.faint,
     );
     if (value <= 0) return;
     canvas.drawArc(
@@ -327,7 +327,7 @@ class _NextInstallment extends StatelessWidget {
                   children: [
                     Text(
                       'Next installment${account.installments.length > 1 ? ' · ${inst.seq} of ${account.installments.length}' : ''}',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.goldMuted),
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.goldMuted),
                     ),
                     const SizedBox(height: 2),
                     MoneyText(inst.remaining, size: 24, onDark: true, weight: FontWeight.w800),
@@ -350,7 +350,7 @@ class _NextInstallment extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             'Due ${_d.format(inst.dueDate)} · ${account.batchName}',
-            style: const TextStyle(fontSize: 12, color: AppColors.goldMuted),
+            style: TextStyle(fontSize: 12, color: AppColors.goldMuted),
           ),
           if (account.onlinePaymentAvailable) ...[
             const SizedBox(height: 16),
@@ -378,7 +378,7 @@ class _AccountCard extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+            child: Text(label, style: TextStyle(fontSize: 13, color: AppColors.muted)),
           ),
           value,
         ],
@@ -397,7 +397,7 @@ class _AccountCard extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(13),
                 ),
-                child: const Icon(Icons.school_outlined, size: 20, color: AppColors.primarySoft),
+                child: Icon(Icons.school_outlined, size: 20, color: AppColors.primarySoft),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -406,7 +406,7 @@ class _AccountCard extends StatelessWidget {
                   children: [
                     Text(a.batchName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                     if (a.feePlanName != null)
-                      Text(a.feePlanName!, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                      Text(a.feePlanName!, style: TextStyle(fontSize: 12, color: AppColors.muted)),
                   ],
                 ),
               ),
@@ -484,7 +484,7 @@ class _InstallmentRow extends StatelessWidget {
                           style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color),
                         ),
                 ),
-                if (!last) Expanded(child: Container(width: 2, color: const Color(0x14FFFFFF))),
+                if (!last) Expanded(child: Container(width: 2, color: AppColors.faint)),
               ],
             ),
           ),
@@ -555,7 +555,7 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
   @override
   Widget build(BuildContext context) {
     final p = widget.p;
-    const muted = AppColors.muted;
+    final muted = AppColors.muted;
     return PaddedCard(
       child: Row(
         children: [
@@ -566,7 +566,7 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
               color: AppColors.green.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(Icons.south_west_rounded, size: 20, color: AppColors.greenSoft),
+            child: Icon(Icons.south_west_rounded, size: 20, color: AppColors.greenSoft),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -575,14 +575,9 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
               children: [
                 Row(children: [MoneyText(p.amount), const SizedBox(width: 8), StatusChip(p.status)]),
                 const SizedBox(height: 4),
-                Text(
-                  '${_dt.format(p.receivedAt)} · ${p.modeLabel}',
-                  style: const TextStyle(fontSize: 12.5, color: muted),
-                ),
-                if (p.reference != null)
-                  Text('Ref: ${p.reference}', style: const TextStyle(fontSize: 12, color: muted)),
-                if (p.receiptNo != null)
-                  Text('Receipt ${p.receiptNo}', style: const TextStyle(fontSize: 12, color: muted)),
+                Text('${_dt.format(p.receivedAt)} · ${p.modeLabel}', style: TextStyle(fontSize: 12.5, color: muted)),
+                if (p.reference != null) Text('Ref: ${p.reference}', style: TextStyle(fontSize: 12, color: muted)),
+                if (p.receiptNo != null) Text('Receipt ${p.receiptNo}', style: TextStyle(fontSize: 12, color: muted)),
               ],
             ),
           ),
@@ -606,7 +601,7 @@ class _PendingOnline extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final orders = ref.watch(onlineOrdersProvider).value ?? const <OnlineOrder>[];
+    final orders = ref.watch(onlineOrdersProvider).value ?? <OnlineOrder>[];
     final pending = orders.where((o) => o.isPending).toList();
     if (pending.isEmpty) return const SizedBox.shrink();
     return Column(
@@ -651,7 +646,7 @@ class _OnlineTileState extends ConsumerState<_OnlineTile> {
   @override
   Widget build(BuildContext context) {
     final o = widget.o;
-    const muted = AppColors.muted;
+    final muted = AppColors.muted;
     return PaddedCard(
       child: Row(
         children: [

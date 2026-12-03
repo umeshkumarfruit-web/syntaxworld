@@ -14,15 +14,22 @@ class SyntaxWorldApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final brand = ref.watch(brandProvider);
     SwColors.applyBrand(brand.color);
+    final mode = ref.watch(themeModeProvider);
+    final brightness = switch (mode) {
+      ThemeMode.light => Brightness.light,
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.system => MediaQuery.platformBrightnessOf(context),
+    };
+    AppColors.brightness = brightness;
     return MaterialApp.router(
-      // Rang badle toh poora tree naya bane (static rang bhi)
-      key: ValueKey(brand.color),
+      // Rang (brand ya light/dark) badle toh poora tree naya bane (static rang bhi)
+      key: ValueKey((brand.color, brightness)),
       title: brand.name,
       locale: const Locale('en', 'US'),
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      themeMode: ref.watch(themeModeProvider),
+      theme: buildTheme(brightness),
+      darkTheme: buildTheme(brightness),
+      themeMode: mode,
       routerConfig: ref.watch(routerProvider),
     );
   }
