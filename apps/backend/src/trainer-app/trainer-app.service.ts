@@ -172,7 +172,7 @@ export class TrainerAppService {
       }),
       this.prisma.attendanceSession.findMany({
         where: { instituteId: ctx.instituteId, batchId: { in: batchIds }, sessionDate: day },
-        select: { id: true, batchId: true, records: { select: { status: true } } },
+        select: { id: true, batchId: true, records: { select: { status: true, source: true, studentId: true } } },
       }),
       this.prisma.studentEnrollment.findMany({
         where: { batchId: { in: batchIds }, status: 'active', student: { deletedAt: null } },
@@ -218,6 +218,11 @@ export class TrainerAppService {
                 absent: count('absent'),
                 excused: count('excused'),
                 total: s.records.length,
+                // false = sirf students ka self check-in hua hai; trainer ko baaki mark karne hain
+                marked: s.records.some((r) => r.source === 'trainer'),
+                selfCheckIns: s.records
+                  .filter((r) => r.source === 'self_checkin')
+                  .map((r) => ({ studentId: r.studentId, status: r.status })),
               }
             : null,
         },
@@ -231,7 +236,7 @@ export class TrainerAppService {
         batches: batches.length,
         students: studentRows.length,
         todayClasses: todayClasses.length,
-        pendingAttendance: todayClasses.filter((b) => !b.today.session).length,
+        pendingAttendance: todayClasses.filter((b) => !b.today.session?.marked).length,
         sessionsThisMonth: monthSessions,
       },
       batches,

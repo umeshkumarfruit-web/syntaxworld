@@ -101,7 +101,7 @@ class _MyDayCardState extends ConsumerState<MyDayCard> {
       child: AsyncView(
         value: day,
         onRetry: () => ref.invalidate(myDayProvider),
-        loading: const LinearProgressIndicator(),
+        loading: const GradientProgressBar(),
         data: (d) {
           final status = d == null
               ? S.notCheckedIn
@@ -127,7 +127,7 @@ class _MyDayCardState extends ConsumerState<MyDayCard> {
                 ),
               ),
               if (_busy)
-                const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+                const AppLoader(size: 24)
               else if (d == null)
                 FilledButton(onPressed: () => _punch(checkOut: false), child: const Text(S.checkIn))
               else if (!d.checkedOut)

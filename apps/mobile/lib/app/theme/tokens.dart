@@ -1,37 +1,63 @@
 import 'package:material_ui/material_ui.dart';
 
-/// SyntaxWorld design tokens (docs/10-ui-ux-module-map.md)
+/// Purane screens ke tokens, ab naye dark "glass" design (app_theme.dart AppColors) par.
+/// App sirf dark hai, isliye sab rang dark background par padhne layak hain.
 abstract final class SwColors {
-  static const midnight = Color(0xFF0B1226);
-  static const midnight2 = Color(0xFF1E2360);
-  static const indigo = Color(0xFF5B5BF0);
-  static const indigoHi = Color(0xFF6D5DFC);
-  static const indigoLo = Color(0xFF4B48E0);
-  static const indigoSoft = Color(0xFF8B8BFF);
-  static const gold = Color(0xFFE8B65A);
-  static const goldDark = Color(0xFFF2C97A);
-  static const goldText = Color(0xFF9A6B12);
-  static const pearl = Color(0xFFF6F5FB);
-  static const ink = Color(0xFF12152B);
-  static const muted = Color(0xFF5B6478);
-  static const line = Color(0xFFE4E2EF);
-  static const success = Color(0xFF12805C);
-  static const warning = Color(0xFFB86E00);
-  static const danger = Color(0xFFC2334D);
+  static const midnight = Color(0xFF090C1C);
+  static const midnight2 = Color(0xFF1A1F45);
 
-  static const heroGradient = LinearGradient(
-    colors: [midnight, midnight2],
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
+  // Branch theme se badalte hain (applyBrand). Default: design ka indigo -> violet.
+  static Color indigo = const Color(0xFF6C6CFF);
+  static Color indigoHi = const Color(0xFF6C6CFF);
+  static Color indigoLo = const Color(0xFF8B5CF6);
+  static Color indigoSoft = const Color(0xFFA5A6FF);
+  static Color heroTop = const Color(0xFF4F46E5);
+  static Color heroBottom = const Color(0xFF160F4D);
+
+  /// Branch ka rang lagao (null = default)
+  static void applyBrand(Color? c) {
+    if (c == null) {
+      indigo = const Color(0xFF6C6CFF);
+      indigoHi = const Color(0xFF6C6CFF);
+      indigoLo = const Color(0xFF8B5CF6);
+      indigoSoft = const Color(0xFFA5A6FF);
+      heroTop = const Color(0xFF4F46E5);
+      heroBottom = const Color(0xFF160F4D);
+      return;
+    }
+    indigo = c;
+    indigoHi = Color.lerp(c, Colors.white, 0.08)!;
+    indigoLo = Color.lerp(c, const Color(0xFF8B5CF6), 0.5)!;
+    indigoSoft = Color.lerp(c, Colors.white, 0.4)!;
+    heroTop = Color.lerp(c, Colors.black, 0.15)!;
+    heroBottom = Color.lerp(c, Colors.black, 0.75)!;
+  }
+
+  static const gold = Color(0xFFFFB547);
+  static const goldDark = Color(0xFFFFC66B);
+
+  /// Paise ka rang (dark background par bhi chamakdaar)
+  static const goldText = Color(0xFFFFB547);
+  static const pearl = Color(0xFF090C1C);
+  static const ink = Color(0xFFF4F5FB);
+  static const muted = Color(0xFF9AA3C7);
+  static const line = Color(0x14FFFFFF);
+  static const success = Color(0xFF34D399);
+  static const warning = Color(0xFFFFB547);
+  static const danger = Color(0xFFF87171);
+  static const info = Color(0xFF60A5FA);
+
+  static LinearGradient get heroGradient => LinearGradient(
+    colors: [heroTop, Color.lerp(heroTop, heroBottom, 0.55)!, heroBottom],
+    stops: const [0, 0.55, 1],
+    begin: const Alignment(-0.7, -1),
+    end: const Alignment(0.7, 1),
   );
-  static const buttonGradient = LinearGradient(
-    colors: [indigoHi, indigoLo],
-    begin: Alignment.topCenter,
-    end: Alignment.bottomCenter,
-  );
+  static LinearGradient get buttonGradient =>
+      LinearGradient(colors: [indigoHi, indigoLo], begin: Alignment.topLeft, end: Alignment.bottomRight);
 }
 
 abstract final class SwRadius {
   static const card = 20.0;
-  static const control = 12.0;
+  static const control = 14.0;
 }

@@ -23,7 +23,7 @@ function CreateStaff({
   branches: Branch[];
   kind: Kind;
   branchId?: string;
-  onDone: (r: { staff: StaffMember; temporaryPassword: string }) => void;
+  onDone: (r: { staff: StaffMember; temporaryPassword: string | null }) => void;
   onCancel: () => void;
 }) {
   const me = useMe();
@@ -32,22 +32,29 @@ function CreateStaff({
   const [fullName, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (password && (password.length < 10 || !/[A-Za-z]/.test(password) || !/\d/.test(password))) {
+      setError('Password needs at least 10 characters with a letter and a number');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const r = await api<{
-        data: { staff: StaffMember; temporaryPassword: string };
+        data: { staff: StaffMember; temporaryPassword: string | null };
       }>('/staff', {
         method: 'POST',
         body: {
           fullName: fullName.trim(),
           email: email.trim(),
           ...(phone.trim() ? { phone: phone.trim() } : {}),
+          ...(password ? { password } : {}),
           staffType,
           branchId: b,
         },
@@ -87,6 +94,22 @@ function CreateStaff({
       <Field label="Phone (optional)">
         <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
       </Field>
+      <Field label="Password (optional)">
+        <div className="flex gap-2">
+          <Input
+            type={showPw ? 'text' : 'password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            maxLength={128}
+            placeholder="Leave empty to auto-generate"
+          />
+          <Button type="button" variant="ghost" onClick={() => setShowPw((v) => !v)}>
+            {showPw ? 'Hide' : 'Show'}
+          </Button>
+        </div>
+        <p className="mt-1 text-xs text-muted">At least 10 characters with a letter and a number.</p>
+      </Field>
       {error && <Alert>{error}</Alert>}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancel}>
@@ -115,7 +138,7 @@ function StaffList() {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{
     staff: StaffMember;
-    temporaryPassword: string;
+    temporaryPassword: string | null;
   } | null>(null);
   const branches = useLoad(() => api<Paged<Branch>>('/branches?pageSize=100').then((r) => r.data), []);
   const list = useLoad(
@@ -221,14 +244,20 @@ function StaffList() {
             <p>
               <b>{created.staff.fullName}</b> ({created.staff.email})
             </p>
-            <Alert tone="success">
-              Temporary password for first login:{' '}
-              <span className="font-mono font-semibold">{created.temporaryPassword}</span>
-            </Alert>
-            <p className="text-xs text-muted">
-              This is shown only once and is not saved anywhere. Share it privately; the user should change it after the
-              first login. If forgotten, use &quot;Send reset link&quot; from the profile.
-            </p>
+            {created.temporaryPassword ? (
+              <>
+                <Alert tone="success">
+                  Temporary password for first login:{' '}
+                  <span className="font-mono font-semibold">{created.temporaryPassword}</span>
+                </Alert>
+                <p className="text-xs text-muted">
+                  This is shown only once and is not saved anywhere. Share it privately; the user should change it after
+                  the first login. If forgotten, use &quot;Send reset link&quot; from the profile.
+                </p>
+              </>
+            ) : (
+              <Alert tone="success">The user can now sign in with this email and the password you set.</Alert>
+            )}
             <div className="flex justify-end">
               <Button onClick={() => setCreated(null)}>OK</Button>
             </div>

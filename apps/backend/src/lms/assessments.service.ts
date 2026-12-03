@@ -398,17 +398,11 @@ export class AssessmentsService {
       const when = a.opensAt
         ? ` It opens on ${a.opensAt.toISOString().slice(0, 16).replace('T', ' ')} UTC.`
         : '';
-      await this.notifications.notifyUsers(tx, {
-        userIds: await this.scope.audienceUserIds(ctx, a.courseId, a.batchId),
-        category: 'academics',
-        type: 'learning',
-        title:
-          a.kind === 'quiz'
-            ? 'New quiz available'
-            : upcoming
-              ? 'Upcoming test'
-              : 'New test published',
-        body: `${a.title} (${a.course.title}).${when}`,
+      await this.notifications.send(tx, {
+        template: a.kind === 'quiz' ? 'quiz.new' : upcoming ? 'test.upcoming' : 'test.new',
+        vars: { title: a.title, course: a.course.title, when },
+        instituteId: ctx.instituteId,
+        ...(await this.scope.audience(ctx, a.courseId, a.batchId)),
         data: { kind: a.kind, assessmentId: id, courseId: a.courseId },
       });
       return view(p);
@@ -561,15 +555,15 @@ export class AssessmentsService {
       if (r.status === 'graded') {
         const a = await tx.assessment.findUniqueOrThrow({
           where: { id: at.assessmentId },
-          select: { title: true, showResultsAt: true },
+          select: { title: true, showResultsAt: true, batchId: true },
         });
         if (!a.showResultsAt || a.showResultsAt <= now) {
-          await this.notifications.notifyUsers(tx, {
-            userIds: [at.studentId],
-            category: 'academics',
-            type: 'result',
-            title: 'Test result available',
-            body: `Your result for ${a.title} is ready.`,
+          await this.notifications.send(tx, {
+            template: 'result.published',
+            vars: { title: a.title },
+            instituteId: ctx.instituteId,
+            branchId: await this.scope.branchOf(ctx, a.batchId),
+            to: { userIds: [at.studentId] },
             data: { kind: 'attempt', attemptId },
           });
         }

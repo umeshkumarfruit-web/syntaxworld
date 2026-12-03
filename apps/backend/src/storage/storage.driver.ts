@@ -4,7 +4,7 @@
  * Key format: <instituteId>/<yyyy>/<mm>/<uuid>.<ext> - kabhi user ka diya naam nahi.
  */
 export interface StorageDriver {
-  readonly name: 'local' | 's3';
+  readonly name: 'local' | 's3' | 'db';
   /** Naya object likho. Key pehle se ho toh error (overwrite kabhi nahi). */
   put(key: string, data: Buffer): Promise<void>;
   get(key: string): Promise<Buffer>;
@@ -13,6 +13,8 @@ export interface StorageDriver {
   size(key: string): Promise<number>;
   /** Stream a byte range [start, end] inclusive - large videos are never loaded fully in memory */
   stream(key: string, start?: number, end?: number): NodeJS.ReadableStream;
+  /** Object hamesha ke liye hatao. Na ho toh chup-chaap OK */
+  delete(key: string): Promise<void>;
 }
 
 export const STORAGE_DRIVER = Symbol('STORAGE_DRIVER');

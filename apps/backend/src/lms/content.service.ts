@@ -387,12 +387,11 @@ export class ContentService {
       );
       // Notify only on the first publish (no duplicate notifications on re-publish)
       if (publish && !cur.publishedAt) {
-        await this.notifications.notifyUsers(tx, {
-          userIds: await this.scope.audienceUserIds(ctx, cur.courseId, cur.batchId),
-          category: 'academics',
-          type: 'learning',
-          title: cur.lessonType === 'video' ? 'New video lesson' : 'New lesson published',
-          body: `${cur.title} is now available in ${cur.course.title}.`,
+        await this.notifications.send(tx, {
+          template: cur.lessonType === 'video' ? 'lesson.new_video' : 'lesson.new',
+          vars: { title: cur.title, course: cur.course.title },
+          instituteId: ctx.instituteId,
+          ...(await this.scope.audience(ctx, cur.courseId, cur.batchId)),
           data: { kind: 'lesson', lessonId: id, courseId: cur.courseId },
         });
       }
@@ -583,12 +582,11 @@ export class ContentService {
           where: { data: { path: ['materialId'], equals: id } },
         });
         if (!seen) {
-          await this.notifications.notifyUsers(tx, {
-            userIds: await this.scope.audienceUserIds(ctx, cur.courseId, cur.batchId),
-            category: 'academics',
-            type: 'learning',
-            title: cur.kind === 'video' ? 'New video uploaded' : 'New study material',
-            body: `${cur.title} was added to ${cur.course.title}.`,
+          await this.notifications.send(tx, {
+            template: cur.kind === 'video' ? 'material.new_video' : 'material.new',
+            vars: { title: cur.title, course: cur.course.title },
+            instituteId: ctx.instituteId,
+            ...(await this.scope.audience(ctx, cur.courseId, cur.batchId)),
             data: { kind: 'material', materialId: id, courseId: cur.courseId },
           });
         }

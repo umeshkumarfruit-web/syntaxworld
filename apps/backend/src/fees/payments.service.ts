@@ -41,8 +41,11 @@ const PAYMENT_SELECT = {
   voidedAt: true,
   voidReason: true,
   collectedBy: { select: { id: true, email: true, phone: true } },
-  student: { select: { userId: true, fullName: true, studentCode: true } },
+  student: { select: { userId: true, fullName: true, studentCode: true, photoFileId: true } },
   receipt: { select: { receiptNo: true, issuedAt: true } },
+  feeAccount: {
+    select: { enrollment: { select: { batch: { select: { id: true, code: true, name: true } } } } },
+  },
   allocations: {
     select: { amount: true, installment: { select: { id: true, seq: true, dueDate: true } } },
   },
@@ -51,6 +54,24 @@ const PAYMENT_SELECT = {
 
 type PaymentRow = Prisma.PaymentGetPayload<{ select: typeof PAYMENT_SELECT }>;
 
+/** Payments list search: student ka naam, student ID, mobile (student ya guardian), ya receipt no. */
+function paymentSearchWhere(s: string): Prisma.PaymentWhereInput {
+  const digits = s.replace(/\D/g, '');
+  return {
+    OR: [
+      { student: { fullName: { contains: s, mode: 'insensitive' } } },
+      { student: { studentCode: { contains: s, mode: 'insensitive' } } },
+      { receipt: { receiptNo: { contains: s, mode: 'insensitive' } } },
+      ...(digits.length >= 4
+        ? [
+            { student: { user: { phone: { contains: digits } } } },
+            { student: { guardians: { some: { phone: { contains: digits } } } } },
+          ]
+        : []),
+    ],
+  };
+}
+
 function paymentView(p: PaymentRow) {
   const refunded = sumMoney(p.refunds.filter((r) => r.status === 'paid').map((r) => r.amount));
   return {
@@ -58,6 +79,7 @@ function paymentView(p: PaymentRow) {
     branchId: p.branchId,
     feeAccountId: p.feeAccountId,
     student: p.student,
+    batch: p.feeAccount.enrollment.batch,
     amount: fmt(p.amount),
     refundedAmount: fmt(refunded),
     mode: p.mode,
@@ -363,22 +385,20 @@ export class PaymentsService {
       },
       tx,
     );
-    await this.notify.notifyUsers(tx, {
-      userIds: [acc.enrollment.studentId],
-      category: 'fees',
-      type: 'payment_received',
-      title: 'Payment received',
-      body: `We received your online payment of Rs. ${fmt(p.amount)}. Receipt ${receiptNo}.`,
+    await this.notify.send(tx, {
+      template: 'payment.success',
+      vars: { amount: fmt(p.amount), receiptNo },
+      instituteId: acc.instituteId,
+      branchId: acc.branchId,
+      to: { userIds: [acc.enrollment.studentId] },
       data: { paymentId: pay.id, route: '/fees' },
     });
-    await this.notify.notifyRoles(tx, {
+    await this.notify.send(tx, {
+      template: 'payment.online_received',
+      vars: { amount: fmt(p.amount), receiptNo },
       instituteId: acc.instituteId,
-      roles: ['branch_admin'],
       branchId: acc.branchId,
-      category: 'fees',
-      type: 'payment_received',
-      title: 'Online fee payment received',
-      body: `Rs. ${fmt(p.amount)} received online. Receipt ${receiptNo}.`,
+      to: { roles: ['branch_admin'] },
       data: { paymentId: pay.id },
     });
     return { paymentId: pay.id, receiptNo };
@@ -405,6 +425,7 @@ export class PaymentsService {
     const receivedAt: Prisma.DateTimeFilter = {};
     if (q.from) receivedAt.gte = localDayRange(tz, q.from).start;
     if (q.to) receivedAt.lt = localDayRange(tz, q.to).end;
+    const search = q.q?.trim();
     const where: Prisma.PaymentWhereInput = {
       AND: [
         paymentScopeWhere(ctx),
@@ -414,7 +435,16 @@ export class PaymentsService {
         q.collectedBy ? { collectedById: q.collectedBy } : {},
         q.studentId ? { studentId: q.studentId } : {},
         q.feeAccountId ? { feeAccountId: q.feeAccountId } : {},
+        q.batchId ? { feeAccount: { enrollment: { batchId: q.batchId } } } : {},
+        q.courseId
+          ? {
+              feeAccount: {
+                enrollment: { batch: { courses: { some: { courseId: q.courseId } } } },
+              },
+            }
+          : {},
         q.from || q.to ? { receivedAt } : {},
+        search ? paymentSearchWhere(search) : {},
       ],
     };
     const [rows, total, sum] = await this.prisma.$transaction([
@@ -615,12 +645,12 @@ export class PaymentsService {
           data: { paymentId, amount, reason: dto.reason, requestedById: ctx.userId },
           select: { id: true },
         });
-        await this.notify.notifyRoles(tx, {
+        await this.notify.send(tx, {
+          template: 'refund.approval_pending',
+          vars: { amount: fmt(amount), reason: dto.reason },
           instituteId: ctx.instituteId,
-          roles: ['super_admin'],
-          category: 'fees',
-          title: 'Refund approval pending',
-          body: `Refund ${fmt(amount)} requested: ${dto.reason}`,
+          branchId: p.branchId,
+          to: { roles: ['super_admin'] },
           data: { refundId: r.id, paymentId },
           excludeUserId: ctx.userId,
         });
@@ -679,7 +709,7 @@ export class PaymentsService {
         mode: true,
         receivedAt: true,
         receipt: { select: { receiptNo: true } },
-        student: { select: { userId: true, fullName: true, studentCode: true } },
+        student: { select: { userId: true, fullName: true, studentCode: true, photoFileId: true } },
       },
     },
   } satisfies Prisma.RefundSelect;

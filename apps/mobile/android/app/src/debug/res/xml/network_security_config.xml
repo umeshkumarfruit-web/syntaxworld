@@ -6,6 +6,9 @@
         <domain includeSubdomains="false">127.0.0.1</domain>
         <domain includeSubdomains="false">localhost</domain>
         <domain includeSubdomains="false">10.0.2.2</domain>
-        <!-- Wi-Fi testing: add your PC LAN IP here (debug builds only), e.g. 192.168.1.50 -->
+        <!-- Wi-Fi testing: PC ka LAN IP (debug/profile builds only) -->
+        <domain includeSubdomains="false">192.168.1.173</domain>
+        <domain includeSubdomains="false">192.168.1.12</domain>
+        <domain includeSubdomains="false">192.168.1.23</domain>
     </domain-config>
 </network-security-config>

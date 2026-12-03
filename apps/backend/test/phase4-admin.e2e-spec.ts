@@ -270,7 +270,7 @@ describe('Phase 4 Super Admin APIs: reports, audit, notifications, admin reset (
       .set(auth(saA))
       .send({ items: [{ channel: 'in_app', category: 'fees', enabled: false }] })
       .expect(200);
-    expect(prefs.body.data).toHaveLength(16);
+    expect(prefs.body.data).toHaveLength(20); // 4 channels x 5 categories (Phase 10: + finance)
     expect(
       prefs.body.data.find(
         (p: { channel: string; category: string }) =>

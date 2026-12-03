@@ -158,9 +158,18 @@ export default function FinancePage() {
       <PageTitle
         title="Financial overview"
         action={
-          <Button variant="ghost" onClick={exportCsv} disabled={!d}>
-            CSV export
-          </Button>
+          <div className="flex gap-2">
+            <a
+              className="rounded-lg bg-indigo px-3 py-2 text-sm font-medium text-white"
+              href={`/api/proxy/reports/finance/export.xlsx${qs({ from: range.from, to: range.to })}`}
+              title="Summary, payments, student fees, EMIs, expenses, refunds and discounts for the selected period"
+            >
+              Download Excel
+            </a>
+            <Button variant="ghost" onClick={exportCsv} disabled={!d}>
+              CSV export
+            </Button>
+          </div>
         }
       />
       <Card>

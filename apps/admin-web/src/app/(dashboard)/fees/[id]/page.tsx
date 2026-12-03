@@ -1,5 +1,6 @@
 'use client';
 
+import { StudentPhoto } from '@/components/student-photo';
 import { useParams } from 'next/navigation';
 import { type FormEvent, useRef, useState } from 'react';
 import {
@@ -16,6 +17,7 @@ import {
   Table,
   Td,
 } from '@/components/ui';
+import { ChangeEmiModal } from '@/components/change-emi-modal';
 import { api, newKey } from '@/lib/api';
 import { date, dateTime } from '@/lib/format';
 import { can, useMe } from '@/lib/session-context';
@@ -27,6 +29,8 @@ export default function FeeAccountPage() {
   const me = useMe();
   const acc = useLoad(() => api<{ data: FeeAccountDetail }>(`/fee-accounts/${id}`).then((r) => r.data), [id]);
   const a = acc.data;
+  const [changing, setChanging] = useState(false);
+  const openEmis = a ? a.installments.filter((i) => ['pending', 'partial', 'overdue'].includes(i.status)).length : 0;
 
   return (
     <>
@@ -34,9 +38,12 @@ export default function FeeAccountPage() {
       {acc.error && <Alert>{acc.error}</Alert>}
       {a && (
         <div className="space-y-6">
-          <div className="text-sm text-muted">
-            <span className="font-mono">{a.student.studentCode}</span> · {a.batch?.name} · {a.branch?.code} ·{' '}
-            <StatusChip status={a.status} />
+          <div className="flex items-center gap-4 text-sm text-muted">
+            <StudentPhoto fileId={a.student.photoFileId} name={a.student.fullName} size="md" />
+            <div>
+              <span className="font-mono">{a.student.studentCode}</span> · {a.batch?.name} · {a.branch?.code} ·{' '}
+              <StatusChip status={a.status} />
+            </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Net fees" value={a.netAmount} money sub={`Discount ₹${a.discountAmount}`} />
@@ -45,8 +52,19 @@ export default function FeeAccountPage() {
             <StatCard label="Overdue EMI" value={String(a.installments.filter((i) => i.status === 'overdue').length)} />
           </div>
           <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-            <Card title="EMI schedule">
-              <Table head={['#', 'Due date', 'Amount', 'Paid', 'Status']}>
+            <Card
+              title="EMI schedule"
+              action={
+                can(me, 'fees.reschedule') &&
+                a.status === 'open' &&
+                Number(a.balanceAmount) > 0 && (
+                  <Button variant="ghost" onClick={() => setChanging(true)}>
+                    Change EMIs
+                  </Button>
+                )
+              }
+            >
+              <Table head={['#', 'Due date', 'Amount', 'Paid', 'Remaining', 'Status']}>
                 {a.installments.map((i) => (
                   <tr key={i.id}>
                     <Td>{i.seq}</Td>
@@ -58,12 +76,34 @@ export default function FeeAccountPage() {
                       <Money v={i.amountPaid} />
                     </Td>
                     <Td>
+                      {['paid', 'waived'].includes(i.status) ? (
+                        '-'
+                      ) : (
+                        <Money
+                          v={(Number(i.amountDue) - Number(i.amountPaid)).toFixed(2)}
+                          className={Number(i.amountPaid) > 0 ? 'font-semibold text-danger' : ''}
+                        />
+                      )}
+                    </Td>
+                    <Td>
                       <StatusChip status={i.status} />
                     </Td>
                   </tr>
                 ))}
               </Table>
             </Card>
+            {changing && (
+              <ChangeEmiModal
+                accountId={a.id}
+                pending={a.balanceAmount}
+                openCount={openEmis}
+                onClose={() => setChanging(false)}
+                onSaved={() => {
+                  setChanging(false);
+                  acc.reload();
+                }}
+              />
+            )}
             {can(me, 'fees.collect') && a.status === 'open' && (
               <CollectForm accountId={a.id} balance={a.balanceAmount} onDone={acc.reload} />
             )}
@@ -151,7 +191,10 @@ function CollectForm({ accountId, balance, onDone }: { accountId: string; balanc
   return (
     <Card title="Collect fee">
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Amount (₹)" hint={`Balance: ₹${balance}`}>
+        <Field
+          label="Amount (₹)"
+          hint={`Balance: ₹${balance}. Any amount is fine: if a student pays less than the EMI, the rest stays pending on that EMI and can be paid later.`}
+        >
           <Input
             type="number"
             inputMode="decimal"

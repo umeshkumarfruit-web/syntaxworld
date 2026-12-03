@@ -2,6 +2,7 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import type { AccessContext } from '../access/access-context';
 import { assertBranchInScope, branchIdsWhere } from '../access/scope';
 import { AuditService } from '../audit/audit.service';
+import { activeAssignmentWhere } from '../batches/batch-scope';
 import { normalizePhone } from '../auth/auth.service';
 import { generatePassword, hashPassword } from '../auth/password';
 import { ApiError } from '../common/api-error';
@@ -16,9 +17,22 @@ import type {
   StudentListQueryDto,
   UpdateMyProfileDto,
   UpdateStudentDto,
+  VerifyDocumentDto,
 } from './students.dto';
 
 type Tx = Prisma.TransactionClient;
+
+const DOC_SELECT = {
+  id: true,
+  fileId: true,
+  docType: true,
+  verifyStatus: true,
+  verifyNote: true,
+  verifiedAt: true,
+  verifiedBy: { select: { id: true, email: true, staffProfile: { select: { fullName: true } } } },
+  createdAt: true,
+  file: { select: { originalName: true, mimeType: true } },
+} satisfies Prisma.StudentDocumentSelect;
 
 const STUDENT_SELECT = {
   userId: true,
@@ -37,7 +51,7 @@ const STUDENT_SELECT = {
     orderBy: { createdAt: 'asc' },
   },
   documents: {
-    select: { id: true, fileId: true, docType: true, verifyStatus: true, createdAt: true },
+    select: DOC_SELECT,
     orderBy: { createdAt: 'asc' },
   },
   enrollments: {
@@ -159,6 +173,15 @@ export class StudentsService {
           some: { status: 'active', batch: { courses: { some: { courseId: q.courseId } } } },
         },
       });
+    if (q.trainerId)
+      filters.push({
+        enrollments: {
+          some: {
+            status: 'active',
+            batch: { trainerAssignments: { some: activeAssignmentWhere(q.trainerId) } },
+          },
+        },
+      });
     if (q.status === 'active') filters.push({ enrollments: { some: { status: 'active' } } });
     if (q.status === 'inactive') filters.push({ enrollments: { none: { status: 'active' } } });
     // Admission date (UTC din; report ke liye kaafi)
@@ -254,6 +277,20 @@ export class StudentsService {
     }
     const phone = dto.phone ? phoneOrThrow(dto.phone) : null;
     if (dto.guardian) phoneOrThrow(dto.guardian.phone); // transaction se pehle hi galti pakdo
+    if (dto.photoFileId) {
+      // Photo isi institute ki ho, isi staff ne upload ki ho (ya admin), aur image ho
+      const isAdmin = ctx.roles.some((r) => r.key === 'super_admin' || r.key === 'branch_admin');
+      const photo = await this.prisma.file.findFirst({
+        where: { id: dto.photoFileId, instituteId: ctx.instituteId, deletedAt: null },
+        select: { mimeType: true, uploadedById: true },
+      });
+      if (!photo || (photo.uploadedById !== ctx.userId && !isAdmin)) {
+        throw ApiError.notFound('Photo not found');
+      }
+      if (!photo.mimeType.startsWith('image/')) {
+        throw ApiError.unprocessable('FILE_TYPE_NOT_ALLOWED', 'Photo must be an image');
+      }
+    }
 
     let passwordHash: string | undefined;
     if (!existing) {
@@ -319,8 +356,15 @@ export class StudentsService {
         dob: dto.dob ? new Date(dto.dob) : null,
         gender: dto.gender ?? null,
         address: dto.address ?? null,
+        photoFileId: dto.photoFileId ?? null,
       },
     });
+    if (dto.photoFileId) {
+      // Documents list mein bhi dikhe (baaki photo uploads jaisa)
+      await tx.studentDocument.create({
+        data: { studentId: userId, fileId: dto.photoFileId, docType: 'photo' },
+      });
+    }
     if (dto.guardian) {
       await this.setPrimaryGuardian(tx, userId, { ...dto.guardian, isPrimary: true });
     }
@@ -332,7 +376,12 @@ export class StudentsService {
         instituteId: ctx.instituteId,
         branchId: branch.id,
         actorUserId: ctx.userId,
-        after: { studentCode, fullName: dto.fullName, fromRegistration: Boolean(existing) },
+        after: {
+          studentCode,
+          fullName: dto.fullName,
+          fromRegistration: Boolean(existing),
+          photoFileId: dto.photoFileId ?? null,
+        },
         requestId,
       },
       tx,
@@ -492,7 +541,7 @@ export class StudentsService {
     return this.prisma.$transaction(async (tx) => {
       const doc = await tx.studentDocument.create({
         data: { studentId: id, fileId: file.id, docType: dto.docType },
-        select: { id: true, fileId: true, docType: true, verifyStatus: true, createdAt: true },
+        select: DOC_SELECT,
       });
       if (dto.docType === 'photo') {
         await tx.studentProfile.update({ where: { userId: id }, data: { photoFileId: file.id } });
@@ -512,6 +561,141 @@ export class StudentsService {
       );
       return doc;
     });
+  }
+
+  private async findDoc(ctx: AccessContext, studentId: string, docId: string) {
+    const s = await this.findScoped(ctx, studentId);
+    const doc = await this.prisma.studentDocument.findFirst({
+      where: { id: docId, studentId },
+      select: { id: true, fileId: true, docType: true, verifyStatus: true, verifyNote: true },
+    });
+    if (!doc) throw ApiError.notFound('Document not found');
+    return { s, doc };
+  }
+
+  /** Office ne asli document dekh kar verify / reject kiya (kisne, kab, kyun - audit mein bhi) */
+  async verifyDocument(
+    ctx: AccessContext,
+    studentId: string,
+    docId: string,
+    dto: VerifyDocumentDto,
+    requestId?: string,
+  ) {
+    const { s, doc } = await this.findDoc(ctx, studentId, docId);
+    const note = dto.note?.trim() || null;
+    if (dto.status === 'rejected' && (!note || note.length < 3)) {
+      throw ApiError.unprocessable('NOTE_REQUIRED', 'Write why the document is rejected');
+    }
+    const decided = dto.status !== 'pending';
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.studentDocument.update({
+        where: { id: doc.id },
+        data: {
+          verifyStatus: dto.status,
+          verifyNote: note,
+          verifiedById: decided ? ctx.userId : null,
+          verifiedAt: decided ? new Date() : null,
+        },
+        select: DOC_SELECT,
+      });
+      await this.audit.log(
+        {
+          action: 'student.document_verified',
+          entityType: 'student',
+          entityId: studentId,
+          instituteId: ctx.instituteId,
+          branchId: s.homeBranch.id,
+          actorUserId: ctx.userId,
+          before: {
+            documentId: doc.id,
+            verifyStatus: doc.verifyStatus,
+            verifyNote: doc.verifyNote,
+          },
+          after: { documentId: doc.id, verifyStatus: dto.status, verifyNote: note },
+          requestId,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  /** Galat upload hatao. File storage mein rehti hai (audit); photo thi toh profile photo bhi badalti hai. */
+  async removeDocument(ctx: AccessContext, studentId: string, docId: string, requestId?: string) {
+    const { s, doc } = await this.findDoc(ctx, studentId, docId);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.studentDocument.delete({ where: { id: doc.id } });
+      if (s.photoFileId === doc.fileId) {
+        // Koi aur photo document ho toh wahi profile photo bane
+        const prev = await tx.studentDocument.findFirst({
+          where: { studentId, docType: 'photo' },
+          orderBy: { createdAt: 'desc' },
+          select: { fileId: true },
+        });
+        await tx.studentProfile.update({
+          where: { userId: studentId },
+          data: { photoFileId: prev?.fileId ?? null },
+        });
+      }
+      await this.audit.log(
+        {
+          action: 'student.document_removed',
+          entityType: 'student',
+          entityId: studentId,
+          instituteId: ctx.instituteId,
+          branchId: s.homeBranch.id,
+          actorUserId: ctx.userId,
+          before: {
+            documentId: doc.id,
+            docType: doc.docType,
+            fileId: doc.fileId,
+            verifyStatus: doc.verifyStatus,
+          },
+          requestId,
+        },
+        tx,
+      );
+    });
+  }
+
+  /**
+   * Office se password reset. SMS/email provider abhi juda nahi, isliye app ka "forgot password"
+   * student tak code nahi pahuncha sakta. Naya temporary password sirf is response mein, ek baar.
+   * Saare app sessions band; login lock hat jaata hai.
+   */
+  async resetPassword(ctx: AccessContext, studentId: string, requestId?: string) {
+    const s = await this.findScoped(ctx, studentId);
+    if (s.user.status !== 'active') {
+      throw ApiError.conflict(
+        'ACCOUNT_NOT_ACTIVE',
+        'Activate the student account before resetting the password',
+      );
+    }
+    const temporaryPassword = generatePassword(12);
+    const passwordHash = await hashPassword(temporaryPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: studentId },
+        data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
+      });
+      await tx.authSession.updateMany({
+        where: { userId: studentId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.log(
+        {
+          action: 'student.password_reset_by_staff',
+          entityType: 'student',
+          entityId: studentId,
+          instituteId: ctx.instituteId,
+          branchId: s.homeBranch.id,
+          actorUserId: ctx.userId,
+          requestId,
+        },
+        tx,
+      );
+    });
+    return { temporaryPassword, loginWith: s.user.phone ?? s.user.email };
   }
 
   // ------------------------------------------------------------ student self

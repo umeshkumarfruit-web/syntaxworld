@@ -12,6 +12,7 @@ import '../../../l10n/lms_strings.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/lms_repository.dart';
 import 'lms_widgets.dart';
+import '../../../app/theme/brand.dart';
 
 // =====================================================================
 //  My Learning (student tab)
@@ -283,7 +284,11 @@ class _CompletionCardState extends ConsumerState<_CompletionCard> {
       final repo = ref.read(lmsRepositoryProvider);
       final cert = existing ?? await repo.requestCertificate(widget.courseId);
       final pdf = await repo.certificatePdf(cert['id'] as String);
-      await sharePdf(pdf, '${cert['certificateNo']}.pdf', 'Syntax World certificate ${cert['certificateNo']}');
+      await sharePdf(
+        pdf,
+        '${cert['certificateNo']}.pdf',
+        '${ref.read(brandProvider).name} certificate ${cert['certificateNo']}',
+      );
       ref.invalidate(lmsCompletionProvider(widget.courseId));
     } catch (e) {
       if (mounted) showSnack(context, ApiError.from(e).friendly, error: true);
@@ -475,10 +480,7 @@ class _LessonBodyState extends ConsumerState<_LessonBody> {
               },
             )
           else if (_video == null)
-            const AspectRatio(
-              aspectRatio: 16 / 9,
-              child: Center(child: CircularProgressIndicator()),
-            )
+            const AspectRatio(aspectRatio: 16 / 9, child: PageLoader())
           else ...[
             AspectRatio(aspectRatio: _video!.value.aspectRatio, child: VideoPlayer(_video!)),
             VideoProgressIndicator(_video!, allowScrubbing: true),
@@ -860,7 +862,7 @@ class _AttemptScreenState extends ConsumerState<AttemptScreen> {
         body: EmptyState(message: ApiError.from(_error!).friendly, onRetry: _load),
       );
     }
-    if (_data == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_data == null) return const Scaffold(body: PageLoader());
     final q = _q;
     final qid = q['id'] as String;
     final type = q['qtype'] as String;
@@ -1330,7 +1332,7 @@ class CertificatesScreen extends ConsumerWidget {
                                 await sharePdf(
                                   pdf,
                                   '${x['certificateNo']}.pdf',
-                                  'Syntax World certificate ${x['certificateNo']}',
+                                  '${ref.read(brandProvider).name} certificate ${x['certificateNo']}',
                                 );
                               } catch (e) {
                                 if (context.mounted) showSnack(context, ApiError.from(e).friendly, error: true);

@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType, PickType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -7,6 +7,8 @@ import {
   IsLongitude,
   IsOptional,
   IsString,
+  IsUUID,
+  ValidateIf,
   Matches,
   Max,
   MaxLength,
@@ -62,6 +64,31 @@ export class CreateBranchDto {
   @Min(20)
   @Max(2000)
   geofenceRadiusM?: number;
+
+  @ApiPropertyOptional({
+    example: 'Rohit Classes',
+    description:
+      'Branch ka apna naam - Branch Admin panel mein institute naam ki jagah. null = hatao',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() || null : value))
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  brandName?: string | null;
+
+  @ApiPropertyOptional({ example: '#E11D48', description: 'Theme color (hex). null = default' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() || null : value,
+  )
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @Matches(/^#[0-9A-F]{6}$/, { message: 'brandColor must be a hex color like #E11D48' })
+  brandColor?: string | null;
+
+  @ApiPropertyOptional({ description: 'Uploaded image file id (POST /files). null = logo hatao' })
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @IsUUID()
+  logoFileId?: string | null;
 }
 
 export class UpdateBranchDto extends PartialType(CreateBranchDto) {
@@ -78,3 +105,15 @@ export class BranchListQueryDto extends PageQueryDto {
   @IsBoolean()
   isActive?: boolean;
 }
+
+/** Branch Admin apni branch ke liye: naam, address, phone, branding. Code / active SA ka kaam. */
+export class UpdateBranchProfileDto extends PartialType(
+  PickType(CreateBranchDto, [
+    'name',
+    'address',
+    'phone',
+    'brandName',
+    'logoFileId',
+    'brandColor',
+  ] as const),
+) {}

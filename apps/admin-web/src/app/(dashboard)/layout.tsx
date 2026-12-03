@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { ToastProvider } from '@/components/ui/overlay';
 import { api } from '@/lib/api';
+import { applyBrandColor } from '@/lib/brand-theme';
 import { can, type Me, MeContext } from '@/lib/session-context';
 
 type NavItem = {
@@ -12,6 +13,8 @@ type NavItem = {
   label: string;
   perm: string | null;
   saOnly?: boolean;
+  /** Sirf ek-branch wale admin (SA Branches page se karta hai) */
+  branchOnly?: boolean;
 };
 
 /** Menu chhupana security nahi hai - har API backend par permission check karti hai */
@@ -26,7 +29,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'Organisation',
     items: [
-      { href: '/branches', label: 'Branches', perm: 'branches.read' },
+      { href: '/branches', label: 'Branches', perm: 'branches.read', saOnly: true },
+      { href: '/branch-settings', label: 'Branch settings', perm: 'branches.profile.update', branchOnly: true },
       { href: '/staff', label: 'Staff & Employees', perm: 'staff.read' },
       { href: '/roles', label: 'Roles & Permissions', perm: 'roles.read' },
     ],
@@ -75,9 +79,13 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: 'Settings',
     items: [{ href: '/settings/payment-gateway', label: 'Payment gateway', perm: 'finance.gateway.read' }],
   },
+  {
+    group: 'Developer',
+    items: [{ href: '/dev', label: 'Developer console ↗', perm: 'developer.console' }],
+  },
 ];
 
-const STAFF_ROLES = ['super_admin', 'branch_admin', 'accountant'];
+const STAFF_ROLES = ['super_admin', 'branch_admin', 'accountant', 'developer'];
 
 function applyTheme(t: 'light' | 'dark') {
   document.documentElement.classList.toggle('dark', t === 'dark');
@@ -91,6 +99,8 @@ function applyTheme(t: 'light' | 'dark') {
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [denied, setDenied] = useState(false);
+  // Logo file na mile toh toota image nahi, initials
+  const [logoFailed, setLogoFailed] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -144,7 +154,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     router.replace('/login');
   }
 
-  if (!me) {
+  // Sirf-developer account ka admin panel mein kaam nahi - apna alag /dev panel
+  const devOnly = !!me && can(me, 'developer.console') && !can(me, 'dashboard.read');
+  useEffect(() => {
+    if (devOnly) router.replace('/dev');
+  }, [devOnly, router]);
+
+  useEffect(() => {
+    if (me?.branding) document.title = `${me.branding.name} Admin`;
+    applyBrandColor(me?.branding?.color);
+  }, [me]);
+
+  if (!me || devOnly) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-muted">Loading...</div>;
   }
   if (denied) {
@@ -161,9 +182,23 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   const isSA = me.roles.some((r) => r.key === 'super_admin');
-  const panel = isSA ? 'Super Admin' : me.roles.some((r) => r.key === 'branch_admin') ? 'Admin' : 'Staff';
+  const panel = isSA
+    ? 'Super Admin'
+    : me.roles.some((r) => r.key === 'branch_admin')
+      ? 'Admin'
+      : me.roles.some((r) => r.key === 'developer')
+        ? 'Developer'
+        : 'Staff';
+  // Branch Admin ke liye Branches section band (URL se bhi)
+  const saOnlyPage = NAV.some((g) =>
+    g.items.some((n) => n.saOnly && (path === n.href || path.startsWith(`${n.href}/`))),
+  );
   const roleLabel = me.roles.map((r) => (r.branch ? `${r.name} · ${r.branch.code}` : r.name)).join(', ');
-  const initials = me.institute.name
+  // Branch ki apni branding (Super Admin set karta hai) - warna institute ka naam
+  const brandName = me.branding?.name ?? me.institute.name;
+  const logoId = me.branding?.logoFileId ?? null;
+  const brandLogo = logoId && logoFailed !== logoId ? logoId : null;
+  const initials = brandName
     .split(/\s+/)
     .map((w) => w[0])
     .join('')
@@ -173,17 +208,29 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const sidebar = (
     <>
       <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold font-display font-bold text-midnight">
-          {initials}
-        </div>
+        {brandLogo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={`/api/proxy/files/${brandLogo}/content`}
+            onError={() => setLogoFailed(brandLogo)}
+            alt={brandName}
+            className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-0.5"
+          />
+        ) : (
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold font-display font-bold text-midnight">
+            {initials}
+          </div>
+        )}
         <div className="min-w-0">
-          <div className="truncate font-display text-base font-semibold">{me.institute.name}</div>
+          <div className="truncate font-display text-base font-semibold">{brandName}</div>
           <div className="text-xs text-white/60">{panel} panel</div>
         </div>
       </div>
       <nav className="flex-1 space-y-5 overflow-y-auto">
         {NAV.map((g) => {
-          const items = g.items.filter((n) => !n.perm || can(me, n.perm));
+          const items = g.items.filter(
+            (n) => (!n.perm || can(me, n.perm)) && (!n.saOnly || isSA) && (!n.branchOnly || !isSA),
+          );
           if (!items.length) return null;
           return (
             <div key={g.group}>
@@ -242,7 +289,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 ☰
               </button>
               <div className="hidden font-display text-sm font-semibold text-muted sm:block">
-                {me.institute.name} ERP · {panel}
+                {brandName} ERP · {panel}
               </div>
               <div className="ml-auto flex items-center gap-2 text-sm">
                 <button
@@ -277,9 +324,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     onClick={() => setProfileOpen((x) => !x)}
                   >
                     <span className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo text-xs font-semibold text-white">
-                      {(me.user.email ?? me.user.phone ?? '?')[0].toUpperCase()}
+                      {(me.user.fullName ?? me.user.email ?? me.user.phone ?? '?')[0].toUpperCase()}
                     </span>
-                    <span className="hidden max-w-40 truncate md:inline">{me.user.email ?? me.user.phone}</span>
+                    <span className="hidden max-w-40 truncate md:inline">
+                      {me.user.fullName ?? me.user.email ?? me.user.phone}
+                    </span>
                   </button>
                   {profileOpen && (
                     <div
@@ -287,7 +336,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                       className="absolute right-0 mt-2 w-64 rounded-xl border border-line bg-card p-2 shadow-xl"
                     >
                       <div className="border-b border-line px-3 py-2">
-                        <div className="truncate font-medium">{me.user.email ?? me.user.phone}</div>
+                        <div className="truncate font-medium">{me.user.fullName ?? me.user.email ?? me.user.phone}</div>
+                        {me.user.fullName && (
+                          <div className="truncate text-xs text-muted">{me.user.email ?? me.user.phone}</div>
+                        )}
                         <div className="text-xs text-muted">{roleLabel}</div>
                       </div>
                       <Link role="menuitem" href="/profile" className="block rounded-lg px-3 py-2 hover:bg-pearl">
@@ -305,7 +357,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </div>
               </div>
             </header>
-            <main className="flex-1 p-4 md:p-8">{children}</main>
+            <main className="flex-1 p-4 md:p-8">
+              {saOnlyPage && !isSA ? (
+                <div className="text-sm text-muted">This section is available only to Super Admin.</div>
+              ) : (
+                children
+              )}
+            </main>
           </div>
         </div>
       </ToastProvider>

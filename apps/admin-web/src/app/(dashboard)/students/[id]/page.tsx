@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ConfirmDialog, Empty, Modal, Skeleton, useToast } from '@/components/ui/overlay';
 import { Alert, Button, Card, Field, Input, Money, PageTitle, Select, StatusChip, Table, Td } from '@/components/ui';
@@ -10,11 +10,14 @@ import { date } from '@/lib/format';
 import { can, useMe } from '@/lib/session-context';
 import type { Batch, FeeAccountDetail } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
+import { StudentPhoto } from '@/components/student-photo';
+import { type StudentDoc, StudentDocuments } from '@/components/student-documents';
 
 type StudentDetail = {
   id: string;
   studentCode: string;
   fullName: string;
+  photoFileId: string | null;
   dob: string | null;
   gender: string | null;
   address?: string | null;
@@ -26,7 +29,7 @@ type StudentDetail = {
   homeBranch: { id: string; code: string; name: string };
   batches: { id: string; code: string; name: string; enrollmentId: string }[];
   guardians?: { id: string; name: string; phone: string; relation: string; isPrimary: boolean }[];
-  documents?: { id: string; fileId: string; docType: string; verifyStatus: string; createdAt: string }[];
+  documents?: StudentDoc[];
 };
 type Enrollment = {
   id: string;
@@ -42,17 +45,6 @@ type Att = {
   byBatch: (Pct & { batch: { id: string; code: string } })[];
   recent: { sessionId: string; date: string; startsAt: string; batch: { code: string }; status: string }[];
 };
-
-const DOC_TYPES = ['photo', 'id_proof', 'marksheet', 'other'];
-
-async function uploadFile(file: File): Promise<string> {
-  const fd = new FormData();
-  fd.append('file', file);
-  const r = await fetch('/api/proxy/files', { method: 'POST', body: fd, headers: { 'x-csrf': '1' } });
-  const j = (await r.json().catch(() => ({}))) as { data?: { id: string }; error?: { message?: string } };
-  if (!r.ok || !j.data) throw new Error(j.error?.message ?? `Upload failed (${r.status})`);
-  return j.data.id;
-}
 
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -83,9 +75,14 @@ export default function StudentDetailPage() {
   const [edit, setEdit] = useState<Record<string, string> | null>(null);
   const [statusDlg, setStatusDlg] = useState(false);
   const [statusReason, setStatusReason] = useState('');
+  const [purgeOpen, setPurgeOpen] = useState(false);
+  const [purgeCode, setPurgeCode] = useState('');
+  const router = useRouter();
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [enrollBatch, setEnrollBatch] = useState('');
-  const [doc, setDoc] = useState<{ file: File | null; type: string }>({ file: null, type: 'id_proof' });
+  const [pwReset, setPwReset] = useState<'confirm' | { temporaryPassword: string; loginWith: string | null } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const batches = useLoad(
     () =>
@@ -137,6 +134,9 @@ export default function StudentDetailPage() {
         title={st.fullName}
         action={
           <div className="flex flex-wrap gap-2">
+            <Link href={`/students/${id}/id-card`}>
+              <Button variant="ghost">ID card</Button>
+            </Link>
             {can(me, 'students.update') && (
               <Button
                 variant="ghost"
@@ -154,6 +154,11 @@ export default function StudentDetailPage() {
                 Edit
               </Button>
             )}
+            {can(me, 'students.update') && !blocked && (
+              <Button variant="ghost" onClick={() => setPwReset('confirm')}>
+                Reset app password
+              </Button>
+            )}
             {can(me, 'enrollments.create') && (
               <Button variant="ghost" onClick={() => setEnrollOpen(true)}>
                 Enroll in batch
@@ -164,16 +169,27 @@ export default function StudentDetailPage() {
                 {blocked ? 'Activate' : 'Deactivate'}
               </Button>
             )}
+            {can(me, 'students.purge') && (
+              <Button variant="danger" onClick={() => setPurgeOpen(true)}>
+                Delete permanently
+              </Button>
+            )}
           </div>
         }
       />
-      <div className="mb-6 flex flex-wrap items-center gap-3 text-sm text-muted">
-        <span className="font-mono">{st.studentCode}</span>
-        <StatusChip status={st.status} />
-        <span>
-          {st.homeBranch.code} · {st.homeBranch.name}
-        </span>
-        <span>Registered: {date(st.createdAt)}</span>
+      <div className="mb-6 flex items-center gap-4">
+        <StudentPhoto fileId={st.photoFileId} name={st.fullName} size="md" />
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted">
+          <span className="font-mono">{st.studentCode}</span>
+          <StatusChip status={st.status} />
+          <span>
+            {st.homeBranch.code} · {st.homeBranch.name}
+          </span>
+          <span>Registered: {date(st.createdAt)}</span>
+          {!st.photoFileId && (
+            <span className="text-warning">No photo - upload one under Documents (Passport photo)</span>
+          )}
+        </div>
       </div>
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Profile">
@@ -311,67 +327,62 @@ export default function StudentDetailPage() {
         )}
 
         {st.documents !== undefined && (
-          <Card title="Documents">
-            <Table head={['Type', 'Upload', 'Verify', '']} empty={st.documents.length === 0}>
-              {st.documents.map((d) => (
-                <tr key={d.id}>
-                  <Td className="capitalize">{d.docType.replace('_', ' ')}</Td>
-                  <Td>{date(d.createdAt)}</Td>
-                  <Td>
-                    <StatusChip status={d.verifyStatus} />
-                  </Td>
-                  <Td>
-                    <a
-                      className="text-indigo"
-                      href={`/api/proxy/files/${d.fileId}/content`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Download
-                    </a>
-                  </Td>
-                </tr>
-              ))}
-            </Table>
-            {can(me, 'students.documents') && can(me, 'files.upload') && (
-              <div className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-3">
-                <Field label="Type">
-                  <Select value={doc.type} onChange={(e) => setDoc({ ...doc, type: e.target.value })}>
-                    {DOC_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t.replace('_', ' ')}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <Field label="File (JPG/PNG/WEBP/PDF)">
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf"
-                    className="text-sm"
-                    onChange={(e) => setDoc({ ...doc, file: e.target.files?.[0] ?? null })}
-                  />
-                </Field>
-                <Button
-                  disabled={busy || !doc.file}
-                  onClick={() =>
-                    run(
-                      async () => {
-                        const fileId = await uploadFile(doc.file as File);
-                        await api(`/students/${id}/documents`, { method: 'POST', body: { fileId, docType: doc.type } });
-                      },
-                      'Document uploaded',
-                      () => setDoc({ ...doc, file: null }),
-                    )
-                  }
-                >
-                  Upload
-                </Button>
-              </div>
-            )}
+          <Card title="Documents (verification)">
+            <StudentDocuments
+              studentId={id}
+              docs={st.documents}
+              canManage={can(me, 'students.documents')}
+              canUpload={can(me, 'files.upload')}
+              onChanged={s.reload}
+            />
           </Card>
         )}
       </div>
+
+      <ConfirmDialog
+        open={pwReset === 'confirm'}
+        title="Reset app password?"
+        message={`A new temporary password will be created for ${st.fullName}. The old password stops working and the student is logged out of the app.`}
+        confirmLabel="Reset password"
+        busy={busy}
+        onClose={() => setPwReset(null)}
+        onConfirm={async () => {
+          setBusy(true);
+          try {
+            const r = await api<{ data: { temporaryPassword: string; loginWith: string | null } }>(
+              `/students/${id}/password-reset`,
+              { method: 'POST' },
+            );
+            setPwReset(r.data);
+          } catch (e) {
+            toast((e as Error).message, 'danger');
+            setPwReset(null);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+      <Modal open={!!pwReset && pwReset !== 'confirm'} title="New app password" onClose={() => setPwReset(null)}>
+        {pwReset && pwReset !== 'confirm' && (
+          <div className="space-y-3 text-sm">
+            <Alert tone="success">
+              Temporary password (shown only once):{' '}
+              <span className="select-all font-mono text-base font-semibold">{pwReset.temporaryPassword}</span>
+            </Alert>
+            <p className="text-muted">
+              Give it to the student in person. They log in with{' '}
+              <b className="text-ink">{pwReset.loginWith ?? 'their phone / email'}</b> and this password, then can
+              change it from Profile → Change password.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => void navigator.clipboard?.writeText(pwReset.temporaryPassword)}>
+                Copy
+              </Button>
+              <Button onClick={() => setPwReset(null)}>Done</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       <Modal open={!!edit} title="Edit profile" onClose={() => setEdit(null)}>
         {edit && (
@@ -493,6 +504,40 @@ export default function StudentDetailPage() {
       >
         <Field label="Reason (optional)">
           <Input value={statusReason} onChange={(e) => setStatusReason(e.target.value)} />
+        </Field>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={purgeOpen}
+        title="Delete student permanently?"
+        message={
+          <>
+            This cannot be undone. Login, profile, guardians, documents, attendance, tests, assignments and certificates
+            of <b>{st.fullName}</b> will be deleted forever. If the student has paid any fee, the payment and receipt
+            records are kept for accounts under the name &quot;Deleted student&quot;.
+          </>
+        }
+        confirmLabel="Delete forever"
+        danger
+        busy={busy || purgeCode.trim().toUpperCase() !== st.studentCode.toUpperCase()}
+        onClose={() => {
+          setPurgeOpen(false);
+          setPurgeCode('');
+        }}
+        onConfirm={async () => {
+          setBusy(true);
+          try {
+            await api(`/students/${id}/purge`, { method: 'POST', body: { confirmCode: purgeCode.trim() } });
+            toast(`${st.studentCode} deleted permanently`);
+            router.replace('/students');
+          } catch (e) {
+            toast((e as Error).message, 'danger');
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <Field label={`Type ${st.studentCode} to confirm`}>
+          <Input value={purgeCode} onChange={(e) => setPurgeCode(e.target.value)} autoComplete="off" />
         </Field>
       </ConfirmDialog>
     </>

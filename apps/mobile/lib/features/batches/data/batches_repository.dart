@@ -32,6 +32,7 @@ class BatchesRepository {
 
 final batchesRepositoryProvider = Provider<BatchesRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh repository and data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return BatchesRepository(ref.watch(apiClientProvider));
 });
 

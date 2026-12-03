@@ -6,6 +6,8 @@ import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
+import { nextBatchCode } from './batch-code';
+import { instituteToday, statusForDates } from './batch-status';
 import { activeAssignmentWhere, batchScopeWhere, today } from './batch-scope';
 import type {
   AssignTrainerDto,
@@ -53,7 +55,6 @@ function assertSchedule(s: ScheduleDto | undefined) {
     throw ApiError.unprocessable('INVALID_SCHEDULE', 'Schedule end time must be after start time');
   }
 }
-
 @Injectable()
 export class BatchesService {
   constructor(
@@ -92,10 +93,21 @@ export class BatchesService {
     return b;
   }
 
-  private async assertCourses(tx: Tx, ctx: AccessContext, courseIds: string[] | undefined) {
+  /** Batch mein sirf shared ya usi branch ke courses */
+  private async assertCourses(
+    tx: Tx,
+    ctx: AccessContext,
+    courseIds: string[] | undefined,
+    branchId: string,
+  ) {
     if (!courseIds?.length) return;
     const n = await tx.course.count({
-      where: { id: { in: courseIds }, instituteId: ctx.instituteId, deletedAt: null },
+      where: {
+        id: { in: courseIds },
+        instituteId: ctx.instituteId,
+        deletedAt: null,
+        OR: [{ branchId: null }, { branchId }],
+      },
     });
     if (n !== courseIds.length) throw ApiError.notFound('Course not found');
   }
@@ -173,49 +185,67 @@ export class BatchesService {
     if (dto.endDate && dto.endDate < dto.startDate) {
       throw ApiError.unprocessable('INVALID_DATES', 'endDate must be on or after startDate');
     }
-    try {
-      const id = await this.prisma.$transaction(async (tx) => {
-        await this.assertCourses(tx, ctx, dto.courseIds);
-        const b = await tx.batch.create({
-          data: {
-            instituteId: ctx.instituteId,
-            branchId: branch.id,
-            code: dto.code,
-            name: dto.name,
-            startDate: new Date(dto.startDate),
-            endDate: dto.endDate ? new Date(dto.endDate) : null,
-            capacity: dto.capacity ?? null,
-            schedule: dto.schedule ? { ...dto.schedule } : Prisma.JsonNull,
-            courses: dto.courseIds?.length
-              ? { create: dto.courseIds.map((courseId) => ({ courseId })) }
-              : undefined,
-          },
-          select: { id: true, code: true, name: true },
+    const localToday = await instituteToday(this.prisma, ctx.instituteId);
+    const startDate = new Date(dto.startDate);
+    const endDate = dto.endDate ? new Date(dto.endDate) : null;
+    // Auto code: race mein unique toot sakta hai -> dobara number lo (3 baar)
+    for (let attempt = 0; ; attempt++) {
+      let code = dto.code;
+      try {
+        const id = await this.prisma.$transaction(async (tx) => {
+          await this.assertCourses(tx, ctx, dto.courseIds, branch.id);
+          if (!code) {
+            const first = dto.courseIds?.length
+              ? await tx.course.findUnique({
+                  where: { id: dto.courseIds[0] },
+                  select: { code: true },
+                })
+              : null;
+            code = await nextBatchCode(tx, branch.id, first?.code ?? null);
+          }
+          const b = await tx.batch.create({
+            data: {
+              instituteId: ctx.instituteId,
+              branchId: branch.id,
+              code,
+              name: dto.name,
+              startDate,
+              endDate,
+              status: statusForDates(startDate, endDate, localToday),
+              capacity: dto.capacity ?? null,
+              schedule: dto.schedule ? { ...dto.schedule } : Prisma.JsonNull,
+              courses: dto.courseIds?.length
+                ? { create: dto.courseIds.map((courseId) => ({ courseId })) }
+                : undefined,
+            },
+            select: { id: true, code: true, name: true },
+          });
+          await this.audit.log(
+            {
+              action: 'batch.created',
+              entityType: 'batch',
+              entityId: b.id,
+              instituteId: ctx.instituteId,
+              branchId: branch.id,
+              actorUserId: ctx.userId,
+              after: { code: b.code, name: b.name, courseIds: dto.courseIds ?? [] },
+              requestId,
+            },
+            tx,
+          );
+          return b.id;
         });
-        await this.audit.log(
-          {
-            action: 'batch.created',
-            entityType: 'batch',
-            entityId: b.id,
-            instituteId: ctx.instituteId,
-            branchId: branch.id,
-            actorUserId: ctx.userId,
-            after: { code: b.code, name: b.name, courseIds: dto.courseIds ?? [] },
-            requestId,
-          },
-          tx,
-        );
-        return b.id;
-      });
-      return this.get(ctx, id);
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        throw ApiError.conflict(
-          'BATCH_CODE_TAKEN',
-          `Batch code ${dto.code} already exists in this branch`,
-        );
+        return this.get(ctx, id);
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+          if (!dto.code && attempt < 2) continue;
+          throw ApiError.conflict(
+            'BATCH_CODE_TAKEN',
+            `Batch code ${code} already exists in this branch`,
+          );
+        }
+        throw e;
       }
-      throw e;
     }
   }
 
@@ -252,7 +282,7 @@ export class BatchesService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
-      await this.assertCourses(tx, ctx, dto.courseIds);
+      await this.assertCourses(tx, ctx, dto.courseIds, before.branch.id);
       await tx.batch.update({
         where: { id },
         data: {

@@ -1,6 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsISO8601,
@@ -13,6 +16,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination';
 
@@ -62,6 +66,37 @@ export class RescheduleInstallmentDto {
   dueDate: string;
 
   @ApiProperty({ example: 'Parent requested 2 weeks' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(300)
+  reason: string;
+}
+
+export class ScheduleItemDto {
+  @ApiProperty({ example: '2026-12-10' })
+  @Matches(DATE_RE)
+  @IsISO8601({ strict: true })
+  dueDate: string;
+
+  @ApiProperty({ example: 2000 })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(10_000_000)
+  amount: number;
+}
+
+/** Ek student ki bachi hui EMI nayi banao (jama paisa waisa hi rehta hai) */
+export class RestructureScheduleDto {
+  @ApiProperty({ type: [ScheduleItemDto], description: 'Jod = bacha hua balance' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(60)
+  @ValidateNested({ each: true })
+  @Type(() => ScheduleItemDto)
+  installments: ScheduleItemDto[];
+
+  @ApiProperty({ example: 'Parent asked for 5 smaller EMIs' })
   @IsString()
   @MinLength(3)
   @MaxLength(300)

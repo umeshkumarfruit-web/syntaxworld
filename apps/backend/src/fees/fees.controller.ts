@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Put,
   Post,
   Query,
   Req,
@@ -26,6 +27,7 @@ import {
   FeeAccountListQueryDto,
   RejectDiscountDto,
   RescheduleInstallmentDto,
+  RestructureScheduleDto,
 } from './fees.dto';
 
 const uuid = () => new ParseUUIDPipe();
@@ -93,6 +95,21 @@ export class FeeAccountsController {
   @ApiOperation({ summary: 'EMI schedule, discounts, payments, balance. Student sirf apna' })
   async get(@CurrentUser() ctx: AccessContext, @Param('id', uuid()) id: string) {
     return { data: await this.accounts.get(ctx, id) };
+  }
+
+  @RequirePermissions('fees.reschedule')
+  @Put(':id/schedule')
+  @ApiOperation({
+    summary:
+      'Ek student ki bachi hui EMI nayi: { installments: [{dueDate, amount}], reason }. Jod = balance',
+  })
+  async restructure(
+    @CurrentUser() ctx: AccessContext,
+    @Param('id', uuid()) id: string,
+    @Body() dto: RestructureScheduleDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.accounts.restructure(ctx, id, dto, req.requestId) };
   }
 
   @RequirePermissions('fees.discount.apply')

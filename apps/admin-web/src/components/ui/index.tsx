@@ -115,6 +115,9 @@ const TONE: Record<string, string> = {
   disabled: 'muted',
 };
 
+/** DB value -> dikhne wala naam (DB value nahi badalti) */
+const LABEL: Record<string, string> = { running: 'Live' };
+
 export function StatusChip({ status }: { status: string }) {
   const tone = TONE[status] ?? 'muted';
   return (
@@ -128,7 +131,7 @@ export function StatusChip({ status }: { status: string }) {
         tone === 'muted' && 'bg-muted/10 text-muted',
       )}
     >
-      {status}
+      {LABEL[status] ?? status}
     </span>
   );
 }

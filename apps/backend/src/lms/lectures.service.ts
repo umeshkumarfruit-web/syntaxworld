@@ -200,12 +200,11 @@ export class LecturesService {
         requestId,
       );
       if (scheduledAt > new Date()) {
-        await this.notifications.notifyUsers(tx, {
-          userIds: await this.scope.audienceUserIds(ctx, '', batch.id),
-          category: 'academics',
-          type: 'learning',
-          title: 'New class scheduled',
-          body: `${l.title} on ${when(scheduledAt)}.`,
+        await this.notifications.send(tx, {
+          template: 'class.scheduled',
+          vars: { title: l.title, when: when(scheduledAt) },
+          instituteId: ctx.instituteId,
+          ...(await this.scope.audience(ctx, '', batch.id)),
           data: { kind: 'lecture', lectureId: l.id, batchId: batch.id },
         });
       }
@@ -306,12 +305,11 @@ export class LecturesService {
         });
         materialId = m.id;
         await tx.lecture.update({ where: { id }, data: { recordingMaterialId: m.id } });
-        await this.notifications.notifyUsers(tx, {
-          userIds: await this.scope.audienceUserIds(ctx, courseId!, lecture.batchId),
-          category: 'academics',
-          type: 'learning',
-          title: 'Class recording available',
-          body: `The recording of ${lecture.title} is ready to watch.`,
+        await this.notifications.send(tx, {
+          template: 'class.recording',
+          vars: { title: lecture.title },
+          instituteId: ctx.instituteId,
+          ...(await this.scope.audience(ctx, courseId!, lecture.batchId)),
           data: { kind: 'material', materialId: m.id, courseId: courseId!, lectureId: id },
         });
       }

@@ -71,6 +71,9 @@ enum DocumentType {
   id_proof
   marksheet
   other
+  aadhaar
+  transfer_certificate
+  birth_certificate
 }
 
 enum VerifyStatus {
@@ -223,6 +226,12 @@ enum StudentAttendanceStatus {
   excused
 }
 
+/// Kisne lagayi: trainer (class mein / online class) ya student khud branch par app se
+enum AttendanceSource {
+  trainer
+  self_checkin
+}
+
 enum AttendanceVerdict {
   ok
   outside_fence
@@ -251,6 +260,8 @@ enum LeaveStatus {
 enum StorageDriver {
   local
   s3
+  /// File ke bytes isi PostgreSQL database mein (file_blobs). Serverless (Vercel) par bina bucket ke.
+  db
 }
 
 enum ScanStatus {
@@ -349,6 +360,15 @@ enum NotificationType {
   attendance
   general
   learning
+  security
+  system
+}
+
+/// Phase 10: har notification bhejne ka ek log (delivery log)
+enum NotificationEventStatus {
+  delivered
+  no_recipients
+  failed
 }
 
 enum NotificationChannel {
@@ -363,6 +383,8 @@ enum NotificationCategory {
   academics
   attendance
   announcements
+  finance
+  system
 }
 
 // ---------------------------------------------------------------------
@@ -433,12 +455,19 @@ model Branch {
   latitude        Decimal?  @db.Decimal(9, 6)
   longitude       Decimal?  @db.Decimal(9, 6)
   geofenceRadiusM Int?      @map("geofence_radius_m")
+  /// Branch ki apni branding (Branch Admin panel mein institute naam ki jagah)
+  brandName       String?   @map("brand_name") @db.VarChar(120)
+  logoFileId      String?   @map("logo_file_id") @db.Uuid
+  /// Theme ka mukhya rang, jaise #5B5BF0 (panel + app)
+  brandColor      String?   @map("brand_color") @db.VarChar(7)
   isActive        Boolean   @default(true) @map("is_active")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
 
   institute       Institute                     @relation(fields: [instituteId], references: [id], onDelete: Restrict)
+  logo            File?                         @relation("BranchLogo", fields: [logoFileId], references: [id], onDelete: Restrict)
+  courses         Course[]                      @relation("BranchCourses")
   counters        BranchCounter[]
   userRoles       UserRole[]
   homeStudents    StudentProfile[]
@@ -530,6 +559,7 @@ model User {
   announcementsPosted Announcement[]
   admissionsDecided   AdmissionRequest[]            @relation("AdmissionDecidedBy")
   correctionsDecided  AttendanceCorrectionRequest[] @relation("CorrectionDecidedBy")
+  documentsVerified   StudentDocument[]             @relation("DocumentVerifier")
   lessonsCreated      Lesson[]                      @relation("LessonCreatedBy")
   questionsCreated    Question[]                    @relation("QuestionCreatedBy")
   answersGraded       AttemptAnswer[]               @relation("AnswerGradedBy")
@@ -733,10 +763,14 @@ model StudentDocument {
   fileId       String       @map("file_id") @db.Uuid
   docType      DocumentType @map("doc_type")
   verifyStatus VerifyStatus @default(pending) @map("verify_status")
+  verifyNote   String?      @map("verify_note") @db.VarChar(300)
+  verifiedById String?      @map("verified_by_id") @db.Uuid
+  verifiedAt   DateTime?    @map("verified_at") @db.Timestamptz(6)
   createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  student StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Restrict)
-  file    File           @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  student    StudentProfile @relation(fields: [studentId], references: [userId], onDelete: Restrict)
+  file       File           @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  verifiedBy User?          @relation("DocumentVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
 
   @@index([studentId])
   @@map("student_documents")
@@ -778,6 +812,8 @@ model StaffProfile {
 model Course {
   id              String       @id @default(uuid(7)) @db.Uuid
   instituteId     String       @map("institute_id") @db.Uuid
+  /// null = sab branches ka course (Super Admin). Set = sirf us branch ka (us branch ki app mein hi dikhe)
+  branchId        String?      @map("branch_id") @db.Uuid
   code            String       @db.VarChar(20)
   title           String       @db.VarChar(150)
   description     String?
@@ -796,6 +832,7 @@ model Course {
 
   institute          Institute           @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   thumbnail          File?               @relation("CourseThumbnail", fields: [thumbnailId], references: [id], onDelete: Restrict)
+  branch             Branch?             @relation("BranchCourses", fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
   modules            CourseModule[]
   batchCourses       BatchCourse[]
   trainerAssignments TrainerAssignment[]
@@ -811,6 +848,7 @@ model Course {
 
   @@unique([instituteId, id])
   @@unique([instituteId, code])
+  @@index([instituteId, branchId])
   @@map("courses")
 }
 
@@ -1351,6 +1389,9 @@ model StudentAttendance {
   status     StudentAttendanceStatus
   markedById String                  @map("marked_by") @db.Uuid
   markedAt   DateTime                @default(now()) @map("marked_at") @db.Timestamptz(6)
+  source     AttendanceSource        @default(trainer)
+  /// Self check-in: branch se doori (metre), sirf usi waqt ki location
+  distanceM  Int?                    @map("distance_m")
 
   session  AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   student  StudentProfile    @relation(fields: [studentId], references: [userId], onDelete: Restrict)
@@ -1469,6 +1510,7 @@ model File {
   institute             Institute                  @relation(fields: [instituteId], references: [id], onDelete: Restrict)
   uploadedBy            User                       @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   studentPhotos         StudentProfile[]           @relation("StudentPhoto")
+  branchLogos           Branch[]                   @relation("BranchLogo")
   staffPhotos           StaffProfile[]             @relation("StaffPhoto")
   studentDocuments      StudentDocument[]
   courseThumbs          Course[]                   @relation("CourseThumbnail")
@@ -1908,6 +1950,8 @@ model Announcement {
   title       String               @db.VarChar(200)
   body        String
   publishAt   DateTime             @default(now()) @map("publish_at") @db.Timestamptz(6)
+  /// Notification kab gaya (scheduled announcement: scheduler bhejta hai; NULL = abhi nahi gaya)
+  notifiedAt  DateTime?            @map("notified_at") @db.Timestamptz(6)
   createdById String               @map("created_by") @db.Uuid
   createdAt   DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   deletedAt   DateTime?            @map("deleted_at") @db.Timestamptz(6)
@@ -1922,19 +1966,51 @@ model Announcement {
 }
 
 model Notification {
-  id        String           @id @default(uuid(7)) @db.Uuid
-  userId    String           @map("user_id") @db.Uuid
-  type      NotificationType
-  title     String           @db.VarChar(200)
-  body      String           @db.VarChar(1000)
-  data      Json?
-  readAt    DateTime?        @map("read_at") @db.Timestamptz(6)
-  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  id          String           @id @default(uuid(7)) @db.Uuid
+  instituteId String           @map("institute_id") @db.Uuid
+  /// Kis branch ka maamla hai (institute-wide = NULL)
+  branchId    String?          @map("branch_id") @db.Uuid
+  userId      String           @map("user_id") @db.Uuid
+  type        NotificationType
+  /// notification-templates.ts ki key (Phase 10 se pehle wale rows mein NULL)
+  templateKey String?          @map("template_key") @db.VarChar(60)
+  eventId     String?          @map("event_id") @db.Uuid
+  title       String           @db.VarChar(200)
+  body        String           @db.VarChar(1000)
+  data        Json?
+  readAt      DateTime?        @map("read_at") @db.Timestamptz(6)
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user  User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  event NotificationEvent? @relation(fields: [eventId], references: [id], onDelete: Restrict)
 
   @@index([userId, readAt, createdAt])
+  @@index([instituteId, createdAt])
   @@map("notifications")
+}
+
+/// Delivery log: ek trigger = ek row (kitne logon ko gaya, kitne opt-out se chhoote)
+model NotificationEvent {
+  id          String                  @id @default(uuid(7)) @db.Uuid
+  instituteId String                  @map("institute_id") @db.Uuid
+  branchId    String?                 @map("branch_id") @db.Uuid
+  templateKey String                  @map("template_key") @db.VarChar(60)
+  category    NotificationCategory
+  /// Kisko bheja: { roles?, batchId?, users? } (sirf ids/keys, koi personal data nahi)
+  audience    Json
+  recipients  Int                     @default(0)
+  skipped     Int                     @default(0)
+  status      NotificationEventStatus
+  error       String?                 @db.VarChar(500)
+  /// Reminder dobara na jaaye (jaise "fee.due_soon:<installmentId>:<dueDate>")
+  dedupeKey   String?                 @unique @map("dedupe_key") @db.VarChar(160)
+  createdAt   DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  notifications Notification[]
+
+  @@index([instituteId, createdAt])
+  @@index([instituteId, branchId, createdAt])
+  @@map("notification_events")
 }
 
 model NotificationPreference {
@@ -1998,6 +2074,26 @@ model ActivityLog {
 
   @@index([userId, createdAt])
   @@map("activity_logs")
+}
+
+enum JobRunStatus {
+  running
+  success
+  failed
+}
+
+/// Phase 10: scheduler (cron) jobs ka har run - admin "System > Jobs" mein dikhta hai
+model ScheduledJobRun {
+  id         BigInt       @id @default(autoincrement())
+  job        String       @db.VarChar(60)
+  startedAt  DateTime     @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt DateTime?    @map("finished_at") @db.Timestamptz(6)
+  status     JobRunStatus
+  processed  Int          @default(0)
+  error      String?      @db.VarChar(1000)
+
+  @@index([job, startedAt])
+  @@map("scheduled_job_runs")
 }
 
 model SystemSetting {
@@ -2102,4 +2198,34 @@ model AttendanceCorrectionRequest {
   @@index([instituteId, branchId, status])
   @@index([studentId])
   @@map("attendance_correction_requests")
+}
+
+/// Khatarnak kaam (branch / admin account delete) se pehle Super Admin ke WhatsApp par OTP.
+/// Code kabhi plain store nahi hota (sha256). 5 min valid, 5 galat try ke baad band, ek baar hi chalega.
+model ActionOtp {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  /// Jisne maanga (OTP isi ke phone par gaya)
+  userId      String    @map("user_id") @db.Uuid
+  /// e.g. "branch.delete", "staff.delete"
+  action      String    @db.VarChar(40)
+  targetId    String    @map("target_id") @db.Uuid
+  codeHash    String    @map("code_hash") @db.Char(64)
+  attempts    Int       @default(0)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([userId, action, targetId, createdAt])
+  @@map("action_otps")
+}
+
+/// STORAGE_DRIVER=db: file ka asli data (bytes). Key = files.storage_key. Sirf likho/padho/hatao.
+model FileBlob {
+  key       String   @id @db.VarChar(400)
+  data      Bytes
+  sizeBytes Int      @map("size_bytes")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("file_blobs")
 }

@@ -1,10 +1,17 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme/app_theme.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/errors/api_error.dart';
 import '../../core/utils/money.dart';
+import 'glass.dart';
+import 'loaders.dart';
 
+export 'loaders.dart';
+
+/// Primary action: indigo -> violet gradient, soft glow, press-scale
 class AppButton extends StatelessWidget {
   const AppButton({super.key, required this.label, required this.onPressed, this.busy = false, this.icon});
 
@@ -20,38 +27,45 @@ class AppButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: label,
-      child: Opacity(
-        opacity: enabled ? 1 : 0.6,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: SwColors.buttonGradient,
-            borderRadius: BorderRadius.circular(SwRadius.control),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(SwRadius.control),
-              onTap: enabled ? onPressed : null,
-              child: SizedBox(
-                height: 52,
-                child: Center(
-                  child: busy
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                        )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 8)],
-                            Text(
-                              label,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16),
-                            ),
-                          ],
-                        ),
+      excludeSemantics: true,
+      child: AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: enabled || busy ? 1 : 0.5,
+        child: PressScale(
+          onTap: enabled ? onPressed : null,
+          scale: 0.96,
+          child: Container(
+            height: 54,
+            decoration: BoxDecoration(
+              gradient: SwColors.buttonGradient,
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+              boxShadow: [
+                BoxShadow(
+                  color: SwColors.indigo.withValues(alpha: enabled ? 0.45 : 0.15),
+                  blurRadius: 22,
+                  offset: const Offset(0, 10),
                 ),
+              ],
+            ),
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: busy
+                    ? const AppLoader.small(key: ValueKey('busy'))
+                    : Row(
+                        key: const ValueKey('label'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (icon != null) ...[Icon(icon, color: Colors.white, size: 20), const SizedBox(width: 8)],
+                          Flexible(
+                            child: Text(
+                              label,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15.5),
+                            ),
+                          ),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -61,29 +75,121 @@ class AppButton extends StatelessWidget {
   }
 }
 
-/// Midnight gradient card (top of home / fees)
-class HeroCard extends StatelessWidget {
-  const HeroCard({super.key, required this.child});
+/// Gold call-to-action (Pay now etc.) with a slow breathing glow
+class GoldButton extends StatelessWidget {
+  const GoldButton({super.key, required this.label, required this.onPressed, this.icon});
 
-  final Widget child;
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(gradient: SwColors.heroGradient, borderRadius: BorderRadius.circular(SwRadius.card)),
-      child: DefaultTextStyle.merge(
-        style: const TextStyle(color: Colors.white),
-        child: child,
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: PressScale(
+        onTap: onPressed,
+        scale: 0.96,
+        child:
+            Container(
+                  height: 54,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [AppColors.gold, Color(0xFFFF8A3D)]),
+                    borderRadius: BorderRadius.circular(AppRadius.tile),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, color: const Color(0xFF1A1205), size: 20),
+                        const SizedBox(width: 8),
+                      ],
+                      Text(
+                        label,
+                        style: const TextStyle(color: Color(0xFF1A1205), fontWeight: FontWeight.w800, fontSize: 15.5),
+                      ),
+                    ],
+                  ),
+                )
+                .animate(onPlay: loop(context, reverse: true))
+                .boxShadow(
+                  duration: 1300.ms,
+                  curve: Curves.easeInOut,
+                  begin: const BoxShadow(color: Color(0x59FFB547), blurRadius: 22, offset: Offset(0, 10)),
+                  end: const BoxShadow(color: Color(0xB3FFB547), blurRadius: 38, offset: Offset(0, 10)),
+                  borderRadius: BorderRadius.circular(AppRadius.tile),
+                ),
       ),
     );
   }
 }
 
+/// Gradient hero card (Student ID style) with decorative ring and a slow shimmer sweep
+class HeroCard extends StatelessWidget {
+  const HeroCard({super.key, required this.child, this.shimmer = true});
+
+  final Widget child;
+  final bool shimmer;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(AppRadius.hero);
+    Widget card = Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(color: SwColors.heroTop.withValues(alpha: 0.4), blurRadius: 40, offset: const Offset(0, 18)),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: SwColors.heroGradient,
+            borderRadius: radius,
+            border: Border.all(color: const Color(0x1FFFFFFF)),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -60,
+                bottom: -80,
+                child: Container(
+                  width: 180,
+                  height: 180,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0x0FFFFFFF), width: 28),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: DefaultTextStyle.merge(
+                  style: const TextStyle(color: Colors.white),
+                  child: child,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (shimmer) {
+      card = card
+          .animate(onPlay: loop(context))
+          .shimmer(delay: 2200.ms, duration: 1600.ms, angle: 0.35, color: const Color(0x30FFFFFF));
+    }
+    return card;
+  }
+}
+
 /// Money is always shown in gold (design rule)
 class MoneyText extends StatelessWidget {
-  const MoneyText(this.amount, {super.key, this.size = 16, this.onDark = false, this.weight = FontWeight.w600});
+  const MoneyText(this.amount, {super.key, this.size = 16, this.onDark = false, this.weight = FontWeight.w700});
 
   final String amount;
   final double size;
@@ -123,7 +229,7 @@ class StatusChip extends StatelessWidget {
     'voided': 'Voided',
     'approved': 'Approved',
     'rejected': 'Rejected',
-    'running': 'Running',
+    'running': 'Live',
     'upcoming': 'Upcoming',
     'completed': 'Completed',
     'active': 'Active',
@@ -142,27 +248,29 @@ class StatusChip extends StatelessWidget {
     'present' ||
     'active' ||
     'running' ||
-    'published' => SwColors.success,
-    'partial' || 'pending' || 'late' || 'upcoming' => SwColors.warning,
-    'overdue' || 'voided' || 'rejected' || 'absent' => SwColors.danger,
-    'open' || 'excused' => SwColors.indigo,
-    _ => SwColors.muted,
+    'completed' ||
+    'published' => AppColors.greenSoft,
+    'partial' || 'pending' || 'late' || 'upcoming' => AppColors.gold,
+    'overdue' || 'voided' || 'rejected' || 'absent' || 'cancelled' => const Color(0xFFFCA5A5),
+    'open' || 'excused' => const Color(0xFF93C5FD),
+    _ => AppColors.muted,
   };
 
   @override
   Widget build(BuildContext context) {
     // always a text label with the colour (never colour alone)
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(color: _color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(99)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: _color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(99)),
       child: Text(
         _labels[status] ?? status,
-        style: TextStyle(color: _color, fontSize: 12, fontWeight: FontWeight.w600),
+        style: TextStyle(color: _color, fontSize: 11.5, fontWeight: FontWeight.w700),
       ),
     );
   }
 }
 
+/// Dashed glass panel with a gently floating icon
 class EmptyState extends StatelessWidget {
   const EmptyState({super.key, required this.message, this.icon = Icons.inbox_outlined, this.onRetry, this.hint});
 
@@ -173,32 +281,113 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: muted),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: muted, fontWeight: FontWeight.w500),
-          ),
-          if (hint != null) ...[
-            const SizedBox(height: 6),
-            Text(
-              hint!,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 13),
-            ),
-          ],
-          if (onRetry != null) ...[
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 26),
+        decoration: BoxDecoration(
+          color: const Color(0x0AFFFFFF),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: const Color(0x24FFFFFF)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+                  width: 58,
+                  height: 58,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Icon(icon, size: 26, color: AppColors.primarySoft),
+                )
+                .animate(onPlay: loop(context, reverse: true))
+                .moveY(begin: 0, end: -8, duration: 1500.ms, curve: Curves.easeInOut),
             const SizedBox(height: 12),
-            OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            ),
+            if (hint != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                hint!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.5),
+              ),
+            ],
+            if (onRetry != null) ...[
+              const SizedBox(height: 14),
+              OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+            ],
           ],
-        ],
+        ),
+      ),
+    ).animate().fadeIn(duration: 400.ms).scaleXY(begin: 0.96, end: 1, duration: 400.ms, curve: Curves.easeOut);
+  }
+}
+
+/// Content jaise dikhne wale skeleton rows (icon + 2 lines), light sweep ke saath
+class SkeletonList extends StatelessWidget {
+  const SkeletonList({super.key, this.count = 3, this.height = 76});
+
+  final int count;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final tall = height >= 110;
+    final icon = tall ? 44.0 : (height - 32).clamp(24.0, 46.0);
+    return Semantics(
+      label: 'Loading',
+      child: ShimmerSweep(
+        child: Column(
+          children: [
+            for (var i = 0; i < count; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              Container(
+                height: height,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: glassDecoration(),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Row(
+                      children: [
+                        SkeletonBox(height: icon, width: icon, radius: 14),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              FractionallySizedBox(
+                                widthFactor: i.isEven ? 0.7 : 0.55,
+                                child: const SkeletonBox(height: 12),
+                              ),
+                              const SizedBox(height: 8),
+                              FractionallySizedBox(
+                                widthFactor: i.isEven ? 0.4 : 0.5,
+                                child: const SkeletonBox(height: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (tall) ...[
+                      const SizedBox(height: 14),
+                      SkeletonBox(height: (height - 92).clamp(18.0, 70.0), width: double.infinity, radius: 12),
+                    ],
+                  ],
+                ),
+              ).animate(delay: staggerDelay(i * 70)).fadeIn(duration: 350.ms),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -218,12 +407,7 @@ class AsyncView<T> extends StatelessWidget {
     return value.when(
       skipLoadingOnRefresh: true,
       skipLoadingOnReload: true,
-      loading: () =>
-          loading ??
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Center(child: CircularProgressIndicator()),
-          ),
+      loading: () => loading ?? const SkeletonList(),
       error: (e, _) {
         final err = ApiError.from(e);
         return EmptyState(
@@ -247,15 +431,8 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-          ),
-          if (action != null) TextButton(onPressed: onAction, child: Text(action!)),
-        ],
-      ),
+      padding: const EdgeInsets.only(top: 20),
+      child: GlassSectionHeader(title, action: action, onAction: onAction),
     );
   }
 }
@@ -271,25 +448,40 @@ class InfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final empty = value == null || value!.trim().isEmpty;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (icon != null) ...[Icon(icon, size: 20, color: muted), const SizedBox(width: 12)],
+          if (icon != null) ...[
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(icon, size: 17, color: AppColors.primarySoft),
+            ),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             flex: 4,
-            child: Text(label, style: TextStyle(color: muted, fontSize: 14)),
+            child: Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
           ),
           Expanded(
             flex: 6,
             child:
                 trailing ??
                 Text(
-                  (value == null || value!.trim().isEmpty) ? 'Not provided' : value!,
+                  empty ? 'Not provided' : value!,
                   textAlign: TextAlign.right,
-                  style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13.5,
+                    color: empty ? AppColors.navInactive : AppColors.text,
+                  ),
                 ),
           ),
         ],
@@ -298,6 +490,7 @@ class InfoRow extends StatelessWidget {
   }
 }
 
+/// Glass card (white 5% + 8% border); tappable ones scale on press
 class PaddedCard extends StatelessWidget {
   const PaddedCard({super.key, required this.child, this.onTap, this.padding = const EdgeInsets.all(16)});
 
@@ -307,14 +500,22 @@ class PaddedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
+    final box = ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: Material(
+        // Material (not a plain box) so ListTiles / InkWells inside still show their splash
+        color: AppColors.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: const BorderSide(color: AppColors.cardBorder),
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          child: Padding(padding: padding, child: child),
+        ),
       ),
     );
+    return onTap == null ? box : PressScale(onTap: onTap, scale: 0.97, child: box);
   }
 }
 
@@ -339,7 +540,7 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? Theme.of(context).colorScheme.primary;
+    final c = color ?? AppColors.primarySoft;
     return PaddedCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
@@ -347,15 +548,16 @@ class StatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: c.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(13)),
             child: Icon(icon, color: c, size: 20),
           ),
           const SizedBox(height: 10),
-          Text(label, style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+          Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
           const SizedBox(height: 2),
           DefaultTextStyle.merge(
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
             child: value,
           ),
           if (sub != null) ...[
@@ -364,7 +566,7 @@ class StatTile extends StatelessWidget {
               sub!,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: const TextStyle(fontSize: 11.5, color: AppColors.muted),
             ),
           ],
         ],
@@ -383,31 +585,23 @@ class ComingSoon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return PaddedCard(
       child: Row(
         children: [
-          Icon(icon, color: muted),
+          Icon(icon, color: AppColors.muted),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
-                Text(description, style: TextStyle(fontSize: 13, color: muted)),
+                Text(description, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(color: muted.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(99)),
-            child: Text(
-              'Coming soon',
-              style: TextStyle(fontSize: 11, color: muted, fontWeight: FontWeight.w600),
-            ),
-          ),
+          const GlassPill('Coming soon', color: AppColors.muted),
         ],
       ),
     );
@@ -419,8 +613,21 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: error ? SwColors.danger : null,
+        content: Row(
+          children: [
+            Icon(
+              error ? Icons.error_outline : Icons.check_circle_outline,
+              color: error ? AppColors.danger : AppColors.green,
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.tile),
+          side: BorderSide(color: (error ? AppColors.danger : AppColors.green).withValues(alpha: 0.35)),
+        ),
         behavior: SnackBarBehavior.floating,
       ),
     );

@@ -29,6 +29,7 @@ import '../features/trainer/presentation/trainer_dashboard_screen.dart';
 import '../features/trainer/presentation/trainer_profile_screens.dart';
 import '../features/trainer/presentation/trainer_students_screens.dart';
 import '../l10n/strings.dart';
+import '../shared/widgets/glass.dart';
 
 const publicRoutes = {'/login', '/register', '/forgot-password'};
 
@@ -104,7 +105,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/attendance', builder: (_, _) => const AttendanceScreen())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: '/learning', builder: (_, _) => const MyLearningScreen())],
+            routes: [GoRoute(path: '/fees', builder: (_, _) => const FeesScreen())],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())],
@@ -113,7 +114,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       page('/courses/:id', (s) => CourseDetailScreen(courseId: s.pathParameters['id']!)),
       page('/admission-requests', (_) => const AdmissionRequestsScreen()),
-      page('/fees', (_) => const FeesScreen()),
+      page('/learning', (_) => const MyLearningScreen()),
       page('/fees/pay/:id', (s) => PayFeesScreen(accountId: s.pathParameters['id']!)),
       page('/timetable', (_) => const TimetableScreen()),
       page('/my-batch', (_) => const MyBatchScreen()),
@@ -198,34 +199,30 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-/// Bottom navigation: Home, Courses, Attendance, Learning, Profile (each tab keeps its state)
+/// Floating glass bottom bar: Home, Courses, Attendance, Fees, Profile (each tab keeps its state)
 class StudentShell extends StatelessWidget {
   const StudentShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
 
+  static const _items = [
+    GlassNavItem(Icons.home_outlined, 'Home'),
+    GlassNavItem(Icons.menu_book_outlined, 'Courses'),
+    GlassNavItem(Icons.event_available_outlined, 'Attendance'),
+    GlassNavItem(Icons.credit_card_outlined, 'Fees'),
+    GlassNavItem(Icons.person_outline, 'Profile'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.school_outlined), selectedIcon: Icon(Icons.school), label: 'Courses'),
-          NavigationDestination(
-            icon: Icon(Icons.event_available_outlined),
-            selectedIcon: Icon(Icons.event_available),
-            label: 'Attendance',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'Learning',
-          ),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
-        ],
+      // Content glass bar ke peeche tak (har tab bottom padding khud leta hai)
+      extendBody: true,
+      body: TabSwitchFade(index: shell.currentIndex, child: shell),
+      bottomNavigationBar: GlassNavBar(
+        items: _items,
+        currentIndex: shell.currentIndex,
+        onTap: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
       ),
     );
   }

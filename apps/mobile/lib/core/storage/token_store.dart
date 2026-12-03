@@ -12,6 +12,8 @@ class TokenStore {
   static const _device = 'sw_device_uid';
   static const _onboarded = 'sw_onboarding_done';
   static const _loginAs = 'sw_login_as';
+  static const _brand = 'sw_last_brand';
+  static const _theme = 'sw_theme_mode';
 
   String? _accessCache;
 
@@ -36,6 +38,14 @@ class TokenStore {
   Future<void> setLoginAs(String v) => _s.write(key: _loginAs, value: v);
 
   /// Onboarding is shown only once per install (not a secret, kept here to avoid another package)
+  /// Is phone par aakhri branch branding (naam + rang) - login screen ke liye
+  Future<String?> get lastBrand => _s.read(key: _brand);
+  Future<void> setLastBrand(String json) => _s.write(key: _brand, value: json);
+
+  /// 'system' | 'light' | 'dark'
+  Future<String?> get themeMode => _s.read(key: _theme);
+  Future<void> setThemeMode(String v) => _s.write(key: _theme, value: v);
+
   Future<bool> get onboardingDone async => (await _s.read(key: _onboarded)) == '1';
   Future<void> setOnboardingDone() => _s.write(key: _onboarded, value: '1');
 

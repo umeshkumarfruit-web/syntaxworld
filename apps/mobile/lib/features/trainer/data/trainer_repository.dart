@@ -102,6 +102,7 @@ class TrainerRepository {
 
 final trainerRepositoryProvider = Provider<TrainerRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return TrainerRepository(ref.watch(apiClientProvider));
 });
 

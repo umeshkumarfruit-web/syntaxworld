@@ -24,7 +24,7 @@ export type FeeAccount = {
   status: string;
   branch: Branch;
   batch: { id: string; code: string; name: string };
-  student: { id: string; studentCode: string; fullName: string };
+  student: { id: string; studentCode: string; fullName: string; photoFileId?: string | null };
   netAmount: string;
   grossAmount: string;
   discountAmount: string;
@@ -51,7 +51,8 @@ export type Payment = {
   id: string;
   branchId: string;
   feeAccountId: string;
-  student: { userId: string; fullName: string; studentCode: string };
+  student: { userId: string; fullName: string; studentCode: string; photoFileId?: string | null };
+  batch: { id: string; code: string; name: string };
   amount: string;
   refundedAmount: string;
   mode: string;
@@ -71,6 +72,7 @@ export type Student = {
   id: string;
   studentCode: string;
   fullName: string;
+  photoFileId: string | null;
   homeBranch: Branch;
   email: string | null;
   phone: string | null;

@@ -89,10 +89,7 @@ class ProgressLine extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: LinearProgressIndicator(value: (percent / 100).clamp(0, 1).toDouble(), minHeight: 8),
-        ),
+        GradientProgressBar(value: (percent / 100).clamp(0, 1).toDouble(), height: 8),
       ],
     );
   }
@@ -142,7 +139,7 @@ Future<(String, String)?> pickAndUpload(BuildContext context, WidgetRef ref, {Li
           children: [
             Text(L.uploadProgress(p)),
             const SizedBox(height: 12),
-            LinearProgressIndicator(value: p / 100),
+            GradientProgressBar(value: p / 100, height: 8),
           ],
         ),
       ),
@@ -247,11 +244,7 @@ class PagedListState extends State<PagedList> {
           else
             for (final j in _items)
               Padding(padding: const EdgeInsets.only(bottom: 8), child: widget.itemBuilder(context, j)),
-          if (_busy)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+          if (_busy) const Padding(padding: EdgeInsets.all(16), child: PageLoader()),
           if (!_busy && _more && _items.isNotEmpty) TextButton(onPressed: _next, child: const Text(L.loadMore)),
         ],
       ),

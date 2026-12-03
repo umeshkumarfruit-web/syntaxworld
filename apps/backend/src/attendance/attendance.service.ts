@@ -20,6 +20,7 @@ import type {
   MonthQueryDto,
   RangeQueryDto,
   SessionListQueryDto,
+  StudentCheckInDto,
 } from './attendance.dto';
 
 export const STAFF_ROLE_KEYS = ['branch_admin', 'trainer', 'accountant'];
@@ -34,6 +35,20 @@ const zero = (): Counts => ({ present: 0, absent: 0, late: 0, excused: 0 });
 const total = (c: Counts) => c.present + c.absent + c.late + c.excused;
 /** present + late = class mein aaya */
 const withPct = (c: Counts) => ({ ...c, total: total(c), pct: pct(c.present + c.late, total(c)) });
+
+const WEEKDAY_KEYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'] as const;
+type Schedule = { days?: string[]; start?: string; end?: string } | null;
+const toMin = (hm: string) => {
+  const [h, m] = hm.split(':').map(Number);
+  return h * 60 + m;
+};
+const validHm = (v?: string) => (v && /^\d{2}:\d{2}$/.test(v) ? v : undefined);
+/** Class shuru hone se kitna pehle self check-in khulta hai */
+const CHECKIN_OPEN_BEFORE_MIN = 30;
+/** End time na ho toh start ke kitne baad tak */
+const CHECKIN_DEFAULT_SPAN_MIN = 180;
+/** GPS itna kharab ho (metre) toh check-in nahi */
+const MAX_ACCURACY_M = 150;
 
 function metres(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const r = (x: number) => (x * Math.PI) / 180;
@@ -158,6 +173,62 @@ export class AttendanceService {
     const counts = zero();
     for (const r of dto.records) counts[r.status]++;
 
+    // Students ne branch par khud check-in kiya ho toh session pehle se hai: baaki students
+    // (online class / bina check-in wale) trainer yahin jodta hai. Self check-in wale record
+    // waise hi rehte hain; badalna ho toh correction.
+    const existing = await this.prisma.attendanceSession.findUnique({
+      where: {
+        batchId_sessionDate_startsAt: {
+          batchId: batch.id,
+          sessionDate: parseYmd(day),
+          startsAt: timeOf(startsAt),
+        },
+      },
+      select: { id: true, records: { select: { studentId: true, source: true } } },
+    });
+    if (existing) {
+      if (existing.records.some((r) => r.source === 'trainer')) {
+        throw ApiError.conflict(
+          'SESSION_EXISTS',
+          'Attendance for this batch, date and time is already marked. Use correction instead.',
+        );
+      }
+      const done = new Set(existing.records.map((r) => r.studentId));
+      const rest = dto.records.filter((r) => !done.has(r.studentId));
+      const added = zero();
+      for (const r of rest) added[r.status]++;
+      await this.prisma.$transaction(async (tx) => {
+        await tx.attendanceSession.update({
+          where: { id: existing.id },
+          data: { takenById: ctx.userId },
+        });
+        if (rest.length) {
+          await tx.studentAttendance.createMany({
+            data: rest.map((r) => ({
+              sessionId: existing.id,
+              studentId: r.studentId,
+              status: r.status,
+              markedById: ctx.userId,
+            })),
+          });
+        }
+        await this.audit.log(
+          {
+            action: 'attendance.marked',
+            entityType: 'attendance_session',
+            entityId: existing.id,
+            instituteId: ctx.instituteId,
+            branchId: batch.branchId,
+            actorUserId: ctx.userId,
+            after: { batchId: batch.id, date: day, startsAt, ...added, selfCheckIns: done.size },
+            requestId: rid,
+          },
+          tx,
+        );
+      });
+      return this.getSession(ctx, existing.id);
+    }
+
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         const s = await tx.attendanceSession.create({
@@ -206,6 +277,199 @@ export class AttendanceService {
     }
   }
 
+  // ------------------------------------------------ STUDENT SELF CHECK-IN (app, branch par)
+
+  /** Student ki aaj ki classes (active enrollment, running batch, schedule ka din) + check-in haal */
+  async studentToday(ctx: AccessContext) {
+    const me = await this.prisma.studentProfile.findFirst({
+      where: { userId: ctx.userId, instituteId: ctx.instituteId, deletedAt: null },
+      select: { userId: true },
+    });
+    if (!me) throw ApiError.forbidden('Only students can check in');
+    const { tz } = await this.settings(ctx.instituteId);
+    const now = new Date();
+    const today = localYmd(tz, now);
+    const day = parseYmd(today);
+    const weekday = WEEKDAY_KEYS[day.getUTCDay()];
+    const nowMin = toMin(localHm(tz, now));
+
+    const enr = await this.prisma.studentEnrollment.findMany({
+      where: {
+        studentId: me.userId,
+        status: 'active',
+        batch: { deletedAt: null, status: 'running', instituteId: ctx.instituteId },
+      },
+      select: {
+        batch: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            branchId: true,
+            startDate: true,
+            endDate: true,
+            schedule: true,
+            branch: { select: { id: true, name: true, latitude: true, longitude: true } },
+          },
+        },
+      },
+    });
+    const batches = enr
+      .map((e) => e.batch)
+      .filter((b) => {
+        const sch = b.schedule as Schedule;
+        const inDates = ymd(b.startDate) <= today && (!b.endDate || ymd(b.endDate) >= today);
+        return inDates && (!sch?.days?.length || sch.days.includes(weekday));
+      });
+    if (!batches.length) return { date: today, classes: [] };
+
+    const [holidays, records] = await Promise.all([
+      this.prisma.holiday.findMany({
+        where: {
+          instituteId: ctx.instituteId,
+          holidayDate: day,
+          OR: [{ branchId: null }, { branchId: { in: batches.map((b) => b.branchId) } }],
+        },
+        select: { branchId: true, title: true },
+      }),
+      this.prisma.studentAttendance.findMany({
+        where: {
+          studentId: me.userId,
+          session: { batchId: { in: batches.map((b) => b.id) }, sessionDate: day },
+        },
+        select: { status: true, source: true, markedAt: true, session: { select: { batchId: true } } },
+      }),
+    ]);
+
+    return {
+      date: today,
+      classes: batches.map((b) => {
+        const sch = b.schedule as Schedule;
+        const start = validHm(sch?.start);
+        const end = validHm(sch?.end);
+        const opensMin = start ? Math.max(0, toMin(start) - CHECKIN_OPEN_BEFORE_MIN) : 0;
+        const closesMin = end ? toMin(end) : start ? toMin(start) + CHECKIN_DEFAULT_SPAN_MIN : 24 * 60;
+        const holiday =
+          holidays.find((h) => h.branchId === null || h.branchId === b.branchId)?.title ?? null;
+        const rec = records.find((r) => r.session.batchId === b.id) ?? null;
+        const window = nowMin < opensMin ? 'not_open' : nowMin > closesMin ? 'closed' : 'open';
+        return {
+          batch: { id: b.id, code: b.code, name: b.name },
+          branch: { id: b.branch.id, name: b.branch.name },
+          start: start ?? null,
+          end: end ?? null,
+          opensAt: start ? hmOf(new Date(opensMin * 60_000)) : null,
+          holiday,
+          branchLocationSet: b.branch.latitude !== null && b.branch.longitude !== null,
+          window,
+          canCheckIn: !rec && !holiday && window === 'open',
+          record: rec ? { status: rec.status, source: rec.source, markedAt: rec.markedAt } : null,
+        };
+      }),
+    };
+  }
+
+  /**
+   * Student branch par aakar app se attendance. Location sirf isi waqt; server branch geofence
+   * se doori nikalta hai. Bahar ho toh record nahi banta (online class ki attendance trainer lagata hai).
+   */
+  async studentCheckIn(ctx: AccessContext, dto: StudentCheckInDto, rid?: string) {
+    const set = await this.settings(ctx.instituteId);
+    const now = new Date();
+    const today = await this.studentToday(ctx);
+    const c = today.classes.find((x) => x.batch.id === dto.batchId);
+    if (!c) throw ApiError.unprocessable('NO_CLASS_TODAY', 'You have no class in this batch today');
+    if (c.holiday) throw ApiError.unprocessable('HOLIDAY', `Today is a holiday (${c.holiday})`);
+    if (c.record) throw ApiError.conflict('ALREADY_MARKED', 'Your attendance for today is already marked');
+    if (c.window === 'not_open') {
+      throw ApiError.unprocessable('CHECKIN_NOT_OPEN', `Check-in opens at ${c.opensAt}`);
+    }
+    if (c.window === 'closed') {
+      throw ApiError.unprocessable('CHECKIN_CLOSED', 'Check-in time for this class is over. Ask your trainer.');
+    }
+    if (dto.clientTime && Math.abs(Date.parse(dto.clientTime) - now.getTime()) > 5 * 60_000) {
+      throw ApiError.unprocessable('TIME_DRIFT', 'Your phone time is wrong. Set automatic time and try again.');
+    }
+    if (dto.accuracyM !== undefined && dto.accuracyM > MAX_ACCURACY_M) {
+      throw ApiError.unprocessable('POOR_LOCATION', 'Location is not accurate. Go outdoors or turn on GPS and try again.');
+    }
+    const branch = await this.prisma.branch.findUniqueOrThrow({
+      where: { id: c.branch.id },
+      select: { latitude: true, longitude: true, geofenceRadiusM: true },
+    });
+    if (branch.latitude === null || branch.longitude === null) {
+      throw ApiError.unprocessable(
+        'BRANCH_LOCATION_UNSET',
+        'Branch location is not set. Your trainer will mark your attendance.',
+      );
+    }
+    const distanceM = metres(dto.lat, dto.lng, Number(branch.latitude), Number(branch.longitude));
+    const radius = branch.geofenceRadiusM ?? set.radius;
+    if (distanceM > radius) {
+      throw ApiError.unprocessable(
+        'OUTSIDE_BRANCH',
+        `You are ${distanceM} m away from the branch. Check in when you reach the branch.`,
+      );
+    }
+
+    const startsAt = c.start ?? '00:00';
+    const late = c.start ? toMin(localHm(set.tz, now)) > toMin(c.start) + set.grace : false;
+    const status = late ? 'late' : 'present';
+    const sessionDate = parseYmd(today.date);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const s = await tx.attendanceSession.upsert({
+          where: {
+            batchId_sessionDate_startsAt: {
+              batchId: c.batch.id,
+              sessionDate,
+              startsAt: timeOf(startsAt),
+            },
+          },
+          create: {
+            instituteId: ctx.instituteId,
+            branchId: c.branch.id,
+            batchId: c.batch.id,
+            sessionDate,
+            startsAt: timeOf(startsAt),
+            takenById: ctx.userId,
+          },
+          update: {},
+          select: { id: true },
+        });
+        await tx.studentAttendance.create({
+          data: {
+            sessionId: s.id,
+            studentId: ctx.userId,
+            status,
+            markedById: ctx.userId,
+            source: 'self_checkin',
+            distanceM,
+          },
+        });
+        await this.audit.log(
+          {
+            action: 'attendance.self_check_in',
+            entityType: 'attendance_session',
+            entityId: s.id,
+            instituteId: ctx.instituteId,
+            branchId: c.branch.id,
+            actorUserId: ctx.userId,
+            after: { batchId: c.batch.id, date: today.date, status, distanceM, accuracyM: dto.accuracyM ?? null },
+            requestId: rid,
+          },
+          tx,
+        );
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw ApiError.conflict('ALREADY_MARKED', 'Your attendance for today is already marked');
+      }
+      throw e;
+    }
+    return { batchId: c.batch.id, date: today.date, status, distanceM, markedAt: now };
+  }
+
   private sessionWhere(ctx: AccessContext): Prisma.AttendanceSessionWhereInput {
     return { instituteId: ctx.instituteId, batch: batchScopeWhere(ctx) };
   }
@@ -225,6 +489,8 @@ export class AttendanceService {
           select: {
             status: true,
             markedAt: true,
+            source: true,
+            distanceM: true,
             student: { select: { userId: true, studentCode: true, fullName: true } },
           },
           orderBy: { student: { fullName: 'asc' } },
@@ -245,6 +511,8 @@ export class AttendanceService {
         fullName: r.student.fullName,
         status: r.status,
         markedAt: r.markedAt,
+        source: r.source,
+        distanceM: r.distanceM,
       })),
     };
   }

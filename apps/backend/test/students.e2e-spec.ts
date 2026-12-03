@@ -128,6 +128,161 @@ describe('Students / admission (e2e)', () => {
       }).expect(400);
     });
 
+    it('saves the passport photo given at admission (and refuses non-images / other tenants)', async () => {
+      const upload = async (t: Tokens, data: Buffer, name: string) =>
+        (await http(app).post('/api/v1/files').set(auth(t)).attach('file', data, name).expect(201))
+          .body.data.id as string;
+      const png = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from('fake-png-body'),
+      ]);
+      const photo = await upload(baA, png, 'photo.png');
+      const res = await admit(baA, {
+        branchId: A.branchA,
+        fullName: 'Photo Student',
+        phone: '9000000091',
+        photoFileId: photo,
+      }).expect(201);
+      const id = res.body.data.student.id as string;
+      expect(res.body.data.student.photoFileId).toBe(photo);
+      const docs = await prisma.studentDocument.findMany({ where: { studentId: id } });
+      expect(docs.map((d) => [d.fileId, d.docType])).toEqual([[photo, 'photo']]);
+
+      const pdf = await upload(baA, Buffer.from('%PDF-1.4\n%%EOF\n'), 'x.pdf');
+      await admit(baA, {
+        branchId: A.branchA,
+        fullName: 'Bad Photo',
+        phone: '9000000092',
+        photoFileId: pdf,
+      }).expect(422);
+      const foreign = await upload(saB, png, 'b.png');
+      await admit(saA, {
+        branchId: A.branchA,
+        fullName: 'Foreign Photo',
+        phone: '9000000093',
+        photoFileId: foreign,
+      }).expect(404);
+    });
+
+    it('documents: Aadhaar upload, verify/reject with note (audited), remove clears the photo', async () => {
+      const upload = async (t: Tokens, data: Buffer, name: string) =>
+        (await http(app).post('/api/v1/files').set(auth(t)).attach('file', data, name).expect(201))
+          .body.data.id as string;
+      const png = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from('fake-png-body'),
+      ]);
+      const sid = (
+        await admit(baA, {
+          branchId: A.branchA,
+          fullName: 'Doc Student',
+          phone: '9000000094',
+        }).expect(201)
+      ).body.data.student.id as string;
+      const docs = `/api/v1/students/${sid}/documents`;
+      const aadhaar = (
+        await http(app)
+          .post(docs)
+          .set(auth(baA))
+          .send({
+            fileId: await upload(baA, Buffer.from('%PDF-1.4\n%%EOF\n'), 'aadhaar.pdf'),
+            docType: 'aadhaar',
+          })
+          .expect(201)
+      ).body.data as { id: string; verifyStatus: string };
+      expect(aadhaar.verifyStatus).toBe('pending');
+
+      // reject needs a note; trainer cannot verify
+      await http(app)
+        .patch(`${docs}/${aadhaar.id}`)
+        .set(auth(baA))
+        .send({ status: 'rejected' })
+        .expect(422);
+      await http(app)
+        .patch(`${docs}/${aadhaar.id}`)
+        .set(auth(trA))
+        .send({ status: 'verified' })
+        .expect(403);
+      const rej = await http(app)
+        .patch(`${docs}/${aadhaar.id}`)
+        .set(auth(baA))
+        .send({ status: 'rejected', note: 'Blurry scan' })
+        .expect(200);
+      expect(rej.body.data).toMatchObject({ verifyStatus: 'rejected', verifyNote: 'Blurry scan' });
+      const ok = await http(app)
+        .patch(`${docs}/${aadhaar.id}`)
+        .set(auth(baA))
+        .send({ status: 'verified' })
+        .expect(200);
+      expect(ok.body.data.verifiedAt).toBeTruthy();
+      expect(ok.body.data.verifiedBy).toBeTruthy();
+      const audits = await prisma.auditLog.count({
+        where: { entityId: sid, action: 'student.document_verified' },
+      });
+      expect(audits).toBe(2);
+      // other tenant cannot touch it
+      await http(app)
+        .patch(`${docs}/${aadhaar.id}`)
+        .set(auth(saB))
+        .send({ status: 'verified' })
+        .expect(404);
+
+      // photo doc -> profile photo; removing it clears the profile photo
+      const photo = (
+        await http(app)
+          .post(docs)
+          .set(auth(baA))
+          .send({ fileId: await upload(baA, png, 'p.png'), docType: 'photo' })
+          .expect(201)
+      ).body.data as { id: string };
+      expect(
+        (await http(app).get(`/api/v1/students/${sid}`).set(auth(baA))).body.data.photoFileId,
+      ).toBeTruthy();
+      await http(app).delete(`${docs}/${photo.id}`).set(auth(baA)).expect(204);
+      const after = (await http(app).get(`/api/v1/students/${sid}`).set(auth(baA))).body.data;
+      expect(after.photoFileId).toBeNull();
+      expect(after.documents.map((d: { id: string }) => d.id)).toEqual([aadhaar.id]);
+    });
+
+    it('office password reset: new temporary password works once shown, old password and sessions stop', async () => {
+      const email = `pw-${uniq()}@a.test`;
+      const r = await admit(baA, { branchId: A.branchA, fullName: 'Forgot Pw', email }).expect(201);
+      const sid = r.body.data.student.id as string;
+      const oldPw = r.body.data.temporaryPassword as string;
+      const s1 = await http(app)
+        .post('/api/v1/auth/login')
+        .send({ instituteSlug: A.slug, identifier: email, password: oldPw })
+        .expect(200);
+
+      await http(app).post(`/api/v1/students/${sid}/password-reset`).set(auth(trA)).expect(403);
+      await http(app).post(`/api/v1/students/${sid}/password-reset`).set(auth(saB)).expect(404);
+      const reset = await http(app)
+        .post(`/api/v1/students/${sid}/password-reset`)
+        .set(auth(baA))
+        .expect(200);
+      const newPw = reset.body.data.temporaryPassword as string;
+      expect(newPw).toHaveLength(12);
+      expect(reset.body.data.loginWith).toBe(email);
+
+      await http(app)
+        .post('/api/v1/auth/login')
+        .send({ instituteSlug: A.slug, identifier: email, password: oldPw })
+        .expect(401);
+      await http(app)
+        .get('/api/v1/auth/me')
+        .set({ Authorization: `Bearer ${s1.body.data.accessToken}` })
+        .expect(401);
+      await http(app)
+        .post('/api/v1/auth/login')
+        .send({ instituteSlug: A.slug, identifier: email, password: newPw })
+        .expect(200);
+      expect(
+        await prisma.auditLog.count({
+          where: { entityId: sid, action: 'student.password_reset_by_staff' },
+        }),
+      ).toBe(1);
+    });
+
     it('admits a self-registered student without creating a second account', async () => {
       const email = `self-${uniq()}@a.test`;
       const reg = await http(app)

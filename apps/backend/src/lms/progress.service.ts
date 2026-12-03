@@ -203,12 +203,12 @@ export class ProgressService {
             },
             tx,
           );
-          await this.notifications.notifyUsers(tx, {
-            userIds: [ctx.userId],
-            category: 'academics',
-            type: 'learning',
-            title: 'Course completed',
-            body: `Congratulations! You have completed ${course.title}.`,
+          await this.notifications.send(tx, {
+            template: 'course.completed',
+            vars: { course: course.title },
+            instituteId: ctx.instituteId,
+            branchId: batch.branchId,
+            to: { userIds: [ctx.userId] },
             data: { kind: 'course', courseId },
           });
           return c;

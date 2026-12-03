@@ -16,6 +16,7 @@ export const ROLE_KEYS = [
   'trainer',
   'student',
   'accountant',
+  'developer',
 ] as const;
 export type RoleKey = (typeof ROLE_KEYS)[number];
 
@@ -25,7 +26,15 @@ export const ROLE_NAMES: Record<RoleKey, string> = {
   trainer: 'Trainer',
   student: 'Student',
   accountant: 'Accountant',
+  developer: 'Developer',
 };
+
+/**
+ * Jo roles app ke andar (Staff / Roles page se) diye ja sakte hain. "developer" yahan NAHI hai:
+ * woh sirf server par `prisma/create-developer.ts` script se banta hai, taaki Super Admin
+ * khud ko developer bana kar OTP/permissions se bach na sake.
+ */
+export const ASSIGNABLE_ROLE_KEYS = ROLE_KEYS.filter((k) => k !== 'developer');
 
 export interface PermissionDef {
   key: string;
@@ -174,6 +183,13 @@ export const PERMISSIONS = [
     roles: ['super_admin', 'branch_admin', 'trainer'],
   },
   {
+    key: 'branches.profile.update',
+    module: 'branches',
+    description:
+      'Apni branch ka naam, address, phone, logo, theme badalna (code / band karna nahi)',
+    roles: ['super_admin', 'branch_admin'],
+  },
+  {
     key: 'branches.update',
     module: 'branches',
     description: 'Branch edit karna',
@@ -296,8 +312,8 @@ export const PERMISSIONS = [
   {
     key: 'fees.plans.manage',
     module: 'fees',
-    description: 'Fee plans banana/badalna',
-    roles: ['super_admin'],
+    description: 'Fee plans banana/badalna (Branch Admin: sirf apni branch ke course)',
+    roles: ['super_admin', 'branch_admin'],
   },
   {
     key: 'fees.plans.read',
@@ -358,6 +374,18 @@ export const PERMISSIONS = [
     module: 'leave',
     description: 'Leaves dekhna',
     roles: ['super_admin', 'branch_admin', 'trainer', 'accountant'],
+  },
+  {
+    key: 'system.jobs.read',
+    module: 'system',
+    description: 'View scheduled job runs',
+    roles: ['super_admin'],
+  },
+  {
+    key: 'notifications.logs.read',
+    module: 'notifications',
+    description: 'View notification delivery logs',
+    roles: ['super_admin', 'branch_admin'],
   },
   {
     key: 'lectures.manage',
@@ -499,6 +527,12 @@ export const PERMISSIONS = [
     roles: ['super_admin'],
   },
   {
+    key: 'students.purge',
+    module: 'students',
+    description: 'Student account permanently delete (BA sirf apni branch)',
+    roles: ['super_admin', 'branch_admin'],
+  },
+  {
     key: 'students.documents',
     module: 'students',
     description: 'Student documents',
@@ -570,6 +604,13 @@ export const PERMISSIONS = [
     module: 'finance',
     description: 'Manage live-mode (real money) payment accounts',
     roles: ['super_admin'],
+  },
+  // Developer console: admin logins badalna, bina OTP delete + Trash se recover (sirf developer role)
+  {
+    key: 'developer.console',
+    module: 'developer',
+    description: 'Developer console: admin logins, delete and recover admins/branches',
+    roles: ['developer'],
   },
 ] as const satisfies readonly PermissionDef[];
 

@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { AccessContext } from '../access/access-context';
+import { StudentCheckInDto } from '../attendance/attendance.dto';
+import { AttendanceService } from '../attendance/attendance.service';
 import { AnyAuthenticated, CurrentUser, Public, RequirePermissions } from '../common/decorators';
 import {
   ApproveAdmissionDto,
@@ -37,7 +39,29 @@ export class PublicController {
 @ApiBearerAuth('access-token')
 @Controller('me')
 export class StudentMeController {
-  constructor(private readonly svc: StudentAppService) {}
+  constructor(
+    private readonly svc: StudentAppService,
+    private readonly att: AttendanceService,
+  ) {}
+
+  @AnyAuthenticated()
+  @Get('attendance/today')
+  @ApiOperation({ summary: "Today's classes + self check-in status (branch par app se attendance)" })
+  async attendanceToday(@CurrentUser() ctx: AccessContext) {
+    return { data: await this.att.studentToday(ctx) };
+  }
+
+  @AnyAuthenticated()
+  @Throttle({ default: { limit: 20, ttl: 600_000 } })
+  @Post('attendance/check-in')
+  @ApiOperation({ summary: 'Self check-in at the branch (location checked against branch geofence)' })
+  async attendanceCheckIn(
+    @CurrentUser() ctx: AccessContext,
+    @Body() dto: StudentCheckInDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.att.studentCheckIn(ctx, dto, req.requestId) };
+  }
 
   @AnyAuthenticated()
   @Get('attendance')

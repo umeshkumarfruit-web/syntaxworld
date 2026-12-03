@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { CourseModal, type CourseForm } from '@/components/academic-forms';
+import { FeePlansModal } from '@/components/fee-plans-modal';
 import { Skeleton } from '@/components/ui/overlay';
 import { Alert, Button, Card, Input, Money, PageTitle, Pager, Select, StatusChip, Table, Td } from '@/components/ui';
 import { api, type Paged, qs } from '@/lib/api';
@@ -17,6 +18,8 @@ type Course = {
   baseFee: string;
   durationDays: number | null;
   status: string;
+  branchId: string | null;
+  branch: { id: string; code: string; name: string } | null;
   modules: { id: string }[];
 };
 
@@ -27,6 +30,7 @@ export default function CoursesPage() {
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [form, setForm] = useState<CourseForm | null>(null);
+  const [feeOf, setFeeOf] = useState<Course | null>(null);
   const list = useLoad(
     () => api<Paged<Course>>(`/courses${qs({ q: search, status, page, pageSize: 20 })}`),
     [search, status, page],
@@ -49,7 +53,15 @@ export default function CoursesPage() {
           can(me, 'courses.create') && (
             <Button
               onClick={() =>
-                setForm({ code: '', title: '', description: '', baseFee: '', durationDays: '', status: 'draft' })
+                setForm({
+                  code: '',
+                  title: '',
+                  description: '',
+                  baseFee: '',
+                  durationDays: '',
+                  status: 'draft',
+                  branchId: '',
+                })
               }
             >
               New course
@@ -82,7 +94,18 @@ export default function CoursesPage() {
           <Skeleton />
         ) : (
           <Table
-            head={['Code', 'Course', 'Base fee', 'Duration', 'Modules', 'Batches', 'Active students', 'Status', '']}
+            head={[
+              'Code',
+              'Course',
+              'Branch',
+              'Base fee',
+              'Duration',
+              'Modules',
+              'Batches',
+              'Active students',
+              'Status',
+              '',
+            ]}
             empty={list.data?.data.length === 0}
           >
             {list.data?.data.map((c) => (
@@ -92,6 +115,9 @@ export default function CoursesPage() {
                   <Link href={`/batches?courseId=${c.id}`} className="font-medium text-indigo">
                     {c.title}
                   </Link>
+                </Td>
+                <Td className="text-xs">
+                  {c.branch ? `${c.branch.code} only` : <span className="text-muted">All branches</span>}
                 </Td>
                 <Td>
                   <Money v={c.baseFee} />
@@ -103,8 +129,13 @@ export default function CoursesPage() {
                 <Td>
                   <StatusChip status={c.status} />
                 </Td>
-                <Td>
-                  {can(me, 'courses.update') && (
+                <Td className="space-x-3 whitespace-nowrap">
+                  {can(me, 'fees.plans.read') && (
+                    <button className="text-xs text-indigo" onClick={() => setFeeOf(c)}>
+                      Fee plans / EMI
+                    </button>
+                  )}
+                  {can(me, 'courses.update') && (me.branchScope === 'all' || c.branchId) && (
                     <button
                       className="text-xs text-indigo"
                       onClick={() =>
@@ -116,6 +147,7 @@ export default function CoursesPage() {
                           baseFee: c.baseFee,
                           durationDays: c.durationDays ? String(c.durationDays) : '',
                           status: c.status,
+                          branchId: c.branchId ?? '',
                         })
                       }
                     >
@@ -129,9 +161,17 @@ export default function CoursesPage() {
         )}
         {list.data && <Pager {...list.data.meta} onPage={setPage} />}
         <p className="mt-3 text-xs text-muted">
-          Only the Super Admin can create/edit courses. Modules and content (LMS) come in a later phase.
+          A course for one branch is shown only in that branch (admin panel and student app). Courses for all branches
+          can be changed only by the Super Admin.
         </p>
       </Card>
+      {feeOf && (
+        <FeePlansModal
+          course={feeOf}
+          canManage={can(me, 'fees.plans.manage') && (me.branchScope === 'all' || !!feeOf.branchId)}
+          onClose={() => setFeeOf(null)}
+        />
+      )}
       {form && (
         <CourseModal
           initial={form}

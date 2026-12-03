@@ -47,7 +47,7 @@ export default function ProfilePage() {
             <dt className="text-muted">Phone</dt>
             <dd>{me.user.phone ?? '-'}</dd>
             <dt className="text-muted">Institute</dt>
-            <dd>{me.institute.name}</dd>
+            <dd>{me.branding?.name ?? me.institute.name}</dd>
             <dt className="text-muted">Roles</dt>
             <dd>{me.roles.map((r) => (r.branch ? `${r.name} (${r.branch.code})` : r.name)).join(', ')}</dd>
           </dl>

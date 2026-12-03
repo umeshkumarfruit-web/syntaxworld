@@ -110,6 +110,7 @@ describe('Files, password reset, users (e2e)', () => {
       const sender = app.get(MessageSender);
       sent = [];
       Object.defineProperty(sender, 'enabled', { get: () => true, configurable: true });
+      jest.spyOn(sender, 'canSend').mockReturnValue(true);
       jest.spyOn(sender, 'send').mockImplementation((m) => {
         sent.push(m);
         return Promise.resolve();
@@ -188,6 +189,55 @@ describe('Files, password reset, users (e2e)', () => {
         .forgotPassword({ instituteSlug: A.slug, identifier: blocked.email }, {});
       expect(sent).toHaveLength(0);
     });
+
+    it('6-digit email code: wrong tries counted, works once, old code dies on resend', async () => {
+      sent.length = 0;
+      const u = await createUser(prisma, A, 'student', A.branchA);
+      const svc = app.get(AuthService);
+      // HTTP rate limits upar use ho chuki - service seedha (endpoint ka DTO wahi)
+      const reset = (c: string, pw = 'Code-reset-pass-55', identifier = u.email) =>
+        svc
+          .resetPassword({ instituteSlug: A.slug, identifier, code: c, newPassword: pw }, {})
+          .then(
+            () => 'ok',
+            (e: { code?: string; message: string }) => `${e.code}: ${e.message}`,
+          );
+      await svc.forgotPassword({ instituteSlug: A.slug, identifier: u.email }, {});
+      const first = sent[0].vars.code;
+      expect(first).toMatch(/^\d{6}$/);
+      await svc.forgotPassword({ instituteSlug: A.slug, identifier: u.email }, {});
+      const code = sent[1].vars.code;
+      expect(sent[1]).toMatchObject({ channel: 'email', to: u.email });
+
+      // purana code ab nahi chalta (naya maanga gaya)
+      if (first !== code) expect(await reset(first)).toMatch(/^INVALID_RESET_CODE/);
+      const wrong = code === '000000' ? '111111' : '000000';
+      expect(await reset(wrong)).toMatch(/tries left/);
+      expect(await reset(code, 'weakpassword')).toMatch(/^WEAK_PASSWORD/); // code not used up
+      expect(await reset(code)).toBe('ok');
+      await login(app, A, { ...u, password: 'Code-reset-pass-55' });
+      expect(await reset(code, 'Another-pass-99')).toMatch(/^INVALID_RESET_CODE/);
+      // unknown account: same error, nothing leaks
+      expect(await reset(code, 'Code-reset-pass-55', 'ghost@nowhere.test')).toMatch(/^INVALID_RESET_CODE/);
+    });
+
+    it('5 wrong codes lock the code', async () => {
+      sent.length = 0;
+      const u = await createUser(prisma, A, 'student', A.branchA);
+      const svc = app.get(AuthService);
+      await svc.forgotPassword({ instituteSlug: A.slug, identifier: u.email }, {});
+      const code = sent[0].vars.code;
+      const wrong = code === '000000' ? '111111' : '000000';
+      const reset = (c: string) =>
+        svc
+          .resetPassword({ instituteSlug: A.slug, identifier: u.email, code: c, newPassword: 'Code-reset-pass-55' }, {})
+          .then(
+            () => 'ok',
+            (e: { code?: string }) => e.code,
+          );
+      for (let i = 0; i < 5; i++) expect(await reset(wrong)).toBe('INVALID_RESET_CODE');
+      expect(await reset(code)).toBe('OTP_LOCKED');
+    });
   });
 
   // ---------------------------------------------------------------- users
@@ -235,12 +285,17 @@ describe('Files, password reset, users (e2e)', () => {
       expect(JSON.stringify(sa.body)).not.toMatch(/passwordHash|\$argon2/);
     });
 
-    it('status: block ends sessions; BA cannot block admins; last Super Admin cannot be blocked', async () => {
+    it('status: block ends sessions; only SA blocks staff; last Super Admin cannot be blocked', async () => {
       const t = await createUser(prisma, A, 'trainer', A.branchA);
       const tTok = await login(app, A, t);
       await http(app)
         .patch(`/api/v1/users/${t.id}/status`)
         .set(auth(baA))
+        .send({ status: 'blocked' })
+        .expect(403);
+      await http(app)
+        .patch(`/api/v1/users/${t.id}/status`)
+        .set(auth(saA))
         .send({ status: 'blocked' })
         .expect(200);
       await http(app).get('/api/v1/auth/me').set(auth(tTok)).expect(401);

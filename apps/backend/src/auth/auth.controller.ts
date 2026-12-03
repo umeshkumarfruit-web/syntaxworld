@@ -132,7 +132,21 @@ export class AuthController {
   @ApiAcceptedResponse()
   async forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request) {
     await this.auth.forgotPassword(dto, meta(req));
-    return { data: { message: 'If the account exists, reset instructions will be sent.' } };
+    // selfService: server ka setting (SMS/email provider juda hai ya nahi) - account ke baare mein kuch nahi batata
+    if (!this.auth.canSendResetCodes) {
+      return {
+        data: {
+          selfService: false,
+          message: 'Password reset is done by your branch office. Please contact them.',
+        },
+      };
+    }
+    return {
+      data: {
+        selfService: true,
+        message: 'If the account exists, reset instructions will be sent.',
+      },
+    };
   }
 
   @Public()

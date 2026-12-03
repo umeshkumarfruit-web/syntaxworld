@@ -40,6 +40,7 @@ class ProfileRepository {
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh repository and data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return ProfileRepository(ref.watch(apiClientProvider));
 });
 

@@ -4,10 +4,11 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Skeleton } from '@/components/ui/overlay';
 import { Alert, Button, Card, Input, PageTitle, Pager, Select, StatusChip, Table, Td } from '@/components/ui';
+import { StudentPhoto } from '@/components/student-photo';
 import { api, type Paged, qs } from '@/lib/api';
 import { date } from '@/lib/format';
 import { can, useMe } from '@/lib/session-context';
-import type { Batch, Branch, Student } from '@/lib/types';
+import type { Batch, Branch, StaffMember, Student } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
 type Course = { id: string; code: string; title: string };
@@ -19,6 +20,7 @@ export default function StudentsPage() {
   const [branchId, setBranchId] = useState('');
   const [batchId, setBatchId] = useState('');
   const [courseId, setCourseId] = useState('');
+  const [trainerId, setTrainerId] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const branches = useLoad(() => api<Paged<Branch>>('/branches?pageSize=100').then((r) => r.data), []);
@@ -33,9 +35,19 @@ export default function StudentsPage() {
     () => api<Paged<Batch>>(`/batches${qs({ branchId, pageSize: 100 })}`).then((r) => r.data),
     [branchId],
   );
+  const trainers = useLoad(
+    () =>
+      can(me, 'staff.read')
+        ? api<Paged<StaffMember>>(`/staff${qs({ branchId, staffType: 'trainer', pageSize: 100 })}`).then((r) => r.data)
+        : Promise.resolve([] as StaffMember[]),
+    [branchId],
+  );
   const list = useLoad(
-    () => api<Paged<Student>>(`/students${qs({ q: search, branchId, batchId, courseId, status, page, pageSize: 20 })}`),
-    [search, branchId, batchId, courseId, status, page],
+    () =>
+      api<Paged<Student>>(
+        `/students${qs({ q: search, branchId, batchId, courseId, trainerId, status, page, pageSize: 20 })}`,
+      ),
+    [search, branchId, batchId, courseId, trainerId, status, page],
   );
   const reset = () => setPage(1);
 
@@ -53,7 +65,7 @@ export default function StudentsPage() {
       />
       <Card>
         <form
-          className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
+          className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-7"
           onSubmit={(e) => {
             e.preventDefault();
             reset();
@@ -68,7 +80,7 @@ export default function StudentsPage() {
           />
           <Select
             value={branchId}
-            onChange={(e) => (reset(), setBatchId(''), setBranchId(e.target.value))}
+            onChange={(e) => (reset(), setBatchId(''), setTrainerId(''), setBranchId(e.target.value))}
             aria-label="Branch"
           >
             <option value="">All branches</option>
@@ -94,6 +106,16 @@ export default function StudentsPage() {
               </option>
             ))}
           </Select>
+          {can(me, 'staff.read') && (
+            <Select value={trainerId} onChange={(e) => (reset(), setTrainerId(e.target.value))} aria-label="Trainer">
+              <option value="">All trainers</option>
+              {trainers.data?.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.fullName} · {t.employeeCode}
+                </option>
+              ))}
+            </Select>
+          )}
           <div className="flex gap-2">
             <Select value={status} onChange={(e) => (reset(), setStatus(e.target.value))} aria-label="Status">
               <option value="">All</option>
@@ -116,9 +138,12 @@ export default function StudentsPage() {
             {list.data?.data.map((s) => (
               <tr key={s.id}>
                 <Td>
-                  <Link className="font-medium text-indigo" href={`/students/${s.id}`}>
-                    {s.fullName}
-                  </Link>
+                  <div className="flex items-center gap-3">
+                    <StudentPhoto fileId={s.photoFileId} name={s.fullName} />
+                    <Link className="font-medium text-indigo" href={`/students/${s.id}`}>
+                      {s.fullName}
+                    </Link>
+                  </div>
                 </Td>
                 <Td className="font-mono text-xs">{s.studentCode}</Td>
                 <Td>{s.homeBranch?.code}</Td>

@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsInt,
   IsISO8601,
   IsOptional,
@@ -65,6 +66,14 @@ export class AuditListQueryDto extends PageQueryDto {
   @IsString()
   @MaxLength(80)
   action?: string;
+
+  @ApiPropertyOptional({
+    description: 'true = sirf delete / void / remove / purge / cancel / block wali activity',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  deletions?: boolean;
 
   @ApiPropertyOptional({ example: 'branch' })
   @IsOptional()

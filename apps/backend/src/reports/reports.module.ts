@@ -1,3 +1,4 @@
+import { FinanceExportService } from './finance-export.service';
 import { Module } from '@nestjs/common';
 import { AttendanceModule } from '../attendance/attendance.module';
 import { AuditLogsService } from './audit-logs.service';
@@ -8,6 +9,6 @@ import { ReportsService } from './reports.service';
 @Module({
   imports: [AttendanceModule],
   controllers: [ReportsController, AuditLogsController],
-  providers: [ReportsService, AuditLogsService],
+  providers: [ReportsService, AuditLogsService, FinanceExportService],
 })
 export class ReportsModule {}

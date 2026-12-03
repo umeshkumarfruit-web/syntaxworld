@@ -12,6 +12,7 @@ import {
   Length,
   Matches,
   MaxLength,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -65,7 +66,8 @@ export class LoginDto {
 
   @ApiPropertyOptional({
     enum: LOGIN_AS,
-    description: 'Mobile app: account type chosen on the login screen. Mismatch -> 403 WRONG_ACCOUNT_TYPE (no session).',
+    description:
+      'Mobile app: account type chosen on the login screen. Mismatch -> 403 WRONG_ACCOUNT_TYPE (no session).',
   })
   @IsOptional()
   @IsIn(LOGIN_AS)
@@ -165,11 +167,31 @@ export class ForgotPasswordDto {
   identifier: string;
 }
 
+/** Do tarike: (1) email par aaya 6-digit code + identifier, ya (2) purana lamba token */
 export class ResetPasswordDto {
-  @ApiProperty({ description: 'forgot-password se mila token' })
+  @ApiPropertyOptional({ description: 'forgot-password ka lamba token (purana tarika)' })
+  @ValidateIf((o: ResetPasswordDto) => !o.code)
   @IsString()
   @Length(20, 1000)
-  token: string;
+  token?: string;
+
+  @ApiPropertyOptional({ example: '482913', description: 'Email par aaya 6-digit code' })
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
+  code?: string;
+
+  @ApiPropertyOptional({ example: 'syntax-world' })
+  @ValidateIf((o: ResetPasswordDto) => !!o.code)
+  @IsString()
+  @Length(2, 60)
+  @Matches(SLUG)
+  instituteSlug?: string;
+
+  @ApiPropertyOptional({ description: 'Wahi email / mobile jo forgot-password mein diya' })
+  @ValidateIf((o: ResetPasswordDto) => !!o.code)
+  @IsString()
+  @Length(3, 254)
+  identifier?: string;
 
   @ApiProperty({ description: 'Kam se kam 10 characters, letter + number' })
   @IsString()

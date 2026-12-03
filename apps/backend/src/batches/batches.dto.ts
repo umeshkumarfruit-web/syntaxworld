@@ -48,11 +48,15 @@ export class CreateBatchDto {
   @IsUUID()
   branchId: string;
 
-  @ApiProperty({ example: 'JEE-M1', description: 'Branch mein unique' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() : value))
+  @ApiPropertyOptional({
+    example: 'JEE-01',
+    description: 'Optional. Khali = auto: pehle course ka code + branch mein agla number (JEE-01, JEE-02)',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toUpperCase() || undefined : value))
+  @IsOptional()
   @IsString()
   @Matches(/^[A-Z0-9-]{2,20}$/)
-  code: string;
+  code?: string;
 
   @ApiProperty({ example: 'JEE Morning Batch' })
   @IsString()

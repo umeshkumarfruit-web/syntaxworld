@@ -17,6 +17,7 @@ import type {
   DuesQueryDto,
   FeeAccountListQueryDto,
   RescheduleInstallmentDto,
+  RestructureScheduleDto,
 } from './fees.dto';
 import {
   addDays,
@@ -98,7 +99,7 @@ const ACCOUNT_LIST_SELECT = {
       id: true,
       status: true,
       batch: { select: { id: true, code: true, name: true } },
-      student: { select: { userId: true, studentCode: true, fullName: true } },
+      student: { select: { userId: true, studentCode: true, fullName: true, photoFileId: true } },
     },
   },
   installments: {
@@ -123,6 +124,7 @@ function accountSummaryView(a: AccountListRow, t: Date) {
       id: a.enrollment.student.userId,
       studentCode: a.enrollment.student.studentCode,
       fullName: a.enrollment.student.fullName,
+      photoFileId: a.enrollment.student.photoFileId,
     },
     grossAmount: fmt(a.grossAmount),
     discountAmount: fmt(a.discountAmount),
@@ -464,12 +466,12 @@ export class FeeAccountsService {
     });
     if (status === 'approved') await this.applyApprovedAmount(tx, accountId, amount);
     else {
-      await this.notify.notifyRoles(tx, {
+      await this.notify.send(tx, {
+        template: 'discount.approval_pending',
+        vars: { amount: fmt(amount) },
         instituteId: ctx.instituteId,
-        roles: ['super_admin'],
-        category: 'fees',
-        title: 'Discount approval pending',
-        body: `Discount ${fmt(amount)} needs your approval`,
+        branchId: acc.branchId,
+        to: { roles: ['super_admin'] },
         data: { discountId: d.id, feeAccountId: accountId },
         excludeUserId: ctx.userId,
       });
@@ -559,7 +561,9 @@ export class FeeAccountsService {
               balanceAmount: true,
               enrollment: {
                 select: {
-                  student: { select: { userId: true, studentCode: true, fullName: true } },
+                  student: {
+                    select: { userId: true, studentCode: true, fullName: true, photoFileId: true },
+                  },
                 },
               },
             },
@@ -592,6 +596,7 @@ export class FeeAccountsService {
           id: d.feeAccount.enrollment.student.userId,
           studentCode: d.feeAccount.enrollment.student.studentCode,
           fullName: d.feeAccount.enrollment.student.fullName,
+          photoFileId: d.feeAccount.enrollment.student.photoFileId,
         },
       })),
       total,
@@ -737,6 +742,111 @@ export class FeeAccountsService {
       );
     });
     return this.get(ctx, i.feeAccountId);
+  }
+
+  /**
+   * Ek student ke liye bachi hui EMI badlo: kitni EMI, kitna amount, kab.
+   * Jama paisa nahi chhuta: poori bhari EMI waisi; aadhi bhari EMI ko jitna jama hai utne par band
+   * karke uska baaki naye schedule mein. Naye schedule ka jod = bacha hua balance.
+   */
+  async restructure(
+    ctx: AccessContext,
+    accountId: string,
+    dto: RestructureScheduleDto,
+    requestId?: string,
+  ) {
+    await this.getScopedRow(ctx, accountId, true);
+    const items = dto.installments.map((x) => ({
+      dueDate: parseYmd(x.dueDate),
+      amount: money(x.amount),
+    }));
+    for (let k = 1; k < items.length; k++) {
+      if (items[k].dueDate < items[k - 1].dueDate) {
+        throw ApiError.unprocessable('INVALID_INSTALLMENTS', 'Due dates must be in order', [
+          { field: 'installments', issue: 'order', index: k },
+        ]);
+      }
+    }
+    const t = today();
+    if (items[0].dueDate < t) {
+      throw ApiError.unprocessable('RESCHEDULE_BACKWARD', `Due dates cannot be before ${ymd(t)}`, [
+        { field: 'installments', issue: 'min', limit: ymd(t) },
+      ]);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const acc = await this.lockAccount(tx, accountId);
+      if (acc.status !== 'open') {
+        throw ApiError.unprocessable('FEE_ACCOUNT_CLOSED', `Fee account is ${acc.status}`);
+      }
+      const all = await tx.feeInstallment.findMany({
+        where: { feeAccountId: accountId },
+        select: { ...INSTALLMENT_SELECT, _count: { select: { allocations: true } } },
+        orderBy: { seq: 'asc' },
+      });
+      const open = all.filter((i) => ['pending', 'partial', 'overdue'].includes(i.status));
+      const remaining = open.reduce((s, i) => s.add(i.amountDue.sub(i.amountPaid)), ZERO);
+      if (remaining.lte(0)) {
+        throw ApiError.unprocessable('NOTHING_DUE', 'No pending fee left to reschedule');
+      }
+      const sum = items.reduce((s, i) => s.add(i.amount), ZERO);
+      if (!sum.eq(remaining)) {
+        throw ApiError.unprocessable(
+          'INSTALLMENT_TOTAL_MISMATCH',
+          `New EMIs add up to ${fmt(sum)} but the pending fee is ${fmt(remaining)}`,
+          [{ field: 'installments', issue: 'sum', expected: fmt(remaining), got: fmt(sum) }],
+        );
+      }
+      // Aadhi bhari / payment wali EMI: jitna jama utne par band. Baaki khaali EMI hata do.
+      const keepIds: string[] = [];
+      for (const i of open) {
+        if (i.amountPaid.gt(0) || i._count.allocations > 0) {
+          keepIds.push(i.id);
+          await tx.feeInstallment.update({
+            where: { id: i.id },
+            data: { amountDue: i.amountPaid, status: i.amountPaid.gt(0) ? 'paid' : 'waived' },
+          });
+        }
+      }
+      await tx.feeInstallment.deleteMany({
+        where: { id: { in: open.filter((i) => !keepIds.includes(i.id)).map((i) => i.id) } },
+      });
+      const lastSeq = Math.max(
+        0,
+        ...all.filter((i) => !open.includes(i) || keepIds.includes(i.id)).map((i) => i.seq),
+      );
+      await tx.feeInstallment.createMany({
+        data: items.map((x, k) => ({
+          feeAccountId: accountId,
+          seq: lastSeq + k + 1,
+          dueDate: x.dueDate,
+          amountDue: x.amount,
+          status: 'pending' as const,
+        })),
+      });
+      await this.audit.log(
+        {
+          action: 'fee_schedule.restructured',
+          entityType: 'student_fee_account',
+          entityId: accountId,
+          instituteId: ctx.instituteId,
+          branchId: acc.branchId,
+          actorUserId: ctx.userId,
+          before: open.map((i) => ({
+            seq: i.seq,
+            dueDate: ymd(i.dueDate),
+            amountDue: fmt(i.amountDue),
+            amountPaid: fmt(i.amountPaid),
+          })),
+          after: {
+            reason: dto.reason,
+            installments: items.map((x) => ({ dueDate: ymd(x.dueDate), amount: fmt(x.amount) })),
+          },
+          requestId,
+        },
+        tx,
+      );
+    });
+    return this.get(ctx, accountId);
   }
 
   // ------------------------------------------------------------------- reads

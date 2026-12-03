@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { Alert, Button, Card, Input, Money, PageTitle, Pager, Select, StatusChip, Table, Td } from '@/components/ui';
+import { StudentCell } from '@/components/student-photo';
 import { api, type Paged, qs } from '@/lib/api';
 import { date } from '@/lib/format';
 import type { FeeAccount } from '@/lib/types';
@@ -65,10 +66,12 @@ function FeesList() {
           {list.data?.data.map((a) => (
             <tr key={a.id}>
               <Td>
-                <Link href={`/fees/${a.id}`} className="font-medium text-indigo">
-                  {a.student.fullName}
-                </Link>
-                <div className="font-mono text-xs text-muted">{a.student.studentCode}</div>
+                <StudentCell
+                  name={a.student.fullName}
+                  code={a.student.studentCode}
+                  photoFileId={a.student.photoFileId}
+                  href={`/fees/${a.id}`}
+                />
               </Td>
               <Td>{a.batch?.code}</Td>
               <Td>

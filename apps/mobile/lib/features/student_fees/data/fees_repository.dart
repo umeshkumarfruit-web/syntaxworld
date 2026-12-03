@@ -66,6 +66,7 @@ class FeesRepository {
 
 final feesRepositoryProvider = Provider<FeesRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh repository and data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return FeesRepository(ref.watch(apiClientProvider));
 });
 

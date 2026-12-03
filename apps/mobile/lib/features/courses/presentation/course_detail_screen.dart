@@ -107,7 +107,7 @@ class _Body extends ConsumerWidget {
                         leading: CircleAvatar(
                           radius: 13,
                           backgroundColor: SwColors.indigo.withValues(alpha: 0.12),
-                          child: Text('${i + 1}', style: const TextStyle(fontSize: 12, color: SwColors.indigo)),
+                          child: Text('${i + 1}', style: TextStyle(fontSize: 12, color: SwColors.indigo)),
                         ),
                         title: Text(m.title),
                       ),
@@ -345,9 +345,7 @@ class _BatchTileState extends ConsumerState<_BatchTile> {
                 Expanded(child: MoneyText(online.price, size: 18, weight: FontWeight.w700)),
                 FilledButton.icon(
                   onPressed: _busy ? null : _buy,
-                  icon: _busy
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.shopping_cart_checkout, size: 18),
+                  icon: _busy ? const AppLoader.small(size: 16) : const Icon(Icons.shopping_cart_checkout, size: 18),
                   label: const Text('Buy now'),
                 ),
               ],

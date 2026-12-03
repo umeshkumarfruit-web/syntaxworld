@@ -11,6 +11,8 @@ import '../data/trainer_repository.dart';
 import '../domain/trainer_models.dart';
 import 'my_day_card.dart';
 import 'staff_avatar.dart';
+import '../../../app/theme/brand.dart';
+import '../../onboarding/presentation/splash_screen.dart';
 
 Future<void> refreshTrainerDashboard(WidgetRef ref) async {
   ref
@@ -38,6 +40,16 @@ class TrainerDashboardScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const Row(
+                children: [
+                  BrandMark(size: 34),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: BrandName(style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
               Row(
                 children: [
                   if (p != null) StaffAvatar(profile: p, radius: 24) else const CircleAvatar(radius: 24),
@@ -185,7 +197,7 @@ class _SummaryBody extends ConsumerWidget {
               child: PaddedCard(
                 child: Row(
                   children: [
-                    const Icon(Icons.campaign_outlined, color: SwColors.indigo),
+                    Icon(Icons.campaign_outlined, color: SwColors.indigo),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(

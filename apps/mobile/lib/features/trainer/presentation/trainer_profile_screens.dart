@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/theme_mode.dart';
 import '../../../app/config.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
@@ -13,6 +14,7 @@ import '../../auth/presentation/auth_controller.dart';
 import '../data/trainer_repository.dart';
 import '../domain/trainer_models.dart';
 import 'staff_avatar.dart';
+import '../../../app/theme/brand.dart';
 
 /// Learning tab. LMS APIs (materials, tests, assignments) are Phase 8: shown as "Coming soon",
 /// never with sample content. The trainer's assigned courses are real data.
@@ -111,6 +113,7 @@ class TrainerProfileScreen extends ConsumerWidget {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => context.push('/t/timetable'),
                   ),
+                  const AppearanceTile(),
                   ListTile(
                     leading: const Icon(Icons.lock_reset),
                     title: const Text(S.changePassword),
@@ -282,7 +285,7 @@ class TrainerHelpScreen extends ConsumerWidget {
           PaddedCard(
             child: Row(
               children: [
-                const Icon(Icons.apartment_outlined, color: SwColors.indigo),
+                Icon(Icons.apartment_outlined, color: SwColors.indigo),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -319,7 +322,11 @@ class TrainerHelpScreen extends ConsumerWidget {
             ),
           ),
           const SectionHeader(S.about),
-          PaddedCard(child: Column(children: [const InfoRow('App', S.appName), const InfoRow('Version', appVersion)])),
+          PaddedCard(
+            child: Column(
+              children: [InfoRow('App', ref.watch(brandProvider).name), const InfoRow('Version', appVersion)],
+            ),
+          ),
         ],
       ),
     );

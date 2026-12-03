@@ -3,6 +3,8 @@ import { config } from 'dotenv';
 
 process.env.NODE_ENV = 'test';
 config({ path: '.env.test', quiet: true, override: true });
+// Ek baar kisi aur storage driver se poore tests: TEST_STORAGE_DRIVER=db npm run test:e2e
+if (process.env.TEST_STORAGE_DRIVER) process.env.STORAGE_DRIVER = process.env.TEST_STORAGE_DRIVER;
 
 const url = process.env.DATABASE_URL ?? '';
 const dbName = url.split('/').pop()?.split('?')[0] ?? '';

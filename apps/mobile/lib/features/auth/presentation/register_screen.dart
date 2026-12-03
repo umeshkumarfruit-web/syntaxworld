@@ -98,7 +98,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final branches = ref.watch(_branchesProvider);
     return AuthScaffold(
       title: 'Create your account',
-      subtitle: 'Your Student ID is issued by Syntax World after you register',
+      subtitle: 'Your Student ID is issued by your institute after you register',
       back: true,
       child: Form(
         key: _form,
@@ -150,7 +150,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
             const _Label('Branch'),
             branches.when(
-              loading: () => const LinearProgressIndicator(),
+              loading: () => const GradientProgressBar(),
               error: (e, _) => Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -1,19 +1,23 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
 import '../../../core/utils/dates.dart';
+import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/attendance_repository.dart';
 import '../domain/attendance.dart';
+import 'check_in_card.dart';
 
 Color statusColor(String s) => switch (s) {
-  'present' => SwColors.success,
-  'late' => SwColors.warning,
-  'absent' => SwColors.danger,
-  'excused' => SwColors.indigo,
+  'present' => AppColors.green,
+  'late' => AppColors.gold,
+  'absent' => AppColors.danger,
+  'excused' => SwColors.info,
   _ => SwColors.muted,
 };
 
@@ -29,75 +33,103 @@ class AttendanceScreen extends ConsumerWidget {
     final now = DateTime.now();
     final isCurrent = month.year == now.year && month.month == now.month;
     void go(int delta) => ref.read(attendanceMonthProvider.notifier).set(DateTime(month.year, month.month + delta));
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Attendance'),
-        actions: [
-          IconButton(
-            tooltip: 'My correction requests',
-            icon: const Icon(Icons.history_edu_outlined),
-            onPressed: () => _showCorrections(context),
-          ),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(correctionsProvider);
-          return ref.refresh(myAttendanceProvider.future);
-        },
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            AsyncView(
-              value: att,
-              onRetry: () => ref.invalidate(myAttendanceProvider),
-              data: (a) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Summary(a),
-                  if (a.byBatch.length > 1) ...[
-                    const SectionHeader('By batch'),
-                    for (final b in a.byBatch)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: PaddedCard(
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(b.batch.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                              ),
-                              Text('${b.counts.present + b.counts.late}/${b.counts.total} · ${pctLabel(b.counts.pct)}'),
-                            ],
-                          ),
+    return GlassPage(
+      subtitle: 'Track your presence',
+      title: 'Attendance',
+      glow: const Color(0xFF5B4CFF),
+      glow2: AppColors.green,
+      glow2Opacity: 0.14,
+      onRefresh: () async {
+        ref.invalidate(correctionsProvider);
+        ref.invalidate(todayCheckInProvider);
+        final _ = await ref.refresh(myAttendanceProvider.future);
+      },
+      actions: [
+        GlassIconButton(
+          icon: Icons.history_edu_outlined,
+          tooltip: 'My correction requests',
+          onTap: () => _showCorrections(context),
+        ),
+      ],
+      children: [
+        const TodayCheckInSection(),
+        AsyncView(
+          value: att,
+          onRetry: () => ref.invalidate(myAttendanceProvider),
+          loading: const SkeletonList(count: 3, height: 120),
+          data: (a) {
+            final sections = <Widget>[
+              _Stats(a),
+              _Summary(a),
+              if (a.byBatch.length > 1)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const GlassSectionHeader('By batch'),
+                    for (final (i, b) in a.byBatch.indexed) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      PaddedCard(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(b.batch.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            ),
+                            Text(
+                              '${b.counts.present + b.counts.late}/${b.counts.total}',
+                              style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
+                            ),
+                            const SizedBox(width: 10),
+                            GlassPill(pctLabel(b.counts.pct)),
+                          ],
                         ),
-                      ),
-                  ],
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous month',
-                        onPressed: () => go(-1),
-                        icon: const Icon(Icons.chevron_left),
-                      ),
-                      Expanded(
-                        child: Text(
-                          DateFormat('MMMM yyyy').format(month),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next month',
-                        onPressed: isCurrent ? null : () => go(1),
-                        icon: const Icon(Icons.chevron_right),
                       ),
                     ],
-                  ),
-                  _Calendar(month: month, data: a),
-                  const SizedBox(height: 8),
-                  const _Legend(),
-                  SectionHeader('Class history · ${DateFormat('MMM').format(month)}'),
+                  ],
+                ),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: glassDecoration(radius: AppRadius.hero),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        _MonthButton(icon: Icons.chevron_left_rounded, tooltip: 'Previous month', onTap: () => go(-1)),
+                        Expanded(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 250),
+                            transitionBuilder: (c, an) => FadeTransition(
+                              opacity: an,
+                              child: SlideTransition(
+                                position: Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(an),
+                                child: c,
+                              ),
+                            ),
+                            child: Text(
+                              DateFormat('MMMM yyyy').format(month),
+                              key: ValueKey(month),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                        _MonthButton(
+                          icon: Icons.chevron_right_rounded,
+                          tooltip: 'Next month',
+                          onTap: isCurrent ? null : () => go(1),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    _Calendar(key: ValueKey(month), month: month, data: a),
+                    const SizedBox(height: 14),
+                    const _Legend(),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  GlassSectionHeader('Class history · ${DateFormat('MMM').format(month)}'),
                   if (a.records.isEmpty)
                     const EmptyState(
                       message: 'No attendance recorded this month',
@@ -105,16 +137,22 @@ class AttendanceScreen extends ConsumerWidget {
                       icon: Icons.event_busy_outlined,
                     )
                   else
-                    for (final r in a.records) ...[
+                    for (final (i, r) in a.records.indexed) ...[
+                      if (i > 0) const SizedBox(height: 10),
                       _RecordTile(r, windowDays: a.correctionWindowDays),
-                      const SizedBox(height: 8),
                     ],
                 ],
               ),
-            ),
-          ],
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, w) in sections.indexed) ...[if (i > 0) const SizedBox(height: 18), w.fadeUp(i)],
+              ],
+            );
+          },
         ),
-      ),
+      ],
     );
   }
 
@@ -124,6 +162,76 @@ class AttendanceScreen extends ConsumerWidget {
       showDragHandle: true,
       isScrollControlled: true,
       builder: (_) => const _CorrectionsSheet(),
+    );
+  }
+}
+
+class _MonthButton extends StatelessWidget {
+  const _MonthButton({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: PressScale(
+      onTap: onTap,
+      label: tooltip,
+      scale: 0.9,
+      child: Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(color: const Color(0x0FFFFFFF), borderRadius: BorderRadius.circular(14)),
+        child: Icon(icon, color: onTap == null ? AppColors.navInactive.withValues(alpha: 0.4) : AppColors.text),
+      ),
+    ),
+  );
+}
+
+/// Four count tiles: Present / Late / Absent / Excused (numbers count up)
+class _Stats extends StatelessWidget {
+  const _Stats(this.a);
+
+  final MyAttendance a;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = a.overall;
+    final items = [
+      ('Present', o.present, 'present'),
+      ('Late', o.late, 'late'),
+      ('Absent', o.absent, 'absent'),
+      ('Excused', o.excused, 'excused'),
+    ];
+    return Row(
+      children: [
+        for (final (i, (label, n, key)) in items.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+              decoration: glassDecoration(radius: 18),
+              child: Column(
+                children: [
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: n.toDouble()),
+                    duration: const Duration(milliseconds: 900),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, _) => Text(
+                      '${v.round()}',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: statusColor(key)),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(label, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -138,70 +246,79 @@ class _Summary extends StatelessWidget {
     final o = a.overall;
     if (!o.started) {
       return const HeroCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Icon(Icons.event_note_outlined, color: SwColors.goldDark, size: 30),
-            SizedBox(height: 10),
-            Text('Attendance has not started yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            SizedBox(height: 4),
-            Text(
-              'Your percentage will appear after your first class is marked.',
-              style: TextStyle(color: Colors.white70),
+            Icon(Icons.event_note_outlined, color: AppColors.goldSoft, size: 32),
+            SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Attendance has not started yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                  SizedBox(height: 4),
+                  Text(
+                    'Your percentage will appear after your first class is marked.',
+                    style: TextStyle(color: AppColors.lavender, fontSize: 12.5, height: 1.4),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       );
     }
-    Widget stat(String label, int v, Color c) => Expanded(
-      child: Column(
-        children: [
-          Text(
-            '$v',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: c),
-          ),
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        ],
-      ),
-    );
+    final pct = (o.pct ?? 0) / 100;
     return HeroCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          const Text('Overall attendance', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(pctLabel(o.pct), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
-              const SizedBox(width: 8),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text('of ${o.total} classes', style: const TextStyle(color: Colors.white70)),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: pct.clamp(0, 1)),
+            duration: const Duration(milliseconds: 1400),
+            curve: Curves.easeOutCubic,
+            builder: (_, v, _) => SizedBox(
+              width: 86,
+              height: 86,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox.expand(
+                    child: CircularProgressIndicator(
+                      value: v,
+                      strokeWidth: 8,
+                      strokeCap: StrokeCap.round,
+                      color: AppColors.goldSoft,
+                      backgroundColor: const Color(0x24FFFFFF),
+                    ),
+                  ),
+                  Text('${(v * 100).round()}%', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(99),
-            child: LinearProgressIndicator(
-              value: (o.pct ?? 0) / 100,
-              minHeight: 8,
-              color: SwColors.goldDark,
-              backgroundColor: Colors.white12,
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              stat('Present', o.present, const Color(0xFF6EE7B7)),
-              stat('Late', o.late, const Color(0xFFFCD34D)),
-              stat('Absent', o.absent, const Color(0xFFFDA4AF)),
-              stat('Excused', o.excused, const Color(0xFFC7D2FE)),
-            ],
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'OVERALL ATTENDANCE',
+                  style: TextStyle(
+                    fontSize: 11,
+                    letterSpacing: 1.2,
+                    color: AppColors.lavender,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${o.present + o.late} of ${o.total} classes attended',
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 4),
+                const Text('Late counts as attended.', style: TextStyle(color: AppColors.lavender, fontSize: 11.5)),
+              ],
+            ),
           ),
-          const SizedBox(height: 6),
-          const Text('Late counts as attended.', style: TextStyle(color: Colors.white54, fontSize: 11)),
         ],
       ),
     );
@@ -209,7 +326,7 @@ class _Summary extends StatelessWidget {
 }
 
 class _Calendar extends StatelessWidget {
-  const _Calendar({required this.month, required this.data});
+  const _Calendar({super.key, required this.month, required this.data});
 
   final DateTime month;
   final MyAttendance data;
@@ -221,69 +338,80 @@ class _Calendar extends StatelessWidget {
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final lead = first.weekday - 1; // Monday first
     final today = Dates.ymd(DateTime.now());
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    return PaddedCard(
-      padding: const EdgeInsets.all(10),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
-                Expanded(
-                  child: Center(
-                    child: Text(d, style: TextStyle(color: muted, fontSize: 12)),
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+              Expanded(
+                child: Center(
+                  child: Text(
+                    d,
+                    style: const TextStyle(color: AppColors.navInactive, fontSize: 11, fontWeight: FontWeight.w700),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          GridView.count(
-            padding: EdgeInsets.zero,
-            crossAxisCount: 7,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            children: [
-              for (var i = 0; i < lead; i++) const SizedBox.shrink(),
-              for (var d = 1; d <= daysInMonth; d++)
-                Builder(
-                  builder: (_) {
-                    final key = Dates.ymd(DateTime(month.year, month.month, d));
-                    final recs = byDate[key];
-                    // worst status of the day decides the colour
-                    final status = recs == null
-                        ? null
-                        : (recs.any((r) => r.status == 'absent')
-                              ? 'absent'
-                              : recs.any((r) => r.status == 'late')
-                              ? 'late'
-                              : recs.first.status);
-                    final c = status == null ? null : statusColor(status);
-                    return Semantics(
-                      label: '$key ${status ?? 'no class recorded'}',
-                      child: Container(
-                        margin: const EdgeInsets.all(3),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: c?.withValues(alpha: 0.16),
-                          shape: BoxShape.circle,
-                          border: key == today ? Border.all(color: SwColors.indigo, width: 1.5) : null,
-                        ),
-                        child: Text(
-                          '$d',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: c == null ? FontWeight.normal : FontWeight.w700,
-                            color: c ?? muted,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-            ],
-          ),
-        ],
-      ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        GridView.count(
+          padding: EdgeInsets.zero,
+          crossAxisCount: 7,
+          shrinkWrap: true,
+          mainAxisSpacing: 4,
+          crossAxisSpacing: 4,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            for (var i = 0; i < lead; i++) const SizedBox.shrink(),
+            for (var d = 1; d <= daysInMonth; d++)
+              Builder(
+                builder: (_) {
+                  final day = DateTime(month.year, month.month, d);
+                  final key = Dates.ymd(day);
+                  final recs = byDate[key];
+                  // worst status of the day decides the colour
+                  final status = recs == null
+                      ? null
+                      : (recs.any((r) => r.status == 'absent')
+                            ? 'absent'
+                            : recs.any((r) => r.status == 'late')
+                            ? 'late'
+                            : recs.first.status);
+                  final c = status == null ? null : statusColor(status);
+                  final isToday = key == today;
+                  final future = day.isAfter(DateTime.now());
+                  return Semantics(
+                    label: '$key ${status ?? 'no class recorded'}',
+                    child:
+                        Container(
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: c?.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(13),
+                                border: isToday
+                                    ? Border.all(color: AppColors.gold, width: 1.5)
+                                    : c == null
+                                    ? null
+                                    : Border.all(color: c.withValues(alpha: 0.35)),
+                              ),
+                              child: Text(
+                                '$d',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: c != null || isToday ? FontWeight.w800 : FontWeight.w500,
+                                  color: c ?? (future ? const Color(0xFF7C86AA) : const Color(0xFFD7DBF0)),
+                                ),
+                              ),
+                            )
+                            .animate(delay: staggerDelay(d * 15))
+                            .fadeIn(duration: 300.ms)
+                            .scaleXY(begin: 0.6, end: 1, duration: 400.ms, curve: Curves.easeOutBack),
+                  );
+                },
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -293,22 +421,20 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 14,
-      runSpacing: 6,
-      alignment: WrapAlignment.center,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         for (final s in const ['present', 'late', 'absent', 'excused'])
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 10,
-                height: 10,
+                width: 8,
+                height: 8,
                 decoration: BoxDecoration(color: statusColor(s), shape: BoxShape.circle),
               ),
-              const SizedBox(width: 4),
-              Text(s[0].toUpperCase() + s.substring(1), style: const TextStyle(fontSize: 12)),
+              const SizedBox(width: 5),
+              Text(s[0].toUpperCase() + s.substring(1), style: const TextStyle(fontSize: 11, color: AppColors.muted)),
             ],
           ),
       ],
@@ -331,9 +457,17 @@ class _RecordTile extends ConsumerWidget {
       child: Row(
         children: [
           Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: statusColor(r.status), shape: BoxShape.circle),
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: statusColor(r.status).withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Text(
+              Dates.parseDay(r.date).day.toString(),
+              style: TextStyle(fontWeight: FontWeight.w800, color: statusColor(r.status)),
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -344,10 +478,7 @@ class _RecordTile extends ConsumerWidget {
                   '${Dates.weekday(Dates.parseDay(r.date))} · ${Dates.hm(r.startsAt)}',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                Text(
-                  r.batch.name,
-                  style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
+                Text(r.batch.name, style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
                 if (r.pendingCorrection != null)
                   Text(
                     'Correction to "${r.pendingCorrection}" requested',

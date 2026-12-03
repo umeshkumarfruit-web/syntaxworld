@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AccessContext } from '../access/access-context';
 import { branchIdsWhere } from '../access/scope';
+import { ActionOtpService, type OtpSent } from '../action-otp/action-otp.service';
 import { AuditService } from '../audit/audit.service';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
@@ -17,6 +18,9 @@ const BRANCH_SELECT = {
   latitude: true,
   longitude: true,
   geofenceRadiusM: true,
+  brandName: true,
+  logoFileId: true,
+  brandColor: true,
   isActive: true,
   createdAt: true,
   updatedAt: true,
@@ -47,6 +51,7 @@ export class BranchesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly otp: ActionOtpService,
   ) {}
 
   /** Scope wala WHERE: apna institute + (SA: saari | baaki: sirf apni branches) + deleted nahi */
@@ -90,7 +95,21 @@ export class BranchesService {
     return view(b);
   }
 
+  /** Logo: apne institute ki image file honi chahiye */
+  private async assertLogo(ctx: AccessContext, fileId: string | null | undefined) {
+    if (!fileId) return;
+    const f = await this.prisma.file.findFirst({
+      where: { id: fileId, instituteId: ctx.instituteId, deletedAt: null },
+      select: { mimeType: true },
+    });
+    if (!f) throw ApiError.unprocessable('LOGO_NOT_FOUND', 'Logo file not found');
+    if (!f.mimeType.startsWith('image/')) {
+      throw ApiError.unprocessable('LOGO_NOT_IMAGE', 'Logo must be an image (PNG, JPG or WebP)');
+    }
+  }
+
   async create(ctx: AccessContext, dto: CreateBranchDto, requestId?: string) {
+    await this.assertLogo(ctx, dto.logoFileId);
     try {
       const b = await this.prisma.$transaction(async (tx) => {
         const created = await tx.branch.create({
@@ -123,6 +142,7 @@ export class BranchesService {
 
   async update(ctx: AccessContext, id: string, dto: UpdateBranchDto, requestId?: string) {
     const before = await this.get(ctx, id);
+    await this.assertLogo(ctx, dto.logoFileId);
     try {
       const b = await this.prisma.$transaction(async (tx) => {
         const updated = await tx.branch.update({
@@ -156,7 +176,8 @@ export class BranchesService {
   }
 
   /** Soft delete. Chalte batch ya pending fees ho toh 409 (docs/07). */
-  async remove(ctx: AccessContext, id: string, requestId?: string): Promise<void> {
+  /** Active batch / pending dues wali branch delete nahi hoti (409) */
+  private async assertDeletable(ctx: AccessContext, id: string) {
     const b = await this.get(ctx, id);
     const [liveBatches, openFees] = await this.prisma.$transaction([
       this.prisma.batch.count({
@@ -182,7 +203,25 @@ export class BranchesService {
         `Branch has ${liveBatches} active batch(es) and ${openFees} fee account(s) with pending dues`,
       );
     }
+    return b;
+  }
+
+  /** Delete se pehle Super Admin ke WhatsApp par OTP (sirf tab jab branch delete ho sakti ho) */
+  async requestDeleteOtp(ctx: AccessContext, id: string, requestId?: string): Promise<OtpSent> {
+    await this.assertDeletable(ctx, id);
+    return this.otp.request(ctx, 'branch.delete', id, requestId);
+  }
+
+  async remove(
+    ctx: AccessContext,
+    id: string,
+    otp: string | undefined,
+    requestId?: string,
+  ): Promise<void> {
+    const b = await this.assertDeletable(ctx, id);
+    const otpId = await this.otp.verify(ctx, 'branch.delete', id, otp);
     await this.prisma.$transaction(async (tx) => {
+      await this.otp.markUsed(otpId, tx);
       await tx.branch.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
       await this.audit.log(
         {
@@ -193,6 +232,7 @@ export class BranchesService {
           branchId: id,
           actorUserId: ctx.userId,
           before: { code: b.code, name: b.name },
+          after: { deleted: true, verifiedBy: 'whatsapp_otp' },
           requestId,
         },
         tx,

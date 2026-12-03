@@ -185,11 +185,7 @@ class _SessionHistoryListState extends ConsumerState<SessionHistoryList> {
                 ),
               ),
             ),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+          if (_loading) const Padding(padding: EdgeInsets.all(16), child: PageLoader()),
           if (!_loading && (_last?.hasMore ?? false))
             Center(
               child: TextButton(onPressed: _load, child: const Text(S.loadMore)),
@@ -228,9 +224,17 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
   bool _done = false;
   String? _error;
 
+  /// Students who already checked in at the branch from the app: locked, the backend keeps them
+  Map<String, String> _self = const {};
+
   void _initFrom(List<RosterStudent> roster) {
     for (final s in roster) {
-      _status.putIfAbsent(s.id, () => 'present');
+      final own = _self[s.id];
+      if (own != null) {
+        _status[s.id] = own;
+      } else {
+        _status.putIfAbsent(s.id, () => 'present');
+      }
     }
   }
 
@@ -287,6 +291,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
   Widget build(BuildContext context) {
     final roster = ref.watch(rosterProvider(widget.batchId));
     final tb = ref.watch(trainerSummaryProvider).value?.batches.where((b) => b.batch.id == widget.batchId).firstOrNull;
+    _self = tb?.today.selfCheckIns ?? const {};
     return PopScope(
       canPop: _done || _status.isEmpty || _busy,
       onPopInvokedWithResult: (didPop, _) async {
@@ -332,7 +337,7 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                       TextButton(
                         onPressed: () => setState(() {
                           for (final s in list) {
-                            _status[s.id] = 'present';
+                            if (!_self.containsKey(s.id)) _status[s.id] = 'present';
                           }
                         }),
                         child: const Text(S.markAllPresent),
@@ -340,6 +345,14 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                     ],
                   ),
                 ),
+                if (_self.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Text(
+                      S.selfCheckInsNote,
+                      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  ),
                 Expanded(
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -358,23 +371,33 @@ class _MarkAttendanceScreenState extends ConsumerState<MarkAttendanceScreen> {
                               style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                             ),
                             const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: SegmentedButton<String>(
-                                key: Key('att-${s.id}'),
-                                showSelectedIcon: false,
-                                style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                                segments: [
-                                  for (final st in attendanceStatuses)
-                                    ButtonSegment(
-                                      value: st,
-                                      label: Text(statusLabel(st), style: const TextStyle(fontSize: 12)),
-                                    ),
+                            if (_self.containsKey(s.id))
+                              Row(
+                                children: [
+                                  const Icon(Icons.where_to_vote_outlined, size: 18, color: SwColors.success),
+                                  const SizedBox(width: 6),
+                                  const Expanded(child: Text(S.checkedInAtBranch, style: TextStyle(fontSize: 13))),
+                                  StatusChip(_self[s.id]!),
                                 ],
-                                selected: {_status[s.id] ?? 'present'},
-                                onSelectionChanged: (v) => setState(() => _status[s.id] = v.first),
+                              )
+                            else
+                              SizedBox(
+                                width: double.infinity,
+                                child: SegmentedButton<String>(
+                                  key: Key('att-${s.id}'),
+                                  showSelectedIcon: false,
+                                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                                  segments: [
+                                    for (final st in attendanceStatuses)
+                                      ButtonSegment(
+                                        value: st,
+                                        label: Text(statusLabel(st), style: const TextStyle(fontSize: 12)),
+                                      ),
+                                  ],
+                                  selected: {_status[s.id] ?? 'present'},
+                                  onSelectionChanged: (v) => setState(() => _status[s.id] = v.first),
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       );
@@ -475,7 +498,7 @@ class SessionDetailScreen extends ConsumerWidget {
                           ListTile(
                             dense: true,
                             title: Text(r.fullName),
-                            subtitle: Text(r.studentCode),
+                            subtitle: Text(r.selfCheckIn ? '${r.studentCode} · ${S.checkedInAtBranch}' : r.studentCode),
                             trailing: StatusChip(r.status),
                           ),
                       ],

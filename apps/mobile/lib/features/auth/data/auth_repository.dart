@@ -67,6 +67,7 @@ class AuthRepository {
       },
     );
     final d = r!['data'] as Json;
+    await _api.clearCache(); // naya user: pichle user ka data nahi
     await _api.tokens.save(d['accessToken'] as String, d['refreshToken'] as String);
     await _api.tokens.setLoginAs(loginAs.name);
   }
@@ -86,15 +87,35 @@ class AuthRepository {
     return (r!['data'] as Json)['studentCode'] as String?;
   }
 
-  /// Always the same answer from the server (does not reveal whether the account exists)
-  Future<void> forgotPassword(String instituteSlug, String identifier) => _api.postJson(
-    '/auth/forgot-password',
-    noAuth: true,
-    body: {'instituteSlug': instituteSlug, 'identifier': identifier.trim()},
-  );
+  /// Always the same answer from the server (does not reveal whether the account exists).
+  /// Returns false when the server cannot send reset codes (no SMS/email provider):
+  /// then the branch office resets the password.
+  Future<bool> forgotPassword(String instituteSlug, String identifier) async {
+    final r = await _api.postJson(
+      '/auth/forgot-password',
+      noAuth: true,
+      body: {'instituteSlug': instituteSlug, 'identifier': identifier.trim()},
+    );
+    final data = r?['data'];
+    return data is Map ? data['selfService'] != false : true;
+  }
 
-  Future<void> resetPassword(String token, String newPassword) =>
-      _api.postJson('/auth/reset-password', noAuth: true, body: {'token': token.trim(), 'newPassword': newPassword});
+  /// 6-digit code from the email + the same email / mobile used in step 1
+  Future<void> resetPassword({
+    required String instituteSlug,
+    required String identifier,
+    required String code,
+    required String newPassword,
+  }) => _api.postJson(
+    '/auth/reset-password',
+    noAuth: true,
+    body: {
+      'instituteSlug': instituteSlug,
+      'identifier': identifier.trim(),
+      'code': code.trim(),
+      'newPassword': newPassword,
+    },
+  );
 
   Future<Session?> restore() async {
     if (await _api.tokens.refreshToken == null) return null;
@@ -117,5 +138,6 @@ class AuthRepository {
       // Even if the server is unreachable, remove tokens from the phone
     }
     await _api.tokens.clear();
+    await _api.clearCache();
   }
 }

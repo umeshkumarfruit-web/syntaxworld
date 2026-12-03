@@ -26,6 +26,28 @@ class AttendanceRepository {
     );
   }
 
+  /// Today's classes with self check-in state
+  Future<List<TodayCheckIn>> today() async {
+    final d = await _api.getData<Json>('/me/attendance/today');
+    return [for (final c in (d['classes'] as List? ?? const [])) TodayCheckIn.fromJson(c as Json)];
+  }
+
+  /// Check in at the branch. The backend checks the location against the branch area and the
+  /// class time; it never trusts the app. Returns the status given (present / late).
+  Future<String> checkIn({required String batchId, required double lat, required double lng, double? accuracyM}) async {
+    final r = await _api.postJson(
+      '/me/attendance/check-in',
+      body: {
+        'batchId': batchId,
+        'lat': (lat * 1e6).round() / 1e6,
+        'lng': (lng * 1e6).round() / 1e6,
+        if (accuracyM != null) 'accuracyM': accuracyM.clamp(0, 100000).round(),
+        'clientTime': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+    return ((r?['data'] as Json?)?['status'] ?? 'present') as String;
+  }
+
   Future<List<CorrectionRequest>> corrections() async {
     final list = await _api.getData<List>('/me/attendance-corrections');
     return [for (final c in list) CorrectionRequest.fromJson(c as Json)];
@@ -41,6 +63,7 @@ class AttendanceRepository {
 
 final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh repository and data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return AttendanceRepository(ref.watch(apiClientProvider));
 });
 
@@ -55,4 +78,8 @@ final myAttendanceProvider = FutureProvider<MyAttendance>(
 
 final correctionsProvider = FutureProvider<List<CorrectionRequest>>(
   (ref) => ref.watch(attendanceRepositoryProvider).corrections(),
+);
+
+final todayCheckInProvider = FutureProvider<List<TodayCheckIn>>(
+  (ref) => ref.watch(attendanceRepositoryProvider).today(),
 );

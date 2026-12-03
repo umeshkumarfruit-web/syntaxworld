@@ -2,10 +2,11 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import type { AccessContext } from '../access/access-context';
 import { assertBranchInScope, branchIdsWhere } from '../access/scope';
+import { ActionOtpService, type OtpSent } from '../action-otp/action-otp.service';
 import { AuditService } from '../audit/audit.service';
-import { generatePassword, hashPassword } from '../auth/password';
+import { generatePassword, hashPassword, passwordProblems } from '../auth/password';
 import { AuthService, normalizePhone } from '../auth/auth.service';
-import { ROLE_KEYS } from '../access/permission-catalog';
+import { ASSIGNABLE_ROLE_KEYS } from '../access/permission-catalog';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
 import { PrismaService } from '../database/prisma.service';
@@ -55,6 +56,7 @@ export class StaffService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly auth: AuthService,
+    private readonly otp: ActionOtpService,
   ) {}
 
   private view(ctx: AccessContext, s: StaffRow) {
@@ -213,8 +215,15 @@ export class StaffService {
       where: { instituteId: null, key: dto.staffType },
     });
 
-    const temporaryPassword = generatePassword(14);
-    const passwordHash = await hashPassword(temporaryPassword);
+    // Admin ne password diya to wahi; warna ek baar dikhne wala temporary password
+    if (dto.password) {
+      const problems = passwordProblems(dto.password);
+      if (problems.length) {
+        throw ApiError.unprocessable('WEAK_PASSWORD', 'Password is too weak', problems);
+      }
+    }
+    const temporaryPassword = dto.password ? null : generatePassword(14);
+    const passwordHash = await hashPassword(dto.password ?? (temporaryPassword as string));
 
     for (let attempt = 0; attempt < 5; attempt++) {
       const employeeCode = `EMP-${new Date().getFullYear()}-${String(randomInt(100_000)).padStart(5, '0')}`;
@@ -362,6 +371,89 @@ export class StaffService {
     return this.get(ctx, id);
   }
 
+  /**
+   * Account delete (soft): login hamesha ke liye band, list se gayab, email/phone free (dobara use ho sake).
+   * History (fees, attendance, audit) bachi rehti hai. Sirf Super Admin (controller par roles.assign).
+   */
+  /** Admin account (Branch Admin / Super Admin) delete par Super Admin ke WhatsApp OTP zaroori */
+  private static needsOtp(roles: { key: string }[]) {
+    return roles.some((r) => r.key === 'branch_admin' || r.key === 'super_admin');
+  }
+
+  async requestDeleteOtp(ctx: AccessContext, id: string, requestId?: string): Promise<OtpSent> {
+    if (id === ctx.userId) throw forbidden('You cannot delete your own account');
+    const target = await this.get(ctx, id);
+    await this.assertCanManage(ctx, target);
+    if (!StaffService.needsOtp(target.roles)) {
+      throw ApiError.unprocessable('OTP_NOT_NEEDED', 'This account can be deleted without an OTP');
+    }
+    return this.otp.request(ctx, 'staff.delete', id, requestId);
+  }
+
+  async remove(ctx: AccessContext, id: string, reason?: string, requestId?: string, otp?: string) {
+    if (id === ctx.userId) throw forbidden('You cannot delete your own account');
+    const target = await this.get(ctx, id);
+    await this.assertCanManage(ctx, target);
+    const otpId = StaffService.needsOtp(target.roles)
+      ? await this.otp.verify(ctx, 'staff.delete', id, otp)
+      : null;
+    await this.prisma.$transaction(async (tx) => {
+      if (otpId) await this.otp.markUsed(otpId, tx);
+      if (target.roles.some((r) => r.key === 'super_admin')) {
+        const remaining = await tx.userRole.count({
+          where: {
+            instituteId: ctx.instituteId,
+            role: { key: 'super_admin' },
+            userId: { not: id },
+            user: { status: 'active', deletedAt: null },
+          },
+        });
+        if (remaining === 0) {
+          throw ApiError.conflict('LAST_SUPER_ADMIN', 'The last Super Admin cannot be deleted');
+        }
+      }
+      const now = new Date();
+      await tx.user.update({
+        where: { id },
+        data: { deletedAt: now, status: 'blocked', email: null, phone: null },
+      });
+      await tx.staffProfile.update({ where: { userId: id }, data: { deletedAt: now } });
+      await tx.userRole.deleteMany({ where: { userId: id } });
+      await tx.authSession.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      // Trainer ke chal rahe batch assignments aaj band
+      await tx.trainerAssignment.updateMany({
+        where: { trainerId: id, toDate: null },
+        data: { toDate: now },
+      });
+      await this.audit.log(
+        {
+          action: 'user.deleted',
+          entityType: 'user',
+          entityId: id,
+          instituteId: ctx.instituteId,
+          actorUserId: ctx.userId,
+          before: {
+            fullName: target.fullName,
+            employeeCode: target.employeeCode,
+            email: target.email,
+            phone: target.phone,
+            roles: target.roles.map((r) => ({ key: r.key, branchId: r.branchId })),
+          },
+          after: {
+            deleted: true,
+            reason: reason ?? null,
+            ...(otpId ? { verifiedBy: 'whatsapp_otp' } : {}),
+          },
+          requestId,
+        },
+        tx,
+      );
+    });
+  }
+
   /** Staff ko reset link bhejna (SA: koi bhi staff; BA: sirf apni branch ke trainers). Khud ke liye nahi. */
   async sendPasswordReset(ctx: AccessContext, id: string, requestId?: string) {
     if (id === ctx.userId) throw forbidden('Use change-password for your own account');
@@ -394,7 +486,7 @@ export class StaffService {
     const role = await this.prisma.role.findFirst({
       where: {
         id: dto.roleId,
-        OR: [{ instituteId: null, key: { in: [...ROLE_KEYS] } }, { instituteId: ctx.instituteId }],
+        OR: [{ instituteId: null, key: { in: [...ASSIGNABLE_ROLE_KEYS] } }, { instituteId: ctx.instituteId }],
       },
       select: { id: true, key: true },
     });

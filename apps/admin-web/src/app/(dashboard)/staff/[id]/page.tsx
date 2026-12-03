@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { ActivityList } from '@/components/activity-list';
-import { ConfirmDialog, Empty, Skeleton, Tabs, useToast } from '@/components/ui/overlay';
+import { OtpDeleteDialog } from '@/components/otp-delete-dialog';
+import { ConfirmDialog, Empty, Modal, Skeleton, Tabs, useToast } from '@/components/ui/overlay';
 import { Alert, Button, Card, Field, Input, PageTitle, Select, StatusChip, Table, Td } from '@/components/ui';
 import { api, type Paged, qs } from '@/lib/api';
 import { date, dateTime } from '@/lib/format';
@@ -44,15 +45,17 @@ const TYPE: Record<string, string> = {
 export default function StaffDetailPage() {
   const { id } = useParams<{ id: string }>();
   const me = useMe();
+  const router = useRouter();
   const toast = useToast();
   const [tab, setTab] = useState<'profile' | 'batches' | 'attendance' | 'permissions' | 'activity' | 'changes'>(
     'profile',
   );
-  const [confirm, setConfirm] = useState<null | 'block' | 'activate' | 'reset' | { removeRole: string; label: string }>(
-    null,
-  );
+  const [confirm, setConfirm] = useState<
+    null | 'block' | 'activate' | 'reset' | 'delete' | { removeRole: string; label: string }
+  >(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [edit, setEdit] = useState<{ fullName: string; phone: string } | null>(null);
   const [roleId, setRoleId] = useState('');
   const [roleBranch, setRoleBranch] = useState('');
   const s = useLoad(() => api<{ data: StaffMember }>(`/staff/${id}`).then((r) => r.data), [id]);
@@ -80,13 +83,15 @@ export default function StaffDetailPage() {
   if (s.error) return <Alert>{s.error}</Alert>;
   if (!s.data) return <Skeleton rows={6} />;
   const st = s.data;
+  // Admin account delete = Super Admin ke WhatsApp OTP ke saath
+  const isAdmin = st.roles.some((r) => r.key === 'branch_admin' || r.key === 'super_admin');
   const self = st.id === me.user.id;
   const perms = [
     ...new Set(st.roles.flatMap((r) => roles.data?.find((x) => x.key === r.key)?.permissions ?? [])),
   ].sort();
   const assignable = (roles.data ?? []).filter((r) => ['branch_admin', 'trainer', 'accountant'].includes(r.key));
 
-  async function run(fn: () => Promise<unknown>, ok: string) {
+  async function run(fn: () => Promise<unknown>, ok: string): Promise<boolean> {
     setBusy(true);
     try {
       await fn();
@@ -94,8 +99,10 @@ export default function StaffDetailPage() {
       setConfirm(null);
       setReason('');
       s.reload();
+      return true;
     } catch (e) {
       toast((e as Error).message, 'danger');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -114,7 +121,12 @@ export default function StaffDetailPage() {
       </div>
       {!self && (
         <div className="mb-6 flex flex-wrap gap-2">
-          {can(me, 'staff.block') &&
+          {can(me, 'staff.update') && (
+            <Button variant="ghost" onClick={() => setEdit({ fullName: st.fullName, phone: st.phone ?? '' })}>
+              Edit name
+            </Button>
+          )}
+          {can(me, 'roles.assign') &&
             (st.status === 'blocked' ? (
               <Button variant="ghost" onClick={() => setConfirm('activate')}>
                 Activate account
@@ -127,6 +139,11 @@ export default function StaffDetailPage() {
           {can(me, 'staff.update') && st.status === 'active' && (
             <Button variant="ghost" onClick={() => setConfirm('reset')}>
               Send password reset link
+            </Button>
+          )}
+          {can(me, 'roles.assign') && (
+            <Button variant="danger" onClick={() => setConfirm('delete')}>
+              Delete account
             </Button>
           )}
         </div>
@@ -354,6 +371,51 @@ export default function StaffDetailPage() {
           <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
         </Field>
       </ConfirmDialog>
+      {isAdmin ? (
+        <OtpDeleteDialog
+          open={confirm === 'delete'}
+          title="Delete admin account permanently?"
+          message={`${st.fullName} will be logged out everywhere and can never log in again. The account disappears from all lists and the email/phone can be used for a new account. Past records (fees, attendance, activity) are kept. This cannot be undone.`}
+          otpPath={`/staff/${st.id}/delete-otp`}
+          onClose={() => setConfirm(null)}
+          onDelete={async (otp) => {
+            await api(`/staff/${st.id}${qs({ reason: reason.trim() || undefined })}`, {
+              method: 'DELETE',
+              body: { otp },
+            });
+            toast('Account deleted');
+            router.replace('/staff');
+          }}
+        >
+          <Field label="Reason (saved in the audit log)">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+          </Field>
+        </OtpDeleteDialog>
+      ) : (
+        <ConfirmDialog
+          open={confirm === 'delete'}
+          title="Delete account permanently?"
+          message={`${st.fullName} will be logged out everywhere and can never log in again. The account disappears from all lists and the email/phone can be used for a new account. Past records (fees, attendance, activity) are kept. This cannot be undone.`}
+          danger
+          busy={busy}
+          onClose={() => setConfirm(null)}
+          onConfirm={async () => {
+            setBusy(true);
+            try {
+              await api(`/staff/${st.id}${qs({ reason: reason.trim() || undefined })}`, { method: 'DELETE' });
+              toast('Account deleted');
+              router.replace('/staff');
+            } catch (e) {
+              toast((e as Error).message, 'danger');
+              setBusy(false);
+            }
+          }}
+        >
+          <Field label="Reason (saved in the audit log)">
+            <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
+          </Field>
+        </ConfirmDialog>
+      )}
       <ConfirmDialog
         open={confirm === 'activate'}
         title="Activate account?"
@@ -407,6 +469,49 @@ export default function StaffDetailPage() {
             : undefined
         }
       />
+      <Modal open={!!edit} title="Edit details" onClose={() => setEdit(null)}>
+        {edit && (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const body: Record<string, string> = {};
+              if (edit.fullName.trim() !== st.fullName) body.fullName = edit.fullName.trim();
+              if (edit.phone.trim() && edit.phone.trim() !== (st.phone ?? '')) body.phone = edit.phone.trim();
+              if (!Object.keys(body).length) return setEdit(null);
+              void run(() => api(`/staff/${st.id}`, { method: 'PATCH', body }), 'Details updated').then(
+                (done) => done && setEdit(null),
+              );
+            }}
+          >
+            <Field label="Full name" hint="Shown in the panel and in all records">
+              <Input
+                value={edit.fullName}
+                onChange={(e) => setEdit({ ...edit, fullName: e.target.value })}
+                required
+                minLength={2}
+                maxLength={120}
+              />
+            </Field>
+            <Field label="Phone">
+              <Input
+                value={edit.phone}
+                onChange={(e) => setEdit({ ...edit, phone: e.target.value })}
+                inputMode="tel"
+                maxLength={16}
+              />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setEdit(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={busy}>
+                Save
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </>
   );
 }

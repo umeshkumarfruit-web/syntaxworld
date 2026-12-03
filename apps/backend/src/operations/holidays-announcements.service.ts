@@ -314,27 +314,22 @@ export class HolidaysAnnouncementsService {
           title: dto.title,
           body: dto.body,
           publishAt,
+          notifiedAt: publishAt <= now ? now : null,
           createdById: ctx.userId,
         },
         select: { id: true },
       });
       if (publishAt <= now) {
-        const users = await this.recipients(
-          tx,
-          ctx.instituteId,
-          dto.scope,
+        notified = await this.notifyAnnouncement(tx, {
+          id: a.id,
+          instituteId: ctx.instituteId,
+          scope: dto.scope,
           audience,
           branchId,
           batchId,
-        );
-        notified = await this.notify.notifyUsers(tx, {
-          userIds: users,
-          category: 'announcements',
-          type: 'announcement',
           title: dto.title,
-          body: dto.body.slice(0, 280),
-          data: { announcementId: a.id },
-          excludeUserId: ctx.userId,
+          body: dto.body,
+          createdById: ctx.userId,
         });
       }
       await this.audit.log(
@@ -363,6 +358,75 @@ export class HolidaysAnnouncementsService {
       select: ANN_SELECT,
     });
     return { ...a, published: a.publishAt <= new Date(), notified };
+  }
+
+  private async notifyAnnouncement(
+    tx: Tx,
+    a: {
+      id: string;
+      instituteId: string;
+      scope: string;
+      audience: string;
+      branchId: string | null;
+      batchId: string | null;
+      title: string;
+      body: string;
+      createdById: string;
+    },
+  ) {
+    const users = await this.recipients(
+      tx,
+      a.instituteId,
+      a.scope,
+      a.audience,
+      a.branchId,
+      a.batchId,
+    );
+    return this.notify.send(tx, {
+      template: 'announcement.new',
+      vars: { title: a.title, body: a.body.slice(0, 280) },
+      instituteId: a.instituteId,
+      branchId: a.branchId,
+      to: { userIds: users },
+      data: { announcementId: a.id },
+      excludeUserId: a.createdById,
+    });
+  }
+
+  /**
+   * Scheduler (har minute): jin scheduled announcements ka time aa gaya unka notification.
+   * `notifiedAt` claim (updateMany ... notifiedAt: null) se ek announcement ek hi baar jaata hai.
+   */
+  async publishDue(now = new Date()): Promise<number> {
+    const due = await this.prisma.announcement.findMany({
+      where: { notifiedAt: null, deletedAt: null, publishAt: { lte: now } },
+      select: {
+        id: true,
+        instituteId: true,
+        scope: true,
+        audience: true,
+        branchId: true,
+        batchId: true,
+        title: true,
+        body: true,
+        createdById: true,
+      },
+      orderBy: { publishAt: 'asc' },
+      take: 200,
+    });
+    let done = 0;
+    for (const a of due) {
+      await this.prisma.$transaction(async (tx) => {
+        const claimed = await tx.announcement.updateMany({
+          where: { id: a.id, notifiedAt: null },
+          data: { notifiedAt: now },
+        });
+        if (!claimed.count) return;
+        await this.notifyAnnouncement(tx, a);
+        done++;
+      });
+    }
+    return done;
   }
 
   /** Kis-kis ko in-app notification jayegi */

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Modal, Skeleton, Tabs, useToast } from '@/components/ui/overlay';
 import {
@@ -16,6 +17,7 @@ import {
   Table,
   Td,
 } from '@/components/ui';
+import { StudentCell } from '@/components/student-photo';
 import { api, type Paged, qs } from '@/lib/api';
 import { date, dateTime } from '@/lib/format';
 import { can, useMe } from '@/lib/session-context';
@@ -23,7 +25,7 @@ import type { Batch } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
 type Ref = { id: string; code: string; name: string };
-type Student = { userId: string; studentCode: string; fullName: string };
+type Student = { userId: string; studentCode: string; fullName: string; photoFileId?: string | null };
 type Admission = {
   id: string;
   status: string;
@@ -133,8 +135,12 @@ export default function StudentRequestsPage() {
               <tr key={r.id}>
                 <Td>{dateTime(r.createdAt)}</Td>
                 <Td>
-                  <div className="font-medium">{r.student.fullName}</div>
-                  <div className="font-mono text-xs text-muted">{r.student.studentCode}</div>
+                  <StudentCell
+                    name={r.student.fullName}
+                    code={r.student.studentCode}
+                    photoFileId={r.student.photoFileId}
+                    href={`/students/${r.student.userId}`}
+                  />
                 </Td>
                 <Td>{r.course.title}</Td>
                 <Td>{r.batch ? `${r.batch.code} · ${r.batch.name}` : <span className="text-muted">Any</span>}</Td>
@@ -157,6 +163,11 @@ export default function StudentRequestsPage() {
                       </button>
                     </>
                   )}
+                  {r.status === 'approved' && (
+                    <Link className="text-xs font-medium text-indigo" href={`/students/${r.student.userId}/id-card`}>
+                      ID card
+                    </Link>
+                  )}
                 </Td>
               </tr>
             ))}
@@ -170,8 +181,12 @@ export default function StudentRequestsPage() {
               <tr key={r.id}>
                 <Td>{dateTime(r.createdAt)}</Td>
                 <Td>
-                  <div className="font-medium">{r.student.fullName}</div>
-                  <div className="font-mono text-xs text-muted">{r.student.studentCode}</div>
+                  <StudentCell
+                    name={r.student.fullName}
+                    code={r.student.studentCode}
+                    photoFileId={r.student.photoFileId}
+                    href={`/students/${r.student.userId}`}
+                  />
                 </Td>
                 <Td>
                   {date(r.session.date)} {r.session.startsAt}

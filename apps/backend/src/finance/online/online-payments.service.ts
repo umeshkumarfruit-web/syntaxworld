@@ -59,7 +59,7 @@ const ORDER_SELECT = {
   paidAt: true,
   createdAt: true,
   branch: { select: { id: true, code: true, name: true } },
-  student: { select: { userId: true, fullName: true, studentCode: true } },
+  student: { select: { userId: true, fullName: true, studentCode: true, photoFileId: true } },
   payment: { select: { receipt: { select: { receiptNo: true } } } },
   batch: { select: { id: true, code: true, name: true } },
 } satisfies Prisma.GatewayOrderSelect;
@@ -925,13 +925,12 @@ export class OnlinePaymentsService {
       },
       tx,
     );
-    await this.notify.notifyRoles(tx, {
+    await this.notify.send(tx, {
+      template: 'payment.needs_review',
+      vars: { amount: fmt(o.amount), reason },
       instituteId: o.instituteId,
-      roles: ['super_admin', 'branch_admin'],
       branchId: o.branchId,
-      category: 'fees',
-      title: 'Online payment needs review',
-      body: `Rs. ${fmt(o.amount)} was paid online but could not be applied: ${reason}`,
+      to: { roles: ['super_admin', 'branch_admin'] },
       data: { gatewayOrderId: o.id },
     });
   }

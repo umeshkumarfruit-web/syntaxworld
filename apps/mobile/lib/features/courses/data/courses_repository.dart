@@ -45,6 +45,7 @@ class CoursesRepository {
 
 final coursesRepositoryProvider = Provider<CoursesRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh repository and data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return CoursesRepository(ref.watch(apiClientProvider));
 });
 

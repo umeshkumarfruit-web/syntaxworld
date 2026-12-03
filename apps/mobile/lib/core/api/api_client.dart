@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 
 import '../storage/token_store.dart';
+import 'response_cache.dart';
 
 /// Dio + auth interceptor.
 /// - Har request par Bearer access token
@@ -11,9 +12,14 @@ import '../storage/token_store.dart';
 ///   toh session band kar deta hai, isliye do refresh kabhi nahi.
 /// - Refresh fail -> tokens clear + onSessionExpired (login screen)
 class ApiClient {
-  ApiClient({required String baseUrl, required this.tokens, this.onSessionExpired, HttpClientAdapter? adapter})
-    : dio = Dio(_options(baseUrl)),
-      _refreshDio = Dio(_options(baseUrl)) {
+  ApiClient({
+    required String baseUrl,
+    required this.tokens,
+    this.onSessionExpired,
+    HttpClientAdapter? adapter,
+    this.cache,
+  }) : dio = Dio(_options(baseUrl)),
+       _refreshDio = Dio(_options(baseUrl)) {
     // tests inject a fake adapter; the app uses the default HTTP client
     if (adapter != null) {
       dio.httpClientAdapter = adapter;
@@ -25,8 +31,39 @@ class ApiClient {
   final Dio dio;
   final Dio _refreshDio;
   final TokenStore tokens;
+
   /// [code] = server ka error code, jaise SESSION_REPLACED (doosre mobile par login)
   void Function(String? code)? onSessionExpired;
+
+  // ---------------- fast start: pichla data turant, naya peeche se (stale-while-revalidate)
+  /// null = cache band (tests)
+  final ResponseCache? cache;
+
+  /// Is app session mein jo URL server se aa chuke (ab seedha network)
+  final Set<String> networkSeen = {};
+
+  /// Background mein aaya naya data, agli read ke liye
+  final Map<String, Map<String, dynamic>> pendingFresh = {};
+
+  /// Abhi-abhi server se aaya data (screens ek saath dobara padhein toh duplicate request nahi)
+  final Map<String, (DateTime, Map<String, dynamic>)> recent = {};
+
+  /// Background data badla -> screens dobara padhein
+  void Function()? onDataChanged;
+  Timer? _changeDebounce;
+
+  void notifyDataChanged() {
+    _changeDebounce?.cancel();
+    _changeDebounce = Timer(const Duration(milliseconds: 250), () => onDataChanged?.call());
+  }
+
+  /// Logout / naya user: purana data hatao
+  Future<void> clearCache() async {
+    networkSeen.clear();
+    pendingFresh.clear();
+    recent.clear();
+    await cache?.clear();
+  }
 
   Future<bool>? _refreshing;
 
@@ -79,6 +116,7 @@ class ApiClient {
       // network fail par logout nahi; sirf jab server ne token mana kiya
       if (code == 401 || code == 403 || code == 400) {
         await tokens.clear();
+        await clearCache();
         onSessionExpired?.call(_errorCode(e.response?.data));
       }
       return false;

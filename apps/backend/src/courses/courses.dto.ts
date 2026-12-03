@@ -16,6 +16,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination';
 
@@ -72,6 +73,14 @@ export class CreateCourseDto {
   @IsOptional()
   @IsUUID()
   thumbnailId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Course kis branch ka. null/khaali = sab branches (sirf Super Admin). Branch Admin ka course hamesha uski branch ka',
+  })
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @IsUUID()
+  branchId?: string | null;
 }
 
 export class UpdateCourseDto {
@@ -118,6 +127,14 @@ export class UpdateCourseDto {
   @IsOptional()
   @IsUUID()
   thumbnailId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Course kis branch ka. null/khaali = sab branches (sirf Super Admin). Branch Admin ka course hamesha uski branch ka',
+  })
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @IsUUID()
+  branchId?: string | null;
 }
 
 export class CourseListQueryDto extends PageQueryDto {

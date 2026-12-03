@@ -21,7 +21,16 @@ const lower = ({ value }: { value: unknown }) =>
 
 export const GENDERS = ['male', 'female', 'other'] as const;
 export const RELATIONS = ['father', 'mother', 'guardian', 'other'] as const;
-export const DOC_TYPES = ['photo', 'id_proof', 'marksheet', 'other'] as const;
+export const DOC_TYPES = [
+  'photo',
+  'aadhaar',
+  'id_proof',
+  'marksheet',
+  'transfer_certificate',
+  'birth_certificate',
+  'other',
+] as const;
+export const VERIFY_STATUSES = ['pending', 'verified', 'rejected'] as const;
 
 export class GuardianDto {
   @ApiProperty({ example: 'Ramesh Kumar' })
@@ -98,6 +107,11 @@ export class CreateStudentDto {
   @ValidateNested()
   @Type(() => GuardianDto)
   guardian?: GuardianDto;
+
+  @ApiPropertyOptional({ description: 'Passport size photo (POST /files se upload, image hi)' })
+  @IsOptional()
+  @IsUUID()
+  photoFileId?: string;
 }
 
 export class UpdateStudentDto {
@@ -159,6 +173,11 @@ export class StudentListQueryDto extends PageQueryDto {
   @IsUUID()
   courseId?: string;
 
+  @ApiPropertyOptional({ description: 'Is trainer ke abhi assigned batch mein active enrollment' })
+  @IsOptional()
+  @IsUUID()
+  trainerId?: string;
+
   @ApiPropertyOptional({
     enum: ['active', 'inactive'],
     description: 'active = koi active enrollment hai',
@@ -188,6 +207,21 @@ export class AddDocumentDto {
   docType: (typeof DOC_TYPES)[number];
 }
 
+export class VerifyDocumentDto {
+  @ApiProperty({
+    enum: VERIFY_STATUSES,
+    description: 'verified / rejected (pending = wapas jaanch mein)',
+  })
+  @IsIn(VERIFY_STATUSES)
+  status: (typeof VERIFY_STATUSES)[number];
+
+  @ApiPropertyOptional({ description: 'Reject par zaroori: kya galat hai' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  note?: string;
+}
+
 export class UpdateMyProfileDto {
   @ApiPropertyOptional({ description: 'Apni upload ki hui image (POST /files)' })
   @IsOptional()
@@ -199,4 +233,14 @@ export class UpdateMyProfileDto {
   @IsString()
   @MaxLength(500)
   address?: string;
+}
+
+export class PurgeStudentDto {
+  @ApiProperty({
+    description: 'Galti se delete na ho: student code dobara likho',
+    example: 'STU-BR01-2026-00042',
+  })
+  @IsString()
+  @MaxLength(30)
+  confirmCode!: string;
 }

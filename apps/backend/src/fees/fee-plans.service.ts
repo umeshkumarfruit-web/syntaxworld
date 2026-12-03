@@ -21,7 +21,7 @@ const PLAN_SELECT = {
   isActive: true,
   createdAt: true,
   updatedAt: true,
-  course: { select: { id: true, code: true, title: true } },
+  course: { select: { id: true, code: true, title: true, branchId: true } },
   installments: {
     select: { seq: true, dueAfterDays: true, amount: true },
     orderBy: { seq: 'asc' },
@@ -68,7 +68,10 @@ export function validateInstallments(total: number, items: PlanInstallmentDto[])
   return sorted;
 }
 
-/** Fee plans institute-level hain (course ke saath). Sirf SA bana/badal sakta hai. */
+/**
+ * Fee plans course ke saath. SA sab; Branch Admin sirf apni branch ke course ke plan
+ * (shared course = sab branches, sirf SA).
+ */
 @Injectable()
 export class FeePlansService {
   constructor(
@@ -79,7 +82,12 @@ export class FeePlansService {
   async list(ctx: AccessContext, q: FeePlanListQueryDto) {
     const where: Prisma.FeePlanWhereInput = {
       instituteId: ctx.instituteId,
-      course: { deletedAt: null },
+      course: {
+        deletedAt: null,
+        ...(ctx.branchScope === 'all'
+          ? {}
+          : { OR: [{ branchId: null }, { branchId: { in: [...ctx.branchScope] } }] }),
+      },
       ...(q.courseId ? { courseId: q.courseId } : {}),
       ...(q.isActive === undefined ? {} : { isActive: q.isActive }),
       ...(q.q ? { name: { contains: q.q, mode: 'insensitive' } } : {}),
@@ -102,15 +110,35 @@ export class FeePlansService {
       select: PLAN_SELECT,
     });
     if (!p) throw ApiError.notFound('Fee plan not found');
+    if (
+      ctx.branchScope !== 'all' &&
+      p.course.branchId &&
+      !ctx.branchScope.includes(p.course.branchId)
+    ) {
+      throw ApiError.notFound('Fee plan not found');
+    }
     return view(p);
+  }
+
+  /** Shared course ke plan sirf SA; branch course ke plan usi branch ka admin */
+  private assertCourseEditable(ctx: AccessContext, branchId: string | null) {
+    if (ctx.branchScope === 'all') return;
+    if (branchId === null) {
+      throw ApiError.forbidden(
+        'This course is shared by all branches; only Super Admin can change its fee plans',
+        'COURSE_SHARED',
+      );
+    }
+    if (!ctx.branchScope.includes(branchId)) throw ApiError.notFound('Course not found');
   }
 
   async create(ctx: AccessContext, dto: CreateFeePlanDto, requestId?: string) {
     const course = await this.prisma.course.findFirst({
       where: { id: dto.courseId, instituteId: ctx.instituteId, deletedAt: null },
-      select: { id: true, status: true },
+      select: { id: true, status: true, branchId: true },
     });
     if (!course) throw ApiError.notFound('Course not found');
+    this.assertCourseEditable(ctx, course.branchId);
     if (course.status === 'archived') {
       throw ApiError.unprocessable(
         'COURSE_ARCHIVED',
@@ -160,6 +188,7 @@ export class FeePlansService {
 
   async update(ctx: AccessContext, id: string, dto: UpdateFeePlanDto, requestId?: string) {
     const before = await this.get(ctx, id);
+    this.assertCourseEditable(ctx, before.course.branchId);
     if ((dto.installments === undefined) !== (dto.totalAmount === undefined)) {
       throw ApiError.unprocessable(
         'INVALID_INSTALLMENTS',

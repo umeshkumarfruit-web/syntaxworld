@@ -2,15 +2,14 @@
 /// The app is English-only (en_US). Keep every new trainer string here.
 abstract final class S {
   // ---------------------------------------------------------------- app / login
-  static const appName = 'Syntax World';
+  static const appName = 'Student App';
   static const loginTitle = 'Welcome back';
-  static const loginSubtitle = 'Log in to Syntax World';
+  static const loginSubtitle = 'Log in to continue';
   static const loginAsLabel = 'I am a';
   static const student = 'Student';
   static const trainer = 'Trainer';
   static const trainerLoginHint = 'Trainer accounts are created by your branch office.';
-  static const notAStudentApp =
-      'This app is for Syntax World students and trainers. Staff should use the admin web panel.';
+  static const notAStudentApp = 'This app is for students and trainers. Staff should use the admin web panel.';
 
   // ---------------------------------------------------------------- trainer navigation
   static const navDashboard = 'Dashboard';
@@ -64,6 +63,9 @@ abstract final class S {
   static const checkInWithoutLocation = 'Check in without location';
   static const outsideBranch = 'You appear to be outside the branch area. The branch office will review this.';
   static const checkedInOk = 'Checked in';
+  static const checkedInAtBranch = 'Checked in at branch';
+  static const selfCheckInsNote =
+      'Students who checked in at the branch are already marked. Mark the rest (for example online class).';
   static const checkedOutOk = 'Checked out';
 
   // ---------------------------------------------------------------- batches
@@ -165,7 +167,7 @@ abstract final class S {
   static const logOut = 'Log out';
   static const logOutTitle = 'Log out?';
   static const logOutBody = 'You will need your password to log in again on this phone.';
-  static String version(String v) => 'Syntax World v$v';
+  static String version(String v) => 'Version $v';
 
   // ---------------------------------------------------------------- help
   static const trainerFaq = [

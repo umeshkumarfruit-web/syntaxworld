@@ -79,6 +79,12 @@ export default function DashboardPage() {
 
   return (
     <>
+      {me.user.fullName && (
+        <p className="-mb-2 text-sm text-muted">
+          Welcome, <span className="font-medium text-ink">{me.user.fullName}</span>
+          {me.branding?.name ? ` · ${me.branding.name}` : ''}
+        </p>
+      )}
       <PageTitle title="Dashboard" action={o && <span className="text-xs text-muted">as of {date(o.asOf)}</span>} />
       {ov.error && <Alert>{ov.error}</Alert>}
       {ov.loading && !o && (
@@ -113,7 +119,7 @@ export default function DashboardPage() {
             <StatCard
               label="Batches"
               value={String(o.batches.total)}
-              sub={`${o.batches.running} running · ${o.batches.upcoming} upcoming`}
+              sub={`${o.batches.running} live · ${o.batches.upcoming} upcoming`}
             />
             {o.finance && (
               <>
@@ -238,10 +244,10 @@ export default function DashboardPage() {
                     />
                   )}
                 </Card>
-                <Card title="Batch-wise students (running / upcoming)">
+                <Card title="Batch-wise students (live / upcoming)">
                   {academic.data.batches.filter((b) => b.status === 'running' || b.status === 'upcoming').length ===
                   0 ? (
-                    <Empty text="No running batches" />
+                    <Empty text="No live batches" />
                   ) : (
                     <BarChart
                       data={academic.data.batches

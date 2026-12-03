@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Length,
   Matches,
   Max,
   MaxLength,
@@ -42,6 +43,15 @@ export class CreateStaffDto {
   @ApiProperty({ enum: STAFF_TYPES })
   @IsIn(STAFF_TYPES)
   staffType: StaffTypeKey;
+
+  @ApiPropertyOptional({
+    description:
+      'Login password khud set karo (kam se kam 10 characters, letter + number). Khaali = system temporary password banayega',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(10, 128)
+  password?: string;
 
   @ApiProperty({ description: 'Kis branch ka staff' })
   @IsUUID()
@@ -142,4 +152,20 @@ export class AssignRoleDto {
   @ValidateIf((_, v) => v !== null && v !== undefined)
   @IsUUID()
   branchId?: string | null;
+}
+
+/** Admin account delete: Super Admin ke WhatsApp wala OTP (trainer / accountant ke liye nahi chahiye) */
+export class DeleteStaffBodyDto {
+  @ApiPropertyOptional({ example: '123456' })
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: 'otp must be 6 digits' })
+  otp?: string;
+}
+
+export class DeleteStaffQueryDto {
+  @ApiPropertyOptional({ example: 'Left the institute', description: 'Audit log mein save' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  reason?: string;
 }

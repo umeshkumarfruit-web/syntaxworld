@@ -16,7 +16,7 @@ const _pages = [
   _Page(
     Icons.school_outlined,
     'Your courses in one place',
-    'Browse Syntax World courses, request admission and see your batch, trainer and class timings.',
+    'Browse courses, request admission and see your batch, trainer and class timings.',
   ),
   _Page(
     Icons.event_available_outlined,
@@ -55,7 +55,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final last = _index == _pages.length - 1;
     return Scaffold(
       body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: SwColors.heroGradient),
+        decoration: BoxDecoration(gradient: SwColors.heroGradient),
         child: SafeArea(
           child: Column(
             children: [

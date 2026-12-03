@@ -20,6 +20,9 @@ class Session {
     required this.roles,
     required this.permissions,
     this.mode,
+    this.brandName,
+    this.brandColor,
+    this.brandLogoFileId,
   });
 
   final String userId;
@@ -28,6 +31,11 @@ class Session {
   final String instituteName;
   final List<String> roles;
   final Set<String> permissions;
+
+  /// Branch branding (Super Admin sets it per branch). null = institute default
+  final String? brandName;
+  final String? brandColor;
+  final String? brandLogoFileId;
 
   /// Account type used to log in on this phone (decides Student or Trainer screens)
   final AccountType? mode;
@@ -47,10 +55,14 @@ class Session {
     roles: roles,
     permissions: permissions,
     mode: m,
+    brandName: brandName,
+    brandColor: brandColor,
+    brandLogoFileId: brandLogoFileId,
   );
 
   factory Session.fromJson(Map<String, dynamic> j) {
     final user = j['user'] as Map<String, dynamic>;
+    final brand = j['branding'] as Map<String, dynamic>?;
     return Session(
       userId: user['id'] as String,
       email: user['email'] as String?,
@@ -58,6 +70,9 @@ class Session {
       instituteName: (j['institute'] as Map<String, dynamic>)['name'] as String,
       roles: [for (final r in j['roles'] as List) (r as Map<String, dynamic>)['key'] as String],
       permissions: {for (final p in j['permissions'] as List) p as String},
+      brandName: brand?['name'] as String?,
+      brandColor: brand?['color'] as String?,
+      brandLogoFileId: brand?['logoFileId'] as String?,
     );
   }
 }

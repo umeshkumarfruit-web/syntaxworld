@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ActivityList } from '@/components/activity-list';
+import { ActivityExplorer } from '@/components/activity-explorer';
 import { BranchForm, type BranchFull } from '@/components/branch-form';
+import { OtpDeleteDialog } from '@/components/otp-delete-dialog';
 import { Modal, Skeleton, Tabs, useToast } from '@/components/ui/overlay';
 import { Alert, Button, Card, PageTitle, StatCard, StatusChip, Table, Td } from '@/components/ui';
 import { api, type Paged, qs } from '@/lib/api';
@@ -20,6 +21,8 @@ export default function BranchDetailPage() {
   const toast = useToast();
   const [tab, setTab] = useState<'overview' | 'people' | 'activity'>('overview');
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const router = useRouter();
   const b = useLoad(() => api<{ data: BranchFull }>(`/branches/${id}`).then((r) => r.data), [id]);
   const ov = useLoad(() => api<{ data: Overview }>(`/reports/overview?branchId=${id}`).then((r) => r.data), [id]);
   const staff = useLoad(
@@ -62,11 +65,18 @@ export default function BranchDetailPage() {
       <PageTitle
         title={br.name}
         action={
-          can(me, 'branches.update') && (
-            <Button variant="ghost" onClick={() => setEditing(true)}>
-              Edit branch
-            </Button>
-          )
+          <div className="flex gap-2">
+            {can(me, 'branches.update') && (
+              <Button variant="ghost" onClick={() => setEditing(true)}>
+                Edit branch
+              </Button>
+            )}
+            {can(me, 'branches.delete') && (
+              <Button variant="danger" onClick={() => setDeleting(true)}>
+                Delete branch
+              </Button>
+            )}
+          </div>
         }
       />
       <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
@@ -93,7 +103,7 @@ export default function BranchDetailPage() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard label="Students" value={String(o.students.total)} sub={`${o.students.active} active`} />
             <StatCard label="Trainers" value={String(o.trainers)} sub={`${o.branchAdmins} branch admins`} />
-            <StatCard label="Batches" value={String(o.batches.total)} sub={`${o.batches.running} running`} />
+            <StatCard label="Batches" value={String(o.batches.total)} sub={`${o.batches.running} live`} />
             <StatCard label="Admissions today" value={String(o.today.admissions)} />
             {o.finance && (
               <>
@@ -129,9 +139,21 @@ export default function BranchDetailPage() {
       )}
       {tab === 'activity' && (
         <Card title="Branch activity">
-          <ActivityList filters={{ branchId: br.id }} />
+          <ActivityExplorer branch={br} />
         </Card>
       )}
+      <OtpDeleteDialog
+        open={deleting}
+        title={`Delete branch ${br.code}?`}
+        message={`${br.name} will be removed from all lists and nobody can work in it any more. Past records (fees, payments, attendance, activity) are kept. A branch with live batches or pending fees cannot be deleted. This cannot be undone.`}
+        otpPath={`/branches/${br.id}/delete-otp`}
+        onClose={() => setDeleting(false)}
+        onDelete={async (otp) => {
+          await api(`/branches/${br.id}`, { method: 'DELETE', body: { otp } });
+          toast('Branch deleted');
+          router.replace('/branches');
+        }}
+      />
       <Modal open={editing} title={`Edit ${br.code}`} onClose={() => setEditing(false)}>
         <BranchForm
           initial={br}

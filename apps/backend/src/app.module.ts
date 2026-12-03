@@ -9,6 +9,7 @@ import { BranchesModule } from './branches/branches.module';
 import { InstituteModule } from './institute/institute.module';
 import { StaffModule } from './staff/staff.module';
 import { MessagingModule } from './messaging/messaging.module';
+import { ActionOtpModule } from './action-otp/action-otp.module';
 import { StorageModule } from './storage/storage.module';
 import { UsersModule } from './users/users.module';
 import { StudentsModule } from './students/students.module';
@@ -30,7 +31,9 @@ import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { RequestIdMiddleware } from './common/request-id.middleware';
 import { type Env, validateEnv } from './config/env';
 import { DatabaseModule } from './database/database.module';
+import { DeveloperModule } from './developer/developer.module';
 import { HealthModule } from './health/health.module';
+import { SchedulerModule } from './scheduler/scheduler.module';
 
 @Module({
   imports: [
@@ -63,6 +66,7 @@ import { HealthModule } from './health/health.module';
     BranchesModule,
     StaffModule,
     MessagingModule,
+    ActionOtpModule,
     StorageModule,
     UsersModule,
     StudentsModule,
@@ -75,8 +79,10 @@ import { HealthModule } from './health/health.module';
     AdmissionsModule,
     StudentAppModule,
     TrainerAppModule,
+    DeveloperModule,
     LmsModule,
     FinanceModule,
+    SchedulerModule,
   ],
   providers: [
     // Order zaroori hai: rate limit -> login check -> permission check

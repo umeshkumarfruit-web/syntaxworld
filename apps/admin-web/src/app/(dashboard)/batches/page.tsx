@@ -58,7 +58,7 @@ function BatchList() {
           <Select className="max-w-40" value={status} onChange={(e) => (setPage(1), setStatus(e.target.value))}>
             <option value="">All statuses</option>
             <option value="upcoming">Upcoming</option>
-            <option value="running">Running</option>
+            <option value="running">Live</option>
             <option value="completed">Completed</option>
             <option value="cancelled">Cancelled</option>
           </Select>

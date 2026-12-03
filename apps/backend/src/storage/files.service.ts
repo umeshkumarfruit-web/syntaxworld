@@ -123,17 +123,19 @@ export class FilesService {
   private async findReadable(ctx: AccessContext, id: string) {
     const f = await this.prisma.file.findFirst({
       where: { id, instituteId: ctx.instituteId, deletedAt: null },
-      select: { ...FILE_SELECT, storageKey: true },
+      select: { ...FILE_SELECT, storageKey: true, _count: { select: { branchLogos: true } } },
     });
     const isAdmin = ctx.roles.some((r) => r.key === 'super_admin' || r.key === 'branch_admin');
-    if (!f || (f.uploadedById !== ctx.userId && !isAdmin)) {
+    // Branch logo apne institute mein sab dekh sakte hain (panel / app branding)
+    const isLogo = (f?._count.branchLogos ?? 0) > 0;
+    if (!f || (f.uploadedById !== ctx.userId && !isAdmin && !isLogo)) {
       throw ApiError.notFound('File not found');
     }
     return f;
   }
 
   async meta(ctx: AccessContext, id: string) {
-    const { storageKey: _key, ...f } = await this.findReadable(ctx, id);
+    const { storageKey: _key, _count: _c, ...f } = await this.findReadable(ctx, id);
     return this.view(f);
   }
 

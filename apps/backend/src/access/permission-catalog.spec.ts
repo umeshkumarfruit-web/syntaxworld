@@ -13,12 +13,11 @@ describe('permission catalog matches approved Phase 2 matrix', () => {
     for (const k of keys) expect(k).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
   });
 
-  it('only Super Admin can void payments, approve refunds/discounts, manage fee plans and roles', () => {
+  it('only Super Admin can void payments, approve refunds/discounts and manage roles', () => {
     for (const k of [
       'payments.void',
       'refunds.approve',
       'fees.discount.approve',
-      'fees.plans.manage',
       'roles.manage',
       'roles.assign',
       'institute.settings.update',
@@ -37,6 +36,7 @@ describe('permission catalog matches approved Phase 2 matrix', () => {
       'fees.reschedule',
       'fees.read',
       'fees.discount.apply',
+      'fees.plans.manage', // sirf apni branch ke course (service check karti hai)
       'refunds.request',
       'receipts.read',
       'cash.close',

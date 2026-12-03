@@ -60,15 +60,28 @@ class StaffProfile {
 
 /// Today's state of one assigned batch (from `/me/trainer/summary`)
 class TodayClass {
-  const TodayClass({required this.scheduled, required this.holiday, required this.sessionId, required this.counts});
+  const TodayClass({
+    required this.scheduled,
+    required this.holiday,
+    required this.sessionId,
+    required this.counts,
+    required this.trainerMarked,
+    required this.selfCheckIns,
+  });
 
   final bool scheduled;
   final String? holiday;
   final String? sessionId;
   final AttendanceCounts? counts;
 
+  /// false = only students' own branch check-ins so far; the trainer still marks the rest
+  final bool trainerMarked;
+
+  /// studentId -> status, for students who checked in at the branch from the app
+  final Map<String, String> selfCheckIns;
+
   bool get isClassDay => scheduled && holiday == null;
-  bool get marked => sessionId != null;
+  bool get marked => sessionId != null && trainerMarked;
 
   factory TodayClass.fromJson(Json j) {
     final s = j['session'] as Json?;
@@ -77,6 +90,11 @@ class TodayClass {
       holiday: j['holiday'] as String?,
       sessionId: s?['id'] as String?,
       counts: s == null ? null : AttendanceCounts.fromJson(s),
+      trainerMarked: (s?['marked'] ?? true) as bool,
+      selfCheckIns: {
+        for (final c in (s?['selfCheckIns'] as List? ?? const []))
+          (c as Json)['studentId'] as String: c['status'] as String,
+      },
     );
   }
 }
@@ -244,6 +262,7 @@ class SessionRecord {
     required this.studentCode,
     required this.fullName,
     required this.status,
+    this.selfCheckIn = false,
   });
 
   final String studentId;
@@ -251,11 +270,15 @@ class SessionRecord {
   final String fullName;
   final String status;
 
+  /// Student checked in at the branch from the app (not marked by the trainer)
+  final bool selfCheckIn;
+
   factory SessionRecord.fromJson(Json j) => SessionRecord(
     studentId: j['studentId'] as String,
     studentCode: (j['studentCode'] ?? '') as String,
     fullName: j['fullName'] as String,
     status: j['status'] as String,
+    selfCheckIn: j['source'] == 'self_checkin',
   );
 }
 

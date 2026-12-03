@@ -9,6 +9,9 @@ import type { Env } from './config/env';
 
 async function main(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Cloudflare Tunnel (cloudflared) localhost se connect karta hai: sirf loopback proxy ka
+  // X-Forwarded-For maano, taaki rate limit asli client IP par lage. LAN/public client spoof nahi kar sakte.
+  app.set('trust proxy', 'loopback');
   configureApp(app);
 
   const config = app.get<ConfigService<Env, true>>(ConfigService);

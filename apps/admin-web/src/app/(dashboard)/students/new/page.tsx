@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { type FormEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/ui/overlay';
 import { Alert, Button, Card, Field, Input, PageTitle, Select } from '@/components/ui';
 import { api, ApiError, newKey, type Paged, qs } from '@/lib/api';
@@ -9,6 +9,8 @@ import { inr } from '@/lib/format';
 import { can, useMe } from '@/lib/session-context';
 import type { Batch, FeePlan } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
+import { uploadFile } from '@/lib/upload';
+import { IdCardView } from '@/components/id-card';
 
 type Result = {
   student: { id: string; studentCode: string; fullName: string };
@@ -56,6 +58,16 @@ export default function AdmissionPage() {
   const [error, setError] = useState('');
   const [done, setDone] = useState<Result | null>(null);
   const key = useRef(newKey()); // retry/double-click par wahi key -> dobara admission nahi
+  // Passport size photo: submit par upload (ek baar; retry par wahi file id)
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const photoId = useRef<{ file: File; id: string } | null>(null);
+  useEffect(() => {
+    if (!photo) return setPreview(null);
+    const u = URL.createObjectURL(photo);
+    setPreview(u);
+    return () => URL.revokeObjectURL(u);
+  }, [photo]);
 
   const batches = useLoad(
     () =>
@@ -112,8 +124,12 @@ export default function AdmissionPage() {
     e.preventDefault();
     setError('');
     if (!f.phone.trim() && !f.email.trim()) return setError('Either phone or email is required');
+    if (!f.batchId) return setError('Select a batch');
+    if (f.gName.trim() && !f.gPhone.trim()) return setError('Enter the guardian phone (or clear the guardian name)');
+    if (f.gPhone.trim() && !f.gName.trim()) return setError('Enter the guardian name (or clear the guardian phone)');
     if (f.payAmount && !f.feePlanId) return setError('Select a fee plan to take a payment');
     if (f.discKind && f.discReason.trim().length < 3) return setError('Enter a reason for the discount');
+    if (photo && !photo.type.startsWith('image/')) return setError('Photo must be an image (JPG, PNG or WEBP)');
     setConfirm(true);
   }
 
@@ -121,9 +137,18 @@ export default function AdmissionPage() {
     setBusy(true);
     setError('');
     try {
+      let photoFileId: string | undefined;
+      if (photo) {
+        if (photoId.current?.file !== photo) photoId.current = { file: photo, id: await uploadFile(photo) };
+        photoFileId = photoId.current.id;
+      }
       const r = await api<{ data: Result }>('/admissions', {
         method: 'POST',
-        body: { ...body, ...(confirmDuplicate ? { confirmDuplicate: true } : {}) },
+        body: {
+          ...body,
+          student: { ...body.student, ...(photoFileId ? { photoFileId } : {}) },
+          ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
+        },
         headers: body.payment ? { 'Idempotency-Key': key.current } : {},
       });
       setDone(r.data);
@@ -187,6 +212,11 @@ export default function AdmissionPage() {
             </div>
           </div>
         </Card>
+        <div className="mt-6">
+          <Card title="Student ID card">
+            <IdCardView studentId={done.student.id} />
+          </Card>
+        </div>
       </>
     );
   }
@@ -197,6 +227,24 @@ export default function AdmissionPage() {
       <form onSubmit={review} className="grid gap-6 xl:grid-cols-2">
         <Card title="1. Student details">
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex items-center gap-4 sm:col-span-2">
+              <div className="flex h-28 w-22 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-line bg-pearl text-center text-xs text-muted">
+                {preview ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={preview} alt="Selected photo" className="h-full w-full object-cover" />
+                ) : (
+                  'Photo'
+                )}
+              </div>
+              <Field label="Passport size photo" hint="JPG, PNG or WEBP. Printed on the student ID card.">
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="text-sm"
+                  onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+                />
+              </Field>
+            </div>
             <div className="sm:col-span-2">
               <Field label="Full name *">
                 <Input value={f.fullName} onChange={set('fullName')} required minLength={2} maxLength={120} />
@@ -260,6 +308,12 @@ export default function AdmissionPage() {
                     ))}
                   </Select>
                 </Field>
+                {batches.data && batches.data.length === 0 && (
+                  <Alert>
+                    No upcoming or live batch in your branch. Create a batch first (Academics → Batches), then come back
+                    to admit the student.
+                  </Alert>
+                )}
                 {full && <Alert>This batch is full. The backend will block the admission.</Alert>}
               </div>
               <Field label="Admission date">
@@ -275,11 +329,18 @@ export default function AdmissionPage() {
                     <option value="">Not now</option>
                     {plans.data?.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} · {inr(p.totalAmount)} · {p.installmentCount} EMI
+                        {p.name} · {inr(p.totalAmount)} ·{' '}
+                        {p.installmentCount === 1 ? 'one payment' : `${p.installmentCount} EMIs`}
                       </option>
                     ))}
                   </Select>
                 </Field>
+                {batch && plans.data && (
+                  <p className="mt-1 text-xs text-muted">
+                    {plans.data.length === 0 ? 'No fee plan for this course yet. ' : 'Need EMIs? '}
+                    Add plans in Courses → Fee plans / EMI.
+                  </p>
+                )}
               </div>
               {can(me, 'fees.discount.apply') && f.feePlanId && (
                 <>
@@ -342,7 +403,7 @@ export default function AdmissionPage() {
             </p>
           </Card>
           {error && <Alert>{error}</Alert>}
-          <Button type="submit" className="w-full" disabled={busy || !f.batchId}>
+          <Button type="submit" className="w-full" disabled={busy}>
             Review
           </Button>
         </div>

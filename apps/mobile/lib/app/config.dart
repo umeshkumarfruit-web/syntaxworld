@@ -1,5 +1,5 @@
 /// Shown in Profile and Help (keep in sync with pubspec.yaml version)
-const appVersion = '0.8.0+8';
+const appVersion = '0.9.3+12';
 
 /// Build ke waqt `--dart-define` se. Dev: phone USB par `adb reverse tcp:4000 tcp:4000`,
 /// isliye phone ka 127.0.0.1 = PC ka backend.

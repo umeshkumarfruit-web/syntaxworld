@@ -7,11 +7,12 @@ import '../../../core/api/api_x.dart';
 import '../../../core/providers.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../notifications/data/notifications_repository.dart';
+import '../../../app/theme/brand.dart';
 
 const _faq = [
   (
     'How do I get my Student ID?',
-    'Your Student ID is created by Syntax World when you register or when the branch completes your admission. It is shown on the Home and Profile screens.',
+    'Your Student ID is created by your institute when you register or when the branch completes your admission. It is shown on the Home and Profile screens.',
   ),
   (
     'How do I join a course?',
@@ -71,7 +72,7 @@ class SupportScreen extends ConsumerWidget {
           PaddedCard(
             child: Column(
               children: [
-                const InfoRow('App', 'Syntax World Student'),
+                InfoRow('App', ref.watch(brandProvider).name),
                 const InfoRow('Version', appVersion),
                 InfoRow('Server', Uri.tryParse(ref.watch(configProvider).apiBaseUrl)?.host),
               ],

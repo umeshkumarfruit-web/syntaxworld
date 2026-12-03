@@ -1,6 +1,9 @@
 # Phase 10: Notifications, announcements, analytics, reports, salary, audit, backup
 
-> **Version 2 – inspection report + plan (2026-11-24). Status: approval ka intezaar. Koi code change nahi hua.**
+> **Version 2 – inspection report + plan (2026-11-24). Status: APPROVED (2026-11-24, saare suggestions D0/D2/D7/D8/D9 maane gaye).**
+> Progress: **Step 1 ho gaya** (notification foundation: templates, `send()`, delivery log `notification_events`, branch-safe recipient resolver, `GET /notifications/events`). **Step 2 ho gaya** (scheduler: `@nestjs/schedule@12.0.3`, `scheduled_job_runs`, advisory lock, scheduled announcements, fee + class/test reminders, `GET /system/jobs`). Agla: Step 3 mobile.
+>
+> ⚠️ **Step 2 mein mila purana bug (decision chahiye, D10):** Prisma adapter-pg timestamps ko UTC wall-clock ki tarah bhejta hai aur DB session timezone `Asia/Calcutta` hai, isliye DB mein har Prisma-written `timestamptz` asli instant se 5:30 ghante peeche store hota hai. App ke andar read/write dono same galti karte hain, isliye app sahi dikhata hai; lekin psql/BI reports, DB `now()` comparisons, aur kisi UTC server par restore galat time denge. Fix = connection timezone UTC + ek baar ka data correction migration (+5:30), alag step mein, aapki approval ke baad.
 > Version 1 (2026-11-23) git history mein hai. Is version mein actual code dobara check kiya gaya; v1 ki kuch baatein ab sahi nahi thi (section 2.9 dekho).
 >
 > Pehle ke decisions (v1, user ne diye) jo abhi bhi lagu hain, jab tak aap badlein nahi:

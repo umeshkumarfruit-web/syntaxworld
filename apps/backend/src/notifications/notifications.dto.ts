@@ -5,11 +5,18 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsISO8601,
   IsOptional,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination';
-import type { NotificationCategory, NotificationChannel } from '../generated/prisma/client';
+import type {
+  NotificationCategory,
+  NotificationChannel,
+  NotificationEventStatus,
+} from '../generated/prisma/client';
+import { TEMPLATE_KEYS, type TemplateKey } from './notification-templates';
 
 export class NotificationListQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ description: 'true = sirf unread' })
@@ -24,8 +31,8 @@ export class PreferenceItemDto {
   @IsIn(['in_app', 'push', 'sms', 'email'])
   channel: NotificationChannel;
 
-  @ApiProperty({ enum: ['fees', 'academics', 'attendance', 'announcements'] })
-  @IsIn(['fees', 'academics', 'attendance', 'announcements'])
+  @ApiProperty({ enum: ['fees', 'finance', 'academics', 'attendance', 'announcements'] })
+  @IsIn(['fees', 'finance', 'academics', 'attendance', 'announcements'])
   category: NotificationCategory;
 
   @ApiProperty()
@@ -40,4 +47,32 @@ export class SetPreferencesDto {
   @ValidateNested({ each: true })
   @Type(() => PreferenceItemDto)
   items: PreferenceItemDto[];
+}
+
+/** GET /notifications/events (delivery log) */
+export class NotificationEventQueryDto extends PageQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  branchId?: string;
+
+  @ApiPropertyOptional({ example: 'payment.success' })
+  @IsOptional()
+  @IsIn(TEMPLATE_KEYS)
+  template?: TemplateKey;
+
+  @ApiPropertyOptional({ enum: ['delivered', 'no_recipients', 'failed'] })
+  @IsOptional()
+  @IsIn(['delivered', 'no_recipients', 'failed'])
+  status?: NotificationEventStatus;
+
+  @ApiPropertyOptional({ example: '2026-11-01' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-11-30' })
+  @IsOptional()
+  @IsISO8601({ strict: true })
+  to?: string;
 }

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../errors/api_error.dart';
@@ -31,12 +33,58 @@ class Paged<T> {
 /// Small helpers so repositories stay short. Every error becomes [ApiError].
 extension ApiX on ApiClient {
   Future<Json> getJson(String path, {Map<String, dynamic>? query}) async {
+    final q = _clean(query);
+    final c = cache;
+    if (c == null) return _fetch(path, q);
+    final key = _key(path, q);
+
+    // Background mein aaya naya data (screen refresh ke liye)
+    final fresh = pendingFresh.remove(key);
+    if (fresh != null) return fresh;
+
+    // Is session mein pehle aa chuka: hamesha server (pull-to-refresh, payment ke baad, ...)
+    if (networkSeen.contains(key)) {
+      final hit = recent[key];
+      if (hit != null && DateTime.now().difference(hit.$1) < const Duration(seconds: 3)) return hit.$2;
+      final j = await _fetch(path, q);
+      recent[key] = (DateTime.now(), j);
+      c.write(key, j).ignore();
+      return j;
+    }
+    networkSeen.add(key);
+
+    // App khulne ke baad pehli baar: phone par pichla data ho toh turant, naya peeche se
+    final cached = await c.read(key);
+    if (cached == null) {
+      final j = await _fetch(path, q);
+      recent[key] = (DateTime.now(), j);
+      c.write(key, j).ignore();
+      return j;
+    }
+    _fetch(path, q).then((j) {
+      recent[key] = (DateTime.now(), j);
+      c.write(key, j).ignore();
+      if (jsonEncode(j) != jsonEncode(cached)) {
+        pendingFresh[key] = j;
+        notifyDataChanged();
+      }
+    }, onError: (_) {}).ignore();
+    return cached;
+  }
+
+  Future<Json> _fetch(String path, Map<String, dynamic>? q) async {
     try {
-      final r = await dio.get<Json>(path, queryParameters: _clean(query));
+      final r = await dio.get<Json>(path, queryParameters: q);
       return r.data!;
     } catch (e) {
       throw ApiError.from(e);
     }
+  }
+
+  static String _key(String path, Map<String, dynamic>? q) {
+    if (q == null || q.isEmpty) return path;
+    final keys = q.keys.toList()..sort();
+    return '$path?${keys.map((k) => '$k=${q[k]}').join('&')}';
   }
 
   /// Returns the `data` field

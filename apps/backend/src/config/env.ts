@@ -10,6 +10,10 @@ const base64Key32 = z
   .string()
   .refine((v) => Buffer.from(v, 'base64').length === 32, 'must be 32 bytes encoded as base64');
 
+/** Khaali value (`KEY=`) = set nahi */
+const blankToUndef = <T extends z.ZodTypeAny>(t: T) =>
+  z.preprocess((v) => (v === '' ? undefined : v), t);
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   HOST: z.string().default('127.0.0.1'),
@@ -39,8 +43,18 @@ export const envSchema = z.object({
     .transform((v) => v === 'true'),
   /** General API limit per IP per minute. Login/register/forgot ki sakht limits code mein fixed hain. */
   THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(10).max(100_000).default(120),
-  STORAGE_DRIVER: z.enum(['local']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 's3', 'db']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('../../storage'),
+  /** STORAGE_DRIVER=s3: S3-compatible bucket (Cloudflare R2 / Backblaze B2 / AWS S3) */
+  S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_BUCKET: z.string().optional(),
+  S3_ACCESS_KEY_ID: z.string().optional(),
+  S3_SECRET_ACCESS_KEY: z.string().optional(),
+  S3_FORCE_PATH_STYLE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
   /** Upload limit (MB) - images / PDF */
   UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(50).default(10),
   /** Upload limit (MB) for MP4 lesson videos (multer hard cap is 200MB) */
@@ -48,7 +62,37 @@ export const envSchema = z.object({
   /** Lifetime of signed media URLs (seconds) */
   MEDIA_URL_TTL_SEC: z.coerce.number().int().min(60).max(86_400).default(3600),
   /** Password reset jaise messages: none = bhejo hi nahi; dev-outbox = local file (sirf dev/test) */
-  MESSAGE_DRIVER: z.enum(['none', 'dev-outbox']).default('none'),
+  MESSAGE_DRIVER: z.enum(['none', 'dev-outbox', 'smtp']).default('none'),
+  /** MESSAGE_DRIVER=smtp: email (Gmail app password, Brevo, Zoho...). Password reset OTP isi se. */
+  SMTP_HOST: blankToUndef(z.string().optional()),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: blankToUndef(z.string().optional()),
+  SMTP_PASS: blankToUndef(z.string().optional()),
+  /** "Syntax World <no-reply@example.com>" (na ho toh SMTP_USER) */
+  SMTP_FROM: blankToUndef(z.string().optional()),
+  /**
+   * Meta WhatsApp Cloud API (delete-confirmation OTP Super Admin ke WhatsApp par).
+   * Teeno (token, phone number id, template) hon tabhi WhatsApp chalta hai.
+   */
+  WHATSAPP_ACCESS_TOKEN: blankToUndef(z.string().min(20).optional()),
+  WHATSAPP_PHONE_NUMBER_ID: blankToUndef(
+    z
+      .string()
+      .regex(/^\d{5,30}$/)
+      .optional(),
+  ),
+  /** Meta mein approved "Authentication" template ka naam (body mein {{1}} = code, copy-code button) */
+  WHATSAPP_OTP_TEMPLATE: blankToUndef(
+    z
+      .string()
+      .regex(/^[a-z0-9_]{1,512}$/)
+      .optional(),
+  ),
+  WHATSAPP_TEMPLATE_LANG: blankToUndef(z.string().default('en')),
+  WHATSAPP_API_VERSION: z
+    .string()
+    .regex(/^v\d+\.\d+$/)
+    .default('v23.0'),
   /**
    * Phase 9: payment gateway secrets ko encrypt karne wali key (AES-256-GCM).
    * 32 random bytes, base64. Nahi hai toh gateway settings save nahi hongi (503), baaki app chalegi.
@@ -62,6 +106,14 @@ export const envSchema = z.object({
     .url()
     .transform((v) => v.replace(/\/+$/, ''))
     .optional(),
+  /**
+   * Phase 10: cron jobs (scheduled announcements, fee/class reminders). Tests mein false -
+   * wahan jobs seedha call hote hain. Kai server instances: advisory lock ek hi ko chalne deta hai.
+   */
+  SCHEDULER_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
   /** Live (asli paise) gateway accounts activate karne ki ijazat. Default: band. */
   PAYMENTS_LIVE_ENABLED: z
     .enum(['true', 'false'])
@@ -88,6 +140,17 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   if (env.NODE_ENV === 'production' && env.MESSAGE_DRIVER === 'dev-outbox') {
     throw new Error(
       'Invalid environment configuration:\n  - MESSAGE_DRIVER=dev-outbox is not allowed in production',
+    );
+  }
+  if (env.MESSAGE_DRIVER === 'smtp' && !(env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS)) {
+    throw new Error(
+      'Invalid environment configuration:\n  - MESSAGE_DRIVER=smtp needs SMTP_HOST, SMTP_USER and SMTP_PASS',
+    );
+  }
+  const wa = [env.WHATSAPP_ACCESS_TOKEN, env.WHATSAPP_PHONE_NUMBER_ID, env.WHATSAPP_OTP_TEMPLATE];
+  if (wa.some(Boolean) && !wa.every(Boolean)) {
+    throw new Error(
+      'Invalid environment configuration:\n  - WhatsApp needs WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_OTP_TEMPLATE together',
     );
   }
   if (

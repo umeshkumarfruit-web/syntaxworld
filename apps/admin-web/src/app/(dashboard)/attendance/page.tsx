@@ -42,7 +42,14 @@ type Session = {
   startsAt: string;
   batch: { id: string; code: string; name: string };
   summary: Pct;
-  records: { studentId: string; studentCode: string; fullName: string; status: string }[];
+  records: {
+    studentId: string;
+    studentCode: string;
+    fullName: string;
+    status: string;
+    source?: 'trainer' | 'self_checkin';
+    distanceM?: number | null;
+  }[];
 };
 type SessionRow = Omit<Session, 'records'> & { takenBy: { email: string | null; phone: string | null } };
 type Report = {
@@ -205,6 +212,11 @@ function SessionModal({ id, onClose }: { id: string; onClose: () => void }) {
                 </Td>
                 <Td>
                   <StatusChip status={r.status} />
+                  {r.source === 'self_checkin' && (
+                    <span className="ml-2 text-xs text-muted">
+                      Self check-in{r.distanceM != null ? ` · ${r.distanceM} m` : ''}
+                    </span>
+                  )}
                 </Td>
                 <Td className="text-right">
                   {can(me, 'attendance.correct') && (
@@ -322,7 +334,7 @@ export default function AttendancePage() {
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard label="Running batches" value={String(d.totals.batches)} sub={`${d.totals.marked} marked`} />
+                <StatCard label="Live batches" value={String(d.totals.batches)} sub={`${d.totals.marked} marked`} />
                 <StatCard
                   label="Present + late"
                   value={String(d.totals.present + d.totals.late)}

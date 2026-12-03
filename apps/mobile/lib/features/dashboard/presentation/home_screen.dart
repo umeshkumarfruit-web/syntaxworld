@@ -1,19 +1,24 @@
+import 'dart:math' as math;
+
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app/theme/tokens.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/brand.dart';
 import '../../../core/errors/api_error.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/money.dart';
+import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../attendance/data/attendance_repository.dart';
 import '../../batches/data/batches_repository.dart';
 import '../../batches/domain/batch.dart';
 import '../../notifications/data/notifications_repository.dart';
+import '../../onboarding/presentation/splash_screen.dart';
 import '../../profile/data/profile_repository.dart';
 import '../../profile/domain/profile.dart';
-import '../../profile/presentation/avatar.dart';
 import '../../student_fees/data/fees_repository.dart';
 
 /// Refreshes everything the dashboard shows
@@ -40,31 +45,90 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(myProfileProvider);
     return Scaffold(
-      body: RefreshIndicator(
-        onRefresh: () => refreshDashboard(ref),
-        child: profile.when(
-          skipLoadingOnRefresh: true,
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) {
-            final err = ApiError.from(e);
-            return ListView(
-              children: [
-                const SafeArea(child: SizedBox(height: 24)),
-                if (err.isNotFound)
-                  const _PendingProfile()
-                else
-                  EmptyState(
-                    message: err.friendly,
-                    icon: err.isNetwork ? Icons.wifi_off : Icons.error_outline,
-                    onRetry: () => ref.invalidate(myProfileProvider),
-                  ),
-              ],
-            );
-          },
-          data: (p) => _Dashboard(profile: p),
-        ),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AmbientBackground()),
+          RefreshIndicator(
+            color: AppColors.primary,
+            backgroundColor: AppColors.sheet,
+            onRefresh: () => refreshDashboard(ref),
+            child: profile.when(
+              skipLoadingOnRefresh: true,
+              loading: () => const PageLoader(),
+              error: (e, _) {
+                final err = ApiError.from(e);
+                return ListView(
+                  children: [
+                    const SafeArea(child: SizedBox(height: 24)),
+                    if (err.isNotFound)
+                      const _PendingProfile()
+                    else
+                      EmptyState(
+                        message: err.friendly,
+                        icon: err.isNetwork ? Icons.wifi_off : Icons.error_outline,
+                        onRetry: () => ref.invalidate(myProfileProvider),
+                      ),
+                  ],
+                );
+              },
+              data: (p) => _Dashboard(profile: p),
+            ),
+          ),
+        ],
       ),
     );
+  }
+}
+
+/// Gradient Student ID card shell with shimmer sweep + decorative ring
+class _IdCardShell extends StatelessWidget {
+  const _IdCardShell({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.hero),
+            boxShadow: const [BoxShadow(color: Color(0x73281E8C), blurRadius: 40, offset: Offset(0, 20))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.hero),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: AppColors.idCardGradient,
+                borderRadius: BorderRadius.circular(AppRadius.hero),
+                border: Border.all(color: const Color(0x1FFFFFFF)),
+              ),
+              child: Stack(
+                children: [
+                  Positioned(
+                    right: -60,
+                    bottom: -80,
+                    child: Container(
+                      width: 180,
+                      height: 180,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0x0FFFFFFF), width: 28),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: DefaultTextStyle.merge(
+                      style: const TextStyle(color: AppColors.text),
+                      child: child,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        )
+        .animate(onPlay: loop(context))
+        .shimmer(delay: 1800.ms, duration: 1600.ms, angle: 0.35, color: const Color(0x38FFFFFF));
   }
 }
 
@@ -75,24 +139,24 @@ class _PendingProfile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Padding(
-      padding: EdgeInsets.all(16),
-      child: HeroCard(
+      padding: EdgeInsets.all(20),
+      child: _IdCardShell(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.hourglass_top, color: SwColors.goldDark, size: 32),
+            Icon(Icons.hourglass_top, color: AppColors.goldSoft, size: 32),
             SizedBox(height: 12),
-            Text('Admission pending', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Text('Admission pending', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             SizedBox(height: 6),
             Text(
               'Your account is ready, but your student profile has not been created yet. '
               'Please visit your branch office to complete admission. Your Student ID will appear here.',
-              style: TextStyle(color: Colors.white70, height: 1.4),
+              style: TextStyle(color: AppColors.lavender, height: 1.4),
             ),
           ],
         ),
       ),
-    );
+    ).fadeUp(0);
   }
 }
 
@@ -103,84 +167,211 @@ class _Dashboard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final unread = ref.watch(unreadCountProvider).value ?? 0;
-    return ListView(
-      padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 12, 16, 24),
-      children: [
-        // ---------------- header
-        Row(
-          children: [
-            StudentAvatar(profile: profile, radius: 24),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Hello, ${profile.fullName.split(' ').first}',
-                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-                  ),
-                  Text(
-                    profile.homeBranch.name,
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: unread > 0 ? '$unread unread notifications' : 'Notifications',
-              onPressed: () => context.push('/notifications'),
-              icon: Badge(
-                isLabelVisible: unread > 0,
-                label: Text('$unread'),
-                child: const Icon(Icons.notifications_outlined),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        HeroCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final sections = <Widget>[
+      _Header(profile: profile),
+      _StudentIdCard(profile: profile),
+      if (!profile.isEnrolled)
+        GlassCard(
+          onTap: () => context.go('/courses'),
+          child: const Row(
             children: [
-              const Text('Student ID', style: TextStyle(color: Colors.white60, fontSize: 12)),
-              const SizedBox(height: 2),
-              SelectableText(
-                profile.studentCode,
-                style: const TextStyle(
-                  color: SwColors.goldDark,
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.5,
+              _IconBox(icon: Icons.school_outlined),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'You are not enrolled in a course yet. Browse courses and request admission.',
+                  style: TextStyle(fontSize: 13, height: 1.35),
                 ),
               ),
-              const SizedBox(height: 14),
-              _BatchSummary(profile: profile),
+              Icon(Icons.chevron_right, color: AppColors.muted),
             ],
           ),
         ),
-        if (!profile.isEnrolled) ...[
-          const SizedBox(height: 16),
-          PaddedCard(
-            onTap: () => context.go('/courses'),
-            child: const Row(
+      const _TodaySection(),
+      const _Overview(),
+      const _FeeSummary(),
+      const _Announcements(),
+      const _QuickActions(),
+    ];
+    // Column (lazy list nahi) taaki scroll karke wapas aane par entry animation dobara na chale
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.paddingOf(context).top + 18,
+        20,
+        MediaQuery.paddingOf(context).bottom + 24,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, s) in sections.indexed) ...[if (i > 0) const SizedBox(height: 20), s.fadeUp(i)],
+        ],
+      ),
+    );
+  }
+}
+
+String _greeting(DateTime now) => now.hour < 12
+    ? 'Good morning'
+    : now.hour < 17
+    ? 'Good afternoon'
+    : 'Good evening';
+
+class _Header extends ConsumerWidget {
+  const _Header({required this.profile});
+
+  final StudentProfile profile;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(unreadCountProvider).value ?? 0;
+    return Row(
+      children: [
+        _HeaderAvatar(profile: profile),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _greeting(DateTime.now()),
+                style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500),
+              ),
+              Text(
+                'Hello, ${profile.fullName.split(' ').first}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+              ),
+            ],
+          ),
+        ),
+        PressScale(
+          label: unread > 0 ? '$unread unread notifications' : 'Notifications',
+          onTap: () => context.push('/notifications'),
+          child: Container(
+            width: 46,
+            height: 46,
+            decoration: glassDecoration(radius: AppRadius.tile),
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                Icon(Icons.school_outlined, color: SwColors.indigo),
-                SizedBox(width: 12),
-                Expanded(child: Text('You are not enrolled in a course yet. Browse courses and request admission.')),
-                Icon(Icons.chevron_right),
+                const Icon(Icons.notifications_none_rounded, size: 22),
+                if (unread > 0) const Positioned(top: 11, right: 12, child: _PulseDot()),
               ],
             ),
           ),
-        ],
-        const _TodaySection(),
-        const SectionHeader('Overview'),
-        const _StatsGrid(),
-        const _FeeSummary(),
-        const _Announcements(),
-        const SectionHeader('Quick actions'),
-        const _QuickActions(),
+        ),
       ],
+    );
+  }
+}
+
+/// Gold dot with expanding ring (unread notifications)
+class _PulseDot extends StatelessWidget {
+  const _PulseDot();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(width: 8, height: 8)
+        .animate(onPlay: loop(context))
+        .custom(
+          duration: 1800.ms,
+          builder: (_, v, child) => DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.gold,
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.gold.withValues(alpha: 0.55 * (1 - v)),
+                  spreadRadius: 9 * v,
+                ),
+              ],
+            ),
+            child: child,
+          ),
+        );
+  }
+}
+
+/// Rounded-square photo (authenticated download) or gradient initials
+class _HeaderAvatar extends ConsumerWidget {
+  const _HeaderAvatar({required this.profile});
+
+  final StudentProfile profile;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final radius = BorderRadius.circular(AppRadius.tile);
+    final fallback = Container(
+      width: 46,
+      height: 46,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFFA78BFA)]),
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(color: AppColors.primary.withValues(alpha: 0.45), blurRadius: 24, offset: const Offset(0, 8)),
+        ],
+      ),
+      child: Text(profile.initials, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+    );
+    final id = profile.photoFileId;
+    return Semantics(
+      label: 'Profile photo',
+      child: id == null
+          ? fallback
+          : ref
+                .watch(photoProvider(id))
+                .maybeWhen(
+                  data: (bytes) => ClipRRect(
+                    borderRadius: radius,
+                    child: Image.memory(bytes, width: 46, height: 46, fit: BoxFit.cover),
+                  ),
+                  orElse: () => fallback,
+                ),
+    );
+  }
+}
+
+class _StudentIdCard extends StatelessWidget {
+  const _StudentIdCard({required this.profile});
+
+  final StudentProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return _IdCardShell(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const BrandMark(size: 28),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: BrandName(style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              ),
+              if (profile.isEnrolled)
+                const GlassPill('Enrolled', dot: true)
+              else
+                const GlassPill('Not enrolled', color: AppColors.lavender),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'STUDENT ID',
+            style: TextStyle(fontSize: 11, letterSpacing: 1.4, color: AppColors.lavender, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          SelectableText(profile.studentCode, style: AppText.mono()),
+          const SizedBox(height: 14),
+          _BatchSummary(profile: profile),
+          const SizedBox(height: 2),
+          Text(profile.homeBranch.name, style: const TextStyle(fontSize: 12, color: AppColors.lavender)),
+        ],
+      ),
     );
   }
 }
@@ -193,24 +384,24 @@ class _BatchSummary extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!profile.isEnrolled) {
-      return const Text('No active batch', style: TextStyle(color: Colors.white70));
+      return const Text('No active batch', style: TextStyle(color: AppColors.lavender));
     }
     final batches = ref.watch(myBatchesProvider);
     return batches.when(
-      loading: () => const LinearProgressIndicator(color: SwColors.goldDark, backgroundColor: Colors.white12),
-      error: (e, _) => Text(ApiError.from(e).friendly, style: const TextStyle(color: Colors.white70)),
+      loading: () => const GradientProgressBar(gradient: AppColors.goldGradient),
+      error: (e, _) => Text(ApiError.from(e).friendly, style: const TextStyle(color: AppColors.lavender)),
       data: (list) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final b in list) ...[
             Text(
               b.courses.map((c) => c.name).join(', '),
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
             ),
             const SizedBox(height: 2),
             Text(
               '${b.name} · ${b.trainers.isEmpty ? 'Trainer not assigned yet' : b.trainers.join(', ')}',
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
+              style: const TextStyle(color: AppColors.lavender, fontSize: 12),
             ),
             const SizedBox(height: 6),
           ],
@@ -229,11 +420,11 @@ class _TodaySection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader('Today\'s classes', action: 'Timetable', onAction: () => context.push('/timetable')),
+        GlassSectionHeader('Today’s classes', action: 'Timetable', onAction: () => context.push('/timetable')),
         AsyncView(
           value: slots,
           onRetry: () => ref.invalidate(timetableProvider),
-          loading: const LinearProgressIndicator(),
+          loading: const GradientProgressBar(),
           data: (all) {
             final now = DateTime.now();
             final today = all.where((s) => Dates.ymd(s.day) == Dates.ymd(now)).toList();
@@ -242,24 +433,41 @@ class _TodaySection extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (today.isEmpty)
-                  PaddedCard(
+                  GlassCard(
                     child: Text(
                       all.isEmpty ? 'No classes scheduled.' : 'No class today.',
-                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      style: const TextStyle(color: AppColors.muted, fontSize: 13),
                     ),
                   )
                 else
-                  for (final s in today) ...[_SlotTile(slot: s), const SizedBox(height: 8)],
+                  for (final (i, s) in today.indexed) ...[if (i > 0) const SizedBox(height: 10), _SlotTile(slot: s)],
                 if (next != null && Dates.ymd(next.day) != Dates.ymd(now)) ...[
-                  const SizedBox(height: 8),
-                  PaddedCard(
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      gradient: const LinearGradient(colors: [Color(0x24FFB547), Color(0x08FFB547)]),
+                      border: Border.all(color: const Color(0x38FFB547)),
+                    ),
                     child: Row(
                       children: [
-                        const Icon(Icons.upcoming_outlined, color: SwColors.indigo),
+                        const Icon(Icons.schedule_rounded, color: AppColors.gold, size: 20),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            'Next class: ${Dates.weekday(next.day)}, ${Dates.hm(next.start)} · ${next.batch.name}',
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                const TextSpan(
+                                  text: 'Next class',
+                                  style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.w700),
+                                ),
+                                TextSpan(
+                                  text: ' · ${Dates.weekday(next.day)} · ${Dates.hm(next.start)} · ${next.batch.name}',
+                                ),
+                              ],
+                            ),
+                            style: const TextStyle(fontSize: 13, color: Color(0xFFFBE3B8)),
                           ),
                         ),
                       ],
@@ -285,46 +493,70 @@ class _SlotTile extends StatelessWidget {
     final now = DateTime.now();
     final live = !slot.cancelled && now.isAfter(slot.startsAt) && now.isBefore(slot.endsAt);
     final done = now.isAfter(slot.endsAt);
-    return PaddedCard(
+    final startParts = Dates.hm(slot.start).split(' ');
+    final accent = slot.cancelled ? AppColors.danger : AppColors.primarySoft;
+    final courses = slot.batch.courses.map((c) => c.name).join(', ');
+    return GlassCard(
       child: Row(
         children: [
           Container(
-            width: 4,
-            height: 40,
+            width: 52,
+            height: 52,
             decoration: BoxDecoration(
-              color: slot.cancelled ? SwColors.danger : (live ? SwColors.success : SwColors.indigo),
-              borderRadius: BorderRadius.circular(4),
+              color: accent.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(AppRadius.tile),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  startParts.first,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, height: 1, color: accent),
+                ),
+                if (startParts.length > 1)
+                  Text(
+                    startParts[1],
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: accent),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(slot.batch.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(
+                  courses.isEmpty ? slot.batch.name : courses,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 2),
                 Text(
                   slot.cancelled
                       ? 'Holiday: ${slot.holiday!.title}'
-                      : '${Dates.hm(slot.start)} – ${Dates.hm(slot.end)}',
-                  style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      : '${Dates.hm(slot.start)} – ${Dates.hm(slot.end)} · ${slot.batch.name}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 8),
           if (slot.cancelled)
-            const StatusChip('cancelled')
+            const GlassPill('Cancelled', color: AppColors.danger)
           else if (live)
-            const StatusChip('running')
+            const GlassPill('Live', color: AppColors.gold, dot: true)
           else if (done)
-            const StatusChip('completed'),
+            const GlassPill('Completed'),
         ],
       ),
     );
   }
 }
 
-class _StatsGrid extends ConsumerWidget {
-  const _StatsGrid();
+class _Overview extends ConsumerWidget {
+  const _Overview();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -334,63 +566,178 @@ class _StatsGrid extends ConsumerWidget {
     final unread = ref.watch(unreadCountProvider);
     String pending(AsyncValue v) => v.isLoading ? '…' : '—';
     final pct = att.value?.overall.pct;
-    return GridView.count(
-      padding: EdgeInsets.zero,
-      crossAxisCount: MediaQuery.sizeOf(context).width > 600 ? 4 : 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      childAspectRatio: 1.25,
+    final courseCount = batches.hasValue
+        ? {for (final b in batches.value!) ...b.courses.map((c) => c.id)}.length
+        : null;
+
+    final attendance = _OverviewTile(
+      onTap: () => context.go('/attendance'),
+      leading: _Ring(value: pct == null ? 0 : pct / 100),
+      label: 'Attendance',
+      value: att.hasValue
+          ? (pct == null ? 'Not started' : '${pct.toStringAsFixed(pct % 1 == 0 ? 0 : 1)}%')
+          : pending(att),
+    );
+    final feeTile = GlassCard(
+      tint: AppColors.gold,
+      onTap: () => context.go('/fees'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text('Fees pending', style: TextStyle(fontSize: 12, color: AppColors.goldMuted)),
+          const SizedBox(height: 4),
+          Text(
+            fees.hasValue ? (fees.value!.accounts.isEmpty ? 'No fees' : inr(fees.value!.totalBalance)) : pending(fees),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.gold),
+          ),
+          if (fees.value?.nextDue != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Due ${Dates.day(Dates.ymd(fees.value!.nextDue!.inst.dueDate))}',
+              style: const TextStyle(fontSize: 11, color: AppColors.goldMuted),
+            ),
+          ],
+        ],
+      ),
+    );
+    final courses = _OverviewTile(
+      onTap: () => context.push('/learning'),
+      leading: const _IconBox(icon: Icons.menu_book_outlined),
+      label: 'My courses',
+      value: courseCount == null ? pending(batches) : '$courseCount active',
+    );
+    final notices = _OverviewTile(
+      onTap: () => context.push('/notifications'),
+      leading: const _IconBox(icon: Icons.campaign_outlined, color: AppColors.pinkSoft),
+      label: 'Notifications',
+      value: unread.hasValue ? '${unread.value} new' : pending(unread),
+    );
+
+    Widget row(Widget a, Widget b) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: a),
+          const SizedBox(width: 12),
+          Expanded(child: b),
+        ],
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        StatTile(
-          icon: Icons.event_available_outlined,
-          label: 'Attendance',
-          value: Text(
-            att.hasValue
-                ? (pct == null ? 'Not started' : '${pct.toStringAsFixed(pct % 1 == 0 ? 0 : 1)}%')
-                : pending(att),
-          ),
-          sub: att.value == null || !att.value!.overall.started ? null : '${att.value!.overall.total} classes recorded',
-          color: SwColors.success,
-          onTap: () => context.go('/attendance'),
-        ),
-        StatTile(
-          icon: Icons.account_balance_wallet_outlined,
-          label: 'Fees pending',
-          value: fees.hasValue
-              ? (fees.value!.accounts.isEmpty
-                    ? const Text('No fees')
-                    : MoneyText(fees.value!.totalBalance, size: 18, weight: FontWeight.w700))
-              : Text(pending(fees)),
-          sub: fees.value?.nextDue == null
-              ? null
-              : 'Next due ${Dates.day(Dates.ymd(fees.value!.nextDue!.inst.dueDate))}',
-          color: SwColors.goldText,
-          onTap: () => context.push('/fees'),
-        ),
-        StatTile(
-          icon: Icons.menu_book_outlined,
-          label: 'My courses',
-          value: Text(
-            batches.hasValue
-                ? '${{for (final b in batches.value!) ...b.courses.map((c) => c.id)}.length}'
-                : pending(batches),
-          ),
-          sub: 'Learning materials',
-          onTap: () => context.go('/learning'),
-        ),
-        StatTile(
-          icon: Icons.notifications_outlined,
-          label: 'Notifications',
-          value: Text(unread.hasValue ? '${unread.value}' : pending(unread)),
-          sub: 'Unread',
-          color: SwColors.warning,
-          onTap: () => context.push('/notifications'),
-        ),
+        const GlassSectionHeader('Overview'),
+        row(attendance, feeTile),
+        const SizedBox(height: 12),
+        row(courses, notices),
       ],
     );
   }
+}
+
+class _OverviewTile extends StatelessWidget {
+  const _OverviewTile({required this.leading, required this.label, required this.value, this.onTap});
+
+  final Widget leading;
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          leading,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IconBox extends StatelessWidget {
+  const _IconBox({required this.icon, this.color = AppColors.primarySoft});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 42,
+      height: 42,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      child: Icon(icon, size: 20, color: color),
+    );
+  }
+}
+
+/// Green attendance ring, animates from 0 to [value]
+class _Ring extends StatelessWidget {
+  const _Ring({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value.clamp(0, 1)),
+      duration: const Duration(milliseconds: 1400),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, _) => CustomPaint(size: const Size.square(46), painter: _RingPainter(v)),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.value);
+
+  final double value;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromCircle(center: size.center(Offset.zero), radius: size.width / 2 - 2.5);
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..color = const Color(0x1AFFFFFF);
+    canvas.drawArc(rect, 0, math.pi * 2, false, track);
+    if (value <= 0) return;
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round
+      ..color = AppColors.green;
+    canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * value, false, arc);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.value != value;
 }
 
 class _FeeSummary extends ConsumerWidget {
@@ -401,55 +748,63 @@ class _FeeSummary extends ConsumerWidget {
     final fees = ref.watch(myFeesProvider).value;
     if (fees == null || fees.accounts.isEmpty) return const SizedBox.shrink();
     final next = fees.nextDue;
+
+    Widget line(String label, String amount, {bool strong = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          ),
+          Text(
+            inr(amount),
+            style: TextStyle(
+              fontSize: strong ? 15 : 14,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+              color: AppColors.gold,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader('Fee status', action: 'View all', onAction: () => context.push('/fees')),
-        PaddedCard(
-          onTap: () => context.push('/fees'),
+        GlassSectionHeader('Fee status', action: 'View all', onAction: () => context.go('/fees')),
+        GlassCard(
+          onTap: () => context.go('/fees'),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Column(
             children: [
-              InfoRow(
-                'Total payable',
-                null,
-                trailing: Align(
-                  alignment: Alignment.centerRight,
-                  child: MoneyText(paiseToAmount(fees.totalPayablePaise)),
-                ),
-              ),
-              InfoRow(
-                'Paid',
-                null,
-                trailing: Align(alignment: Alignment.centerRight, child: MoneyText(paiseToAmount(fees.totalPaidPaise))),
-              ),
-              InfoRow(
-                'Pending',
-                null,
-                trailing: Align(
-                  alignment: Alignment.centerRight,
-                  child: MoneyText(fees.totalBalance, weight: FontWeight.w700),
-                ),
-              ),
+              line('Total payable', paiseToAmount(fees.totalPayablePaise)),
+              line('Paid', paiseToAmount(fees.totalPaidPaise)),
+              line('Pending', fees.totalBalance, strong: true),
               if (next != null) ...[
                 const Divider(height: 20),
-                InfoRow(
-                  'Next installment',
-                  null,
-                  trailing: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      MoneyText(next.inst.remaining),
-                      Text(
-                        'Due ${Dates.day(Dates.ymd(next.inst.dueDate))}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: next.inst.status == 'overdue'
-                              ? SwColors.danger
-                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Next installment', style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          inr(next.inst.remaining),
+                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.gold),
                         ),
-                      ),
-                    ],
-                  ),
+                        Text(
+                          'Due ${Dates.day(Dates.ymd(next.inst.dueDate))}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: next.inst.status == 'overdue' ? AppColors.danger : AppColors.muted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ],
             ],
@@ -469,34 +824,54 @@ class _Announcements extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionHeader('Announcements', action: 'View all', onAction: () => context.push('/announcements')),
+        GlassSectionHeader('Announcements', action: 'View all', onAction: () => context.push('/announcements')),
         AsyncView(
           value: list,
           onRetry: () => ref.invalidate(recentAnnouncementsProvider),
-          loading: const LinearProgressIndicator(),
+          loading: const GradientProgressBar(),
           data: (items) => items.isEmpty
-              ? PaddedCard(
-                  child: Text(
-                    'No announcements right now.',
-                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                  ),
+              ? const GlassCard(
+                  child: Text('No announcements right now.', style: TextStyle(color: AppColors.muted, fontSize: 13)),
                 )
-              : PaddedCard(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Column(
-                    children: [
-                      for (final (i, a) in items.indexed) ...[
-                        if (i > 0) const Divider(height: 1),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.campaign_outlined, color: SwColors.indigo),
-                          title: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text('${a.audienceLabel} · ${Dates.relative(a.publishAt)}'),
-                          onTap: () => context.push('/announcements'),
+              : Column(
+                  children: [
+                    for (final (i, a) in items.indexed) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      GlassCard(
+                        onTap: () => context.push('/announcements'),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(top: 6),
+                              decoration: const BoxDecoration(color: AppColors.pink, shape: BoxShape.circle),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    a.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${a.audienceLabel} · ${Dates.relative(a.publishAt)}',
+                                    style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ],
-                  ),
+                  ],
                 ),
         ),
       ],
@@ -510,39 +885,48 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final actions = [
-      (Icons.receipt_long_outlined, 'Fees', '/fees'),
-      (Icons.calendar_month_outlined, 'Timetable', '/timetable'),
-      (Icons.groups_outlined, 'My batch', '/my-batch'),
-      (Icons.assignment_outlined, 'Admissions', '/admission-requests'),
-      (Icons.campaign_outlined, 'Notices', '/announcements'),
-      (Icons.support_agent_outlined, 'Help', '/support'),
+      (Icons.receipt_long_outlined, 'Fees', '/fees', AppColors.gold),
+      (Icons.calendar_month_outlined, 'Timetable', '/timetable', AppColors.primarySoft),
+      (Icons.groups_outlined, 'My batch', '/my-batch', AppColors.greenSoft),
+      (Icons.assignment_outlined, 'Admissions', '/admission-requests', AppColors.primarySoft),
+      (Icons.campaign_outlined, 'Notices', '/announcements', AppColors.pinkSoft),
+      (Icons.support_agent_outlined, 'Help', '/support', AppColors.greenSoft),
     ];
-    return GridView.count(
-      padding: EdgeInsets.zero,
-      crossAxisCount: 3,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 10,
-      childAspectRatio: 1.15,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (icon, label, path) in actions)
-          PaddedCard(
-            padding: const EdgeInsets.all(8),
-            onTap: () => context.push(path),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(height: 6),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        const GlassSectionHeader('Quick actions'),
+        GridView.count(
+          padding: EdgeInsets.zero,
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.05,
+          children: [
+            for (final (icon, label, path, color) in actions)
+              GlassCard(
+                padding: const EdgeInsets.all(8),
+                // Fees ab tab hai: go; baaki pages push
+                onTap: () => path == '/fees' ? context.go(path) : context.push(path),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _IconBox(icon: icon, color: color),
+                    const SizedBox(height: 8),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
+          ],
+        ),
       ],
     );
   }

@@ -123,7 +123,7 @@ class TimetableScreen extends ConsumerWidget {
                 if (list.isEmpty) {
                   return const EmptyState(
                     message: 'No upcoming classes',
-                    hint: 'Classes appear here when you are enrolled in a running batch.',
+                    hint: 'Classes appear here when you are enrolled in a live batch.',
                     icon: Icons.event_busy_outlined,
                   );
                 }

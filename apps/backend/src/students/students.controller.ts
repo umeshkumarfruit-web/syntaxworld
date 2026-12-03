@@ -20,10 +20,13 @@ import {
   AddDocumentDto,
   CreateStudentDto,
   GuardianDto,
+  PurgeStudentDto,
   StudentListQueryDto,
   UpdateMyProfileDto,
   UpdateStudentDto,
+  VerifyDocumentDto,
 } from './students.dto';
+import { StudentPurgeService } from './student-purge.service';
 import { StudentsService } from './students.service';
 
 const uuid = () => new ParseUUIDPipe();
@@ -32,7 +35,10 @@ const uuid = () => new ParseUUIDPipe();
 @ApiBearerAuth('access-token')
 @Controller('students')
 export class StudentsController {
-  constructor(private readonly students: StudentsService) {}
+  constructor(
+    private readonly students: StudentsService,
+    private readonly purger: StudentPurgeService,
+  ) {}
 
   @RequirePermissions('students.read')
   @Get()
@@ -88,6 +94,21 @@ export class StudentsController {
     await this.students.remove(ctx, id, req.requestId);
   }
 
+  @RequirePermissions('students.purge')
+  @Post(':id/purge')
+  @ApiOperation({
+    summary:
+      'Permanent delete (SA: koi bhi, BA: apni branch). Payment history ho toh personal data mitta hai, payments bache rehte hain',
+  })
+  async purge(
+    @CurrentUser() ctx: AccessContext,
+    @Param('id', uuid()) id: string,
+    @Body() dto: PurgeStudentDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.purger.purge(ctx, id, dto.confirmCode, req.requestId) };
+  }
+
   @RequirePermissions('students.update')
   @Post(':id/guardians')
   @ApiOperation({ summary: 'Parent / guardian jodna' })
@@ -110,6 +131,47 @@ export class StudentsController {
     @Req() req: Request,
   ) {
     return { data: await this.students.addDocument(ctx, id, dto, req.requestId) };
+  }
+
+  @RequirePermissions('students.documents')
+  @Patch(':id/documents/:docId')
+  @ApiOperation({ summary: 'Document verify / reject (reject par note zaroori). Audit hota hai' })
+  async verifyDocument(
+    @CurrentUser() ctx: AccessContext,
+    @Param('id', uuid()) id: string,
+    @Param('docId', uuid()) docId: string,
+    @Body() dto: VerifyDocumentDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.students.verifyDocument(ctx, id, docId, dto, req.requestId) };
+  }
+
+  @RequirePermissions('students.documents')
+  @Delete(':id/documents/:docId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Galat upload hatana (file audit ke liye rehti hai)' })
+  async removeDocument(
+    @CurrentUser() ctx: AccessContext,
+    @Param('id', uuid()) id: string,
+    @Param('docId', uuid()) docId: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.students.removeDocument(ctx, id, docId, req.requestId);
+  }
+
+  @RequirePermissions('students.update')
+  @Post(':id/password-reset')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary:
+      'Office se password reset: naya temporary password ek baar dikhta hai, saare sessions band',
+  })
+  async resetPassword(
+    @CurrentUser() ctx: AccessContext,
+    @Param('id', uuid()) id: string,
+    @Req() req: Request,
+  ) {
+    return { data: await this.students.resetPassword(ctx, id, req.requestId) };
   }
 }
 

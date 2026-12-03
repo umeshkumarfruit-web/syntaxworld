@@ -204,6 +204,7 @@ class LmsRepository {
 
 final lmsRepositoryProvider = Provider<LmsRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh repository and data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return LmsRepository(ref.watch(apiClientProvider), ref.watch(configProvider).apiBaseUrl);
 });
 

@@ -33,14 +33,18 @@ export async function api<T>(
     body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     cache: 'no-store',
   });
-  if (r.status === 401 && !location.pathname.startsWith('/login')) {
-    location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+  const loginPath = location.pathname.startsWith('/dev') ? '/dev/login' : '/login';
+  if (r.status === 401 && !location.pathname.startsWith(loginPath)) {
+    location.href = `${loginPath}?next=${encodeURIComponent(location.pathname)}`;
   }
   if (r.status === 204) return undefined as T;
   const json: unknown = await r.json().catch(() => ({}));
   if (!r.ok) {
-    const e = (json as { error?: { code?: string; message?: string } }).error;
-    throw new ApiError(r.status, e?.code ?? 'ERROR', e?.message ?? `Request failed (${r.status})`);
+    const e = (json as { error?: { code?: string; message?: string; details?: unknown[] } }).error;
+    // Validation par backend batata hai kaunsa field galat hai - wahi user ko dikhao
+    const details = (e?.details ?? []).filter((d): d is string => typeof d === 'string');
+    const base = e?.message ?? `Request failed (${r.status})`;
+    throw new ApiError(r.status, e?.code ?? 'ERROR', details.length ? `${base}: ${details.join('; ')}` : base);
   }
   return json as T;
 }

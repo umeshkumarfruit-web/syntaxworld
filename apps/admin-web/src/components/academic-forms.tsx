@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Modal, useToast } from '@/components/ui/overlay';
 import { Alert, Button, Field, Input, Select } from '@/components/ui';
 import { api, type Paged } from '@/lib/api';
+import { useMe } from '@/lib/session-context';
 import type { Branch } from '@/lib/types';
 import { useLoad } from '@/lib/use-load';
 
@@ -15,9 +16,11 @@ export type CourseForm = {
   baseFee: string;
   durationDays: string;
   status: string;
+  /** '' = sab branches (shared). Branch Admin ka course hamesha uski branch ka */
+  branchId: string;
 };
 
-/** Course create/edit (Super Admin). Fee string mein jaati hai, hisaab backend karta hai. */
+/** Course create/edit. Fee string mein jaati hai, hisaab backend karta hai. */
 export function CourseModal({
   initial,
   onClose,
@@ -28,9 +31,15 @@ export function CourseModal({
   onSaved: () => void;
 }) {
   const toast = useToast();
+  const me = useMe();
+  const isSA = me.branchScope === 'all';
   const [f, setF] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const branches = useLoad(
+    () => (isSA ? api<Paged<Branch>>('/branches?pageSize=100').then((r) => r.data) : Promise.resolve([] as Branch[])),
+    [isSA],
+  );
   const set = (k: keyof CourseForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   async function save() {
@@ -42,6 +51,8 @@ export function CourseModal({
       baseFee: Number(f.baseFee),
       ...(f.durationDays ? { durationDays: Number(f.durationDays) } : {}),
       status: f.status,
+      // Sirf Super Admin branch chunta/badalta hai
+      ...(isSA && (!f.id || f.branchId !== initial.branchId) ? { branchId: f.branchId || null } : {}),
     };
     try {
       if (f.id) await api(`/courses/${f.id}`, { method: 'PATCH', body });
@@ -73,6 +84,27 @@ export function CourseModal({
             <Field label="Title">
               <Input value={f.title} onChange={set('title')} maxLength={200} />
             </Field>
+          </div>
+          <div className="sm:col-span-2">
+            {isSA ? (
+              <Field
+                label="Visible in"
+                hint="A branch course is shown only to that branch's admin, trainers and students."
+              >
+                <Select value={f.branchId} onChange={set('branchId')}>
+                  <option value="">All branches</option>
+                  {branches.data?.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      Only {b.code} · {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <p className="text-xs text-muted">
+                This course belongs to your branch. Other branches and their students will not see it.
+              </p>
+            )}
           </div>
           <Field label="Base fee (₹)">
             <Input type="number" min="0" step="0.01" value={f.baseFee} onChange={set('baseFee')} />
@@ -137,9 +169,9 @@ export function BatchModal({
   const branches = useLoad(() => api<Paged<Branch>>('/branches?pageSize=100').then((r) => r.data), []);
   const courses = useLoad(
     () =>
-      api<Paged<{ id: string; code: string; title: string; status: string }>>('/courses?pageSize=100').then(
-        (r) => r.data,
-      ),
+      api<Paged<{ id: string; code: string; title: string; status: string; branchId: string | null }>>(
+        '/courses?pageSize=100',
+      ).then((r) => r.data),
     [],
   );
   const plans = useLoad(
@@ -161,7 +193,6 @@ export function BatchModal({
 
   const missing = [
     !f.branchId && 'Branch',
-    !f.code && 'Code',
     f.name.trim().length < 2 && 'Name (at least 2 letters)',
     !f.startDate && 'Start date',
   ].filter(Boolean) as string[];
@@ -185,7 +216,7 @@ export function BatchModal({
       } else {
         const r = await api<{ data: { id: string } }>('/batches', {
           method: 'POST',
-          body: { ...common, branchId: f.branchId, code: f.code.trim().toUpperCase(), startDate: f.startDate },
+          body: { ...common, branchId: f.branchId, startDate: f.startDate },
         });
         id = r.data.id;
       }
@@ -213,7 +244,15 @@ export function BatchModal({
             </Select>
           </Field>
           <Field label="Code">
-            <Input value={f.code} onChange={set('code')} disabled={!!f.id} maxLength={20} />
+            <Input
+              value={f.id ? f.code : ''}
+              placeholder={
+                f.courseIds.length
+                  ? `Auto: ${courses.data?.find((c) => c.id === f.courseIds[0])?.code ?? 'COURSE'}-01, -02…`
+                  : 'Auto: BATCH-01 (or link a course)'
+              }
+              disabled
+            />
           </Field>
           <Field label="Name">
             <Input value={f.name} onChange={set('name')} maxLength={120} />
@@ -237,7 +276,7 @@ export function BatchModal({
             <Field label="Status">
               <Select value={f.status} onChange={set('status')}>
                 <option value="upcoming">Upcoming</option>
-                <option value="running">Running</option>
+                <option value="running">Live</option>
                 <option value="completed">Completed</option>
                 <option value="cancelled">Cancelled</option>
               </Select>
@@ -262,6 +301,7 @@ export function BatchModal({
           <div className="flex max-h-32 flex-wrap gap-1 overflow-y-auto">
             {courses.data
               ?.filter((c) => c.status !== 'archived' || f.courseIds.includes(c.id))
+              .filter((c) => !c.branchId || !f.branchId || c.branchId === f.branchId)
               .map((c) => (
                 <button
                   key={c.id}
@@ -274,8 +314,8 @@ export function BatchModal({
               ))}
             {courses.data && courses.data.length === 0 && (
               <p className="text-xs text-muted">
-                No courses yet. A Super Admin must add a course (Courses → New course) before it can be linked
-                to a batch. Students see a batch's course in the app only after it is linked here.
+                No courses yet. Add a course first (Courses → New course) before it can be linked to a batch. Students
+                see a batch's course in the app only after it is linked here.
               </p>
             )}
           </div>
@@ -295,10 +335,7 @@ export function BatchModal({
               payment gateway (Settings → Payment gateway).
             </p>
             <Field label="Price (fee plan, full amount is charged)">
-              <Select
-                value={f.onlineFeePlanId}
-                onChange={(e) => setF({ ...f, onlineFeePlanId: e.target.value })}
-              >
+              <Select value={f.onlineFeePlanId} onChange={(e) => setF({ ...f, onlineFeePlanId: e.target.value })}>
                 <option value="">Select</option>
                 {plans.data?.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -311,19 +348,19 @@ export function BatchModal({
               <p className="text-xs text-danger">Choose a fee plan to turn on online admission.</p>
             )}
             {plans.data && plans.data.length === 0 && (
-              <p className="text-xs text-muted">No active fee plan for this batch&apos;s courses. Add one in Fees first.</p>
+              <p className="text-xs text-muted">
+                No active fee plan for this batch&apos;s courses. Add one in Fees first.
+              </p>
             )}
           </div>
         )}
-        {!f.id && missing.length > 0 && (
-          <p className="text-xs text-muted">To save, fill in: {missing.join(', ')}.</p>
-        )}
+        {!f.id && missing.length > 0 && <p className="text-xs text-muted">To save, fill in: {missing.join(', ')}.</p>}
         {error && <Alert>{error}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy || !f.branchId || !f.code || f.name.trim().length < 2 || !f.startDate}>
+          <Button onClick={save} disabled={busy || !f.branchId || f.name.trim().length < 2 || !f.startDate}>
             Save
           </Button>
         </div>

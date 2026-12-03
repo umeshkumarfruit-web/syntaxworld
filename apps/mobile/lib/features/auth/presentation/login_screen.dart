@@ -1,14 +1,20 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
+import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../onboarding/presentation/splash_screen.dart';
 import '../../../l10n/strings.dart';
 import '../domain/session.dart';
 import 'auth_controller.dart';
+import '../../../app/theme/brand.dart';
 
 /// Shared gradient layout for login / register / forgot password
 class AuthScaffold extends StatelessWidget {
@@ -22,53 +28,79 @@ class AuthScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(gradient: SwColors.heroGradient),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (back)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: IconButton(
-                          tooltip: 'Back',
-                          onPressed: () => context.canPop() ? context.pop() : context.go('/login'),
-                          icon: const Icon(Icons.arrow_back, color: Colors.white),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AmbientBackground(secondaryOpacity: 0.2)),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (back)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: GlassIconButton(
+                            icon: Icons.arrow_back_rounded,
+                            tooltip: 'Back',
+                            onTap: () => context.canPop() ? context.pop() : context.go('/login'),
+                          ),
+                        ).fadeUp(0),
+                      if (back) const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          const BrandMark(size: 48)
+                              .animate()
+                              .scaleXY(begin: 0.6, end: 1, duration: 600.ms, curve: Curves.easeOutBack)
+                              .then()
+                              .shimmer(duration: 1200.ms, color: const Color(0x55FFFFFF)),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: BrandName(style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ).fadeUp(1),
+                      const SizedBox(height: 30),
+                      ShaderMask(
+                        shaderCallback: (r) =>
+                            const LinearGradient(colors: [Colors.white, AppColors.lavender]).createShader(r),
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.6,
+                          ),
                         ),
-                      ),
-                    const Row(
-                      children: [
-                        BrandMark(size: 44),
-                        SizedBox(width: 12),
-                        Text(
-                          'Syntax World',
-                          style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w700),
+                      ).fadeUp(2),
+                      const SizedBox(height: 6),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(color: AppColors.muted, fontSize: 14, height: 1.45),
+                      ).fadeUp(3),
+                      const SizedBox(height: 24),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadius.hero),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                          child: Container(
+                            padding: const EdgeInsets.all(22),
+                            decoration: glassDecoration(radius: AppRadius.hero),
+                            child: child,
+                          ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    Text(
-                      title,
-                      style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(subtitle, style: const TextStyle(color: Colors.white70)),
-                    const SizedBox(height: 20),
-                    Card(
-                      child: Padding(padding: const EdgeInsets.all(20), child: child),
-                    ),
-                  ],
+                      ).fadeUp(4),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -197,7 +229,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text('New to Syntax World?'),
+                    const Text('New here?'),
                     TextButton(onPressed: () => context.push('/register'), child: const Text('Create account')),
                   ],
                 )

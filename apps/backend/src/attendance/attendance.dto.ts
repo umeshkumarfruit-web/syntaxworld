@@ -223,3 +223,34 @@ export class CorrectStaffAttendanceDto {
   @MaxLength(300)
   reason: string;
 }
+
+/** Student branch par pahunch kar app se khud attendance. Location zaroori (sirf isi waqt). */
+export class StudentCheckInDto {
+  @ApiProperty()
+  @IsUUID()
+  batchId: string;
+
+  @ApiProperty()
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(-90)
+  @Max(90)
+  lat: number;
+
+  @ApiProperty()
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(-180)
+  @Max(180)
+  lng: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 1 })
+  @Min(0)
+  @Max(100000)
+  accuracyM?: number;
+
+  @ApiPropertyOptional({ description: 'Phone ka time (sirf drift check ke liye)' })
+  @IsOptional()
+  @IsISO8601()
+  clientTime?: string;
+}

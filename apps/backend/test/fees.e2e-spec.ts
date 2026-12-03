@@ -100,7 +100,7 @@ describe('Fees: plans, accounts, EMI, discounts (e2e)', () => {
   });
 
   // ----------------------------------------------------------------- plans
-  it('fee plans: SA only, EMI total must match, seq without gaps, tenant isolated', async () => {
+  it('fee plans: shared course SA only, EMI total must match, seq without gaps, tenant isolated', async () => {
     const body = {
       courseId,
       name: '3 EMI',
@@ -146,7 +146,7 @@ describe('Fees: plans, accounts, EMI, discounts (e2e)', () => {
       .get(`/api/v1/fee-plans?courseId=${courseId}`)
       .set(auth(baA))
       .expect(200);
-    expect(list.body.meta.total).toBe(1);
+    expect(list.body.meta.total).toBe(2); // auto "Full payment" + 3 EMI
     await http(app).get('/api/v1/fee-plans').set(auth(trA)).expect(403);
     await http(app).get(`/api/v1/fee-plans/${planId}`).set(auth(saB)).expect(404);
   });

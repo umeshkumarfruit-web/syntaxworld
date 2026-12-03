@@ -80,6 +80,16 @@ export class PaymentListQueryDto extends PageQueryDto {
   @IsUUID()
   feeAccountId?: string;
 
+  @ApiPropertyOptional({ description: 'Sirf is batch ke students ki payments' })
+  @IsOptional()
+  @IsUUID()
+  batchId?: string;
+
+  @ApiPropertyOptional({ description: 'Sirf is course ke batches ke students ki payments' })
+  @IsOptional()
+  @IsUUID()
+  courseId?: string;
+
   @ApiPropertyOptional({ example: '2026-11-01', description: 'Institute timezone ka din' })
   @IsOptional()
   @Matches(DATE_RE)

@@ -43,3 +43,12 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# APK downloads (build output, not source)
+apps/admin-web/public/download/
+
+# Vercel CLI project link
+.vercel
+
+# APK builds (source code nahi)
+*.apk

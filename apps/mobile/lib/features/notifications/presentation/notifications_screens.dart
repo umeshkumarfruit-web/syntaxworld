@@ -10,7 +10,8 @@ import '../data/notifications_repository.dart';
 import '../domain/notice.dart';
 
 IconData _icon(AppNotification n) => switch (n.category ?? n.type) {
-  'fees' || 'fee_due' || 'payment_received' => Icons.receipt_long_outlined,
+  'fees' || 'finance' || 'fee_due' || 'payment_received' => Icons.receipt_long_outlined,
+  'system' || 'security' => Icons.shield_outlined,
   'attendance' => Icons.event_available_outlined,
   'academics' => Icons.school_outlined,
   'announcements' || 'announcement' => Icons.campaign_outlined,
@@ -144,17 +145,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         child: Container(
                           width: 9,
                           height: 9,
-                          decoration: const BoxDecoration(color: SwColors.indigo, shape: BoxShape.circle),
+                          decoration: BoxDecoration(color: SwColors.indigo, shape: BoxShape.circle),
                         ),
                       )
                     : null,
                 onTap: () => _open(i),
               ),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              ),
+            if (_loading) const Padding(padding: EdgeInsets.all(16), child: PageLoader()),
             if (!_loading && (_last?.hasMore ?? false))
               Center(
                 child: TextButton(onPressed: _load, child: const Text('Load more')),
@@ -208,7 +205,7 @@ class AnnouncementsScreen extends ConsumerWidget {
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(Icons.campaign_outlined, color: SwColors.indigo, size: 20),
+                                    Icon(Icons.campaign_outlined, color: SwColors.indigo, size: 20),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(a.title, style: const TextStyle(fontWeight: FontWeight.w700)),

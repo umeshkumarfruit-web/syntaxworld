@@ -243,4 +243,26 @@ export class LmsScope {
     });
     return [...new Set(rows.map((r) => r.studentId))];
   }
+
+  /**
+   * Notification ke liye: kisko (students) + kis branch ka maamla (batch ki branch;
+   * course-wide content = NULL, kyunki course poore institute ka hai)
+   */
+  async audience(ctx: AccessContext, courseId: string, batchId: string | null) {
+    const [userIds, branchId] = await Promise.all([
+      this.audienceUserIds(ctx, courseId, batchId),
+      this.branchOf(ctx, batchId),
+    ]);
+    return { branchId, to: { userIds } };
+  }
+
+  /** Batch ki branch (batch nahi = NULL) */
+  async branchOf(ctx: AccessContext, batchId: string | null | undefined) {
+    if (!batchId) return null;
+    const b = await this.prisma.batch.findFirst({
+      where: { id: batchId, instituteId: ctx.instituteId },
+      select: { branchId: true },
+    });
+    return b?.branchId ?? null;
+  }
 }

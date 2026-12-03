@@ -137,7 +137,7 @@ class _TrainerStudentsScreenState extends ConsumerState<TrainerStudentsScreen> {
                       backgroundColor: SwColors.indigo.withValues(alpha: 0.12),
                       child: Text(
                         s.initials,
-                        style: const TextStyle(color: SwColors.indigo, fontWeight: FontWeight.w700),
+                        style: TextStyle(color: SwColors.indigo, fontWeight: FontWeight.w700),
                       ),
                     ),
                     title: Text(s.fullName),
@@ -147,11 +147,7 @@ class _TrainerStudentsScreenState extends ConsumerState<TrainerStudentsScreen> {
                   ),
                 ),
               ),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              ),
+            if (_loading) const Padding(padding: EdgeInsets.all(16), child: PageLoader()),
             if (!_loading && (_last?.hasMore ?? false))
               Center(
                 child: TextButton(onPressed: _load, child: const Text(S.loadMore)),
@@ -267,7 +263,7 @@ class TrainerStudentDetailScreen extends ConsumerWidget {
             PaddedCard(
               child: Row(
                 children: [
-                  const Icon(Icons.auto_stories_outlined, color: SwColors.indigo),
+                  Icon(Icons.auto_stories_outlined, color: SwColors.indigo),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(S.learningProgressSoon, style: TextStyle(fontSize: 13, color: muted)),

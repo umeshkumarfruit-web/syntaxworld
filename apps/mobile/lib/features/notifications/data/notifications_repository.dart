@@ -36,6 +36,7 @@ class NotificationsRepository {
 
 final notificationsRepositoryProvider = Provider<NotificationsRepository>((ref) {
   ref.watch(currentUserIdProvider); // new user -> fresh repository and data
+  ref.watch(dataRevisionProvider); // background mein naya data -> screens update
   return NotificationsRepository(ref.watch(apiClientProvider));
 });
 

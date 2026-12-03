@@ -12,8 +12,12 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AccessContext } from '../access/access-context';
-import { AnyAuthenticated, CurrentUser } from '../common/decorators';
-import { NotificationListQueryDto, SetPreferencesDto } from './notifications.dto';
+import { AnyAuthenticated, CurrentUser, RequirePermissions } from '../common/decorators';
+import {
+  NotificationEventQueryDto,
+  NotificationListQueryDto,
+  SetPreferencesDto,
+} from './notifications.dto';
 import { NotificationsService } from './notifications.service';
 
 @ApiTags('Notifications')
@@ -62,5 +66,22 @@ export class NotificationsController {
   @Put('notification-preferences')
   async setPrefs(@CurrentUser() ctx: AccessContext, @Body() dto: SetPreferencesDto) {
     return { data: await this.notifications.setPreferences(ctx, dto.items) };
+  }
+}
+
+@ApiTags('Notifications')
+@ApiBearerAuth('access-token')
+@Controller('notifications')
+export class NotificationEventsController {
+  constructor(private readonly notifications: NotificationsService) {}
+
+  @RequirePermissions('notifications.logs.read')
+  @Get('events')
+  @ApiOperation({
+    summary:
+      'Delivery log: ?branchId&template&status&from&to. SA saari branches, BA sirf apni branch',
+  })
+  events(@CurrentUser() ctx: AccessContext, @Query() q: NotificationEventQueryDto) {
+    return this.notifications.events(ctx, q);
   }
 }

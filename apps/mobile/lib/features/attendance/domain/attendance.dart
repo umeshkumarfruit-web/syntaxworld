@@ -150,3 +150,56 @@ class CorrectionRequest {
     );
   }
 }
+
+/// One of today's classes for self check-in (`GET /me/attendance/today`)
+class TodayCheckIn {
+  const TodayCheckIn({
+    required this.batchId,
+    required this.batchName,
+    required this.branchName,
+    required this.start,
+    required this.end,
+    required this.opensAt,
+    required this.holiday,
+    required this.window,
+    required this.canCheckIn,
+    required this.branchLocationSet,
+    required this.status,
+    required this.selfCheckIn,
+  });
+
+  final String batchId;
+  final String batchName;
+  final String branchName;
+  final String? start;
+  final String? end;
+  final String? opensAt;
+  final String? holiday;
+
+  /// not_open | open | closed
+  final String window;
+  final bool canCheckIn;
+  final bool branchLocationSet;
+
+  /// Today's status if already marked (by self check-in or by the trainer)
+  final String? status;
+  final bool selfCheckIn;
+
+  factory TodayCheckIn.fromJson(Json j) {
+    final r = j['record'] as Json?;
+    return TodayCheckIn(
+      batchId: (j['batch'] as Json)['id'] as String,
+      batchName: ((j['batch'] as Json)['name'] ?? '') as String,
+      branchName: ((j['branch'] as Json?)?['name'] ?? '') as String,
+      start: j['start'] as String?,
+      end: j['end'] as String?,
+      opensAt: j['opensAt'] as String?,
+      holiday: j['holiday'] as String?,
+      window: (j['window'] ?? 'open') as String,
+      canCheckIn: (j['canCheckIn'] ?? false) as bool,
+      branchLocationSet: (j['branchLocationSet'] ?? false) as bool,
+      status: r?['status'] as String?,
+      selfCheckIn: r?['source'] == 'self_checkin',
+    );
+  }
+}

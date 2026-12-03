@@ -98,6 +98,15 @@ export class AssignmentsService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  /** Notification log ke liye assignment ke batch ki branch */
+  private async assignmentBranch(ctx: AccessContext, tx: Tx, assignmentId: string) {
+    const a = await tx.assignment.findFirst({
+      where: { id: assignmentId, batch: { instituteId: ctx.instituteId } },
+      select: { batch: { select: { branchId: true } } },
+    });
+    return a?.batch.branchId ?? null;
+  }
+
   private log(
     ctx: AccessContext,
     tx: Tx,
@@ -300,12 +309,12 @@ export class AssignmentsService {
         where: { batchId: a.batchId, status: 'active' },
         select: { studentId: true },
       });
-      await this.notifications.notifyUsers(tx, {
-        userIds: students.map((s) => s.studentId),
-        category: 'academics',
-        type: 'learning',
-        title: 'New assignment',
-        body: `${a.title} is due on ${a.dueAt.toISOString().slice(0, 10)}.`,
+      await this.notifications.send(tx, {
+        template: 'assignment.new',
+        vars: { title: a.title, due: a.dueAt.toISOString().slice(0, 10) },
+        instituteId: ctx.instituteId,
+        branchId: await this.scope.branchOf(ctx, a.batchId),
+        to: { userIds: students.map((s) => s.studentId) },
         data: { kind: 'assignment', assignmentId: id },
       });
       return view(p);
@@ -439,12 +448,16 @@ export class AssignmentsService {
         },
         requestId,
       );
-      await this.notifications.notifyUsers(tx, {
-        userIds: [s.studentId],
-        category: 'academics',
-        type: 'result',
-        title: 'Assignment graded',
-        body: `${s.assignment.title}: ${new Prisma.Decimal(dto.marks).toFixed(2)} / ${s.assignment.maxMarks.toFixed(2)}.`,
+      await this.notifications.send(tx, {
+        template: 'assignment.graded',
+        vars: {
+          title: s.assignment.title,
+          marks: new Prisma.Decimal(dto.marks).toFixed(2),
+          max: s.assignment.maxMarks.toFixed(2),
+        },
+        instituteId: ctx.instituteId,
+        branchId: await this.assignmentBranch(ctx, tx, s.assignmentId),
+        to: { userIds: [s.studentId] },
         data: { kind: 'submission', assignmentId: s.assignmentId },
       });
       return subView(u);
@@ -479,12 +492,12 @@ export class AssignmentsService {
         { before: { status: s.status, marks: dec(s.marks) }, after: { feedback: dto.feedback } },
         requestId,
       );
-      await this.notifications.notifyUsers(tx, {
-        userIds: [s.studentId],
-        category: 'academics',
-        type: 'learning',
-        title: 'Trainer feedback',
-        body: `${s.assignment.title} was returned for correction.`,
+      await this.notifications.send(tx, {
+        template: 'assignment.returned',
+        vars: { title: s.assignment.title },
+        instituteId: ctx.instituteId,
+        branchId: await this.assignmentBranch(ctx, tx, s.assignmentId),
+        to: { userIds: [s.studentId] },
         data: { kind: 'submission', assignmentId: s.assignmentId },
       });
       return subView(u);
@@ -690,14 +703,14 @@ export class AssignmentsService {
       );
       const owner = await tx.assignment.findUniqueOrThrow({
         where: { id },
-        select: { createdById: true },
+        select: { createdById: true, batch: { select: { branchId: true } } },
       });
-      await this.notifications.notifyUsers(tx, {
-        userIds: [owner.createdById],
-        category: 'academics',
-        type: 'learning',
-        title: 'Submission received',
-        body: `A student submitted ${a.title}.`,
+      await this.notifications.send(tx, {
+        template: 'submission.received',
+        vars: { title: a.title },
+        instituteId: ctx.instituteId,
+        branchId: owner.batch.branchId,
+        to: { userIds: [owner.createdById] },
         data: { kind: 'submission', assignmentId: id, submissionId: s.id },
       });
       const full = await tx.assignmentSubmission.findUniqueOrThrow({

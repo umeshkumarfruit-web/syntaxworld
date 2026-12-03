@@ -130,7 +130,7 @@ class TrainerBatchDetailScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            if (summary.isLoading && tb == null) const LinearProgressIndicator(),
+            if (summary.isLoading && tb == null) const GradientProgressBar(),
             if (!summary.isLoading && tb == null)
               const EmptyState(message: S.noBatches, hint: S.notAssignedHint, icon: Icons.lock_outline),
             if (tb != null) ...[
@@ -169,7 +169,7 @@ class TrainerBatchDetailScreen extends ConsumerWidget {
                                 backgroundColor: SwColors.indigo.withValues(alpha: 0.12),
                                 child: Text(
                                   s.fullName.isEmpty ? '?' : s.fullName[0].toUpperCase(),
-                                  style: const TextStyle(color: SwColors.indigo, fontWeight: FontWeight.w700),
+                                  style: TextStyle(color: SwColors.indigo, fontWeight: FontWeight.w700),
                                 ),
                               ),
                               title: Text(s.fullName),

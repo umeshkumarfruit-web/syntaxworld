@@ -47,7 +47,7 @@ const ADMISSION_SELECT = {
   branch: { select: { id: true, code: true, name: true } },
   course: { select: { id: true, code: true, title: true } },
   batch: { select: { id: true, code: true, name: true } },
-  student: { select: { userId: true, studentCode: true, fullName: true } },
+  student: { select: { userId: true, studentCode: true, fullName: true, photoFileId: true } },
 } satisfies Prisma.AdmissionRequestSelect;
 
 const CORRECTION_SELECT = {
@@ -68,7 +68,7 @@ const CORRECTION_SELECT = {
       batch: { select: { id: true, code: true, name: true } },
     },
   },
-  student: { select: { userId: true, studentCode: true, fullName: true } },
+  student: { select: { userId: true, studentCode: true, fullName: true, photoFileId: true } },
 } satisfies Prisma.AttendanceCorrectionRequestSelect;
 
 type CorrectionRow = Prisma.AttendanceCorrectionRequestGetPayload<{
@@ -224,7 +224,13 @@ export class StudentAppService {
   async courseBatches(ctx: AccessContext, courseId: string) {
     const me = await this.me(ctx);
     const course = await this.prisma.course.findFirst({
-      where: { id: courseId, instituteId: ctx.instituteId, deletedAt: null, status: 'published' },
+      where: {
+        id: courseId,
+        instituteId: ctx.instituteId,
+        deletedAt: null,
+        status: 'published',
+        OR: [{ branchId: null }, { branchId: me.homeBranchId }],
+      },
       select: { id: true, code: true, title: true },
     });
     if (!course) throw ApiError.notFound('Course not found');
@@ -327,6 +333,7 @@ export class StudentAppService {
         instituteId: ctx.instituteId,
         deletedAt: null,
         status: 'published',
+        OR: [{ branchId: null }, { branchId: me.homeBranchId }],
       },
       select: { id: true, title: true },
     });
@@ -382,13 +389,12 @@ export class StudentAppService {
           },
           tx,
         );
-        await this.notifications.notifyRoles(tx, {
+        await this.notifications.send(tx, {
+          template: 'admission.request_new',
+          vars: { student: me.fullName, studentCode: me.studentCode, course: course.title },
           instituteId: ctx.instituteId,
-          roles: ['branch_admin', 'super_admin'],
           branchId: me.homeBranchId,
-          category: 'academics',
-          title: 'New admission request',
-          body: `${me.fullName} (${me.studentCode}) requested admission to ${course.title}`,
+          to: { roles: ['branch_admin', 'super_admin'] },
           data: { admissionRequestId: r.id },
         });
         return r.id;
@@ -493,14 +499,19 @@ export class StudentAppService {
           },
           tx,
         );
-        await this.notifications.notifyRoles(tx, {
+        await this.notifications.send(tx, {
+          template: 'attendance.correction_request',
+          vars: {
+            student: me.fullName,
+            studentCode: me.studentCode,
+            date: ymd(rec.session.sessionDate),
+            batch: rec.session.batch.name,
+            from: rec.status,
+            to: dto.requestedStatus,
+          },
           instituteId: ctx.instituteId,
-          roles: ['branch_admin', 'super_admin'],
           branchId: rec.session.branchId,
-          category: 'attendance',
-          type: 'attendance',
-          title: 'Attendance correction request',
-          body: `${me.fullName} (${me.studentCode}): ${ymd(rec.session.sessionDate)} ${rec.session.batch.name} - ${rec.status} to ${dto.requestedStatus}`,
+          to: { roles: ['branch_admin', 'super_admin'] },
           data: { correctionRequestId: r.id },
         });
         return r.id;
@@ -632,11 +643,12 @@ export class StudentAppService {
         },
         tx,
       );
-      await this.notifications.notifyUsers(tx, {
-        userIds: [r.studentId],
-        category: 'academics',
-        title: 'Admission approved',
-        body: `Your admission to ${r.course.title} is confirmed.`,
+      await this.notifications.send(tx, {
+        template: 'admission.approved',
+        vars: { course: r.course.title },
+        instituteId: ctx.instituteId,
+        branchId: r.branchId,
+        to: { userIds: [r.studentId] },
         data: { admissionRequestId: id },
       });
     });
@@ -672,11 +684,12 @@ export class StudentAppService {
         },
         tx,
       );
-      await this.notifications.notifyUsers(tx, {
-        userIds: [r.studentId],
-        category: 'academics',
-        title: 'Admission request not approved',
-        body: `${r.course.title}: ${dto.note.trim()}`,
+      await this.notifications.send(tx, {
+        template: 'admission.rejected',
+        vars: { course: r.course.title, note: dto.note.trim() },
+        instituteId: ctx.instituteId,
+        branchId: r.branchId,
+        to: { userIds: [r.studentId] },
         data: { admissionRequestId: id },
       });
     });
@@ -764,12 +777,12 @@ export class StudentAppService {
         },
         tx,
       );
-      await this.notifications.notifyUsers(tx, {
-        userIds: [r.studentId],
-        category: 'attendance',
-        type: 'attendance',
-        title: 'Attendance corrected',
-        body: `Your attendance correction request was approved (${r.requestedStatus}).`,
+      await this.notifications.send(tx, {
+        template: 'attendance.corrected',
+        vars: { status: r.requestedStatus },
+        instituteId: ctx.instituteId,
+        branchId: r.branchId,
+        to: { userIds: [r.studentId] },
         data: { correctionRequestId: id },
       });
     });
@@ -807,12 +820,12 @@ export class StudentAppService {
         },
         tx,
       );
-      await this.notifications.notifyUsers(tx, {
-        userIds: [r.studentId],
-        category: 'attendance',
-        type: 'attendance',
-        title: 'Attendance correction not approved',
-        body: dto.note.trim(),
+      await this.notifications.send(tx, {
+        template: 'attendance.correction_rejected',
+        vars: { note: dto.note.trim() },
+        instituteId: ctx.instituteId,
+        branchId: r.branchId,
+        to: { userIds: [r.studentId] },
         data: { correctionRequestId: id },
       });
     });

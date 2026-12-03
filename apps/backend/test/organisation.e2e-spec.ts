@@ -2,6 +2,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { AccessContext } from '../src/access/access-context';
 import { PrismaService } from '../src/database/prisma.service';
 import { StaffService } from '../src/staff/staff.service';
+import { WhatsAppSender } from '../src/messaging/whatsapp-sender';
 import { createTestApp, createUser, createWorld, http, login, type World } from './fixtures';
 
 type Tokens = { accessToken: string; refreshToken: string };
@@ -15,14 +16,25 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
   let saAId: string;
   let trainerInBranchB: string;
   const auth = (t: Tokens) => ({ Authorization: `Bearer ${t.accessToken}` });
+  // Asli WhatsApp kabhi nahi: OTP yahan pakdo
+  const sent: { to: string; code: string }[] = [];
+  const fakeWhatsApp = {
+    enabled: true,
+    sendOtp: async (to: string, code: string) => {
+      sent.push({ to, code });
+    },
+  };
+  const lastCode = () => sent[sent.length - 1].code;
+  const saPhone = `+9190${String(Date.now()).slice(-8)}`;
 
   beforeAll(async () => {
-    app = await createTestApp();
+    app = await createTestApp([], [{ provide: WhatsAppSender, useValue: fakeWhatsApp }]);
     prisma = app.get(PrismaService);
     A = await createWorld(prisma, 'orga');
     B = await createWorld(prisma, 'orgb');
     const saUser = await createUser(prisma, A, 'super_admin');
     saAId = saUser.id;
+    await prisma.user.update({ where: { id: saAId }, data: { phone: saPhone } });
     saA = await login(app, A, saUser);
     baA = await login(app, A, await createUser(prisma, A, 'branch_admin', A.branchA));
     trA = await login(app, A, await createUser(prisma, A, 'trainer', A.branchA));
@@ -155,7 +167,7 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
       await http(app).get('/api/v1/branches?pageSize=500').set(auth(saA)).expect(400);
     });
 
-    it('delete: blocked while a batch is running (409), allowed when free (204, then 404)', async () => {
+    it('delete: blocked while a batch is running (409); needs WhatsApp OTP of the Super Admin', async () => {
       const created = await http(app)
         .post('/api/v1/branches')
         .set(auth(saA))
@@ -172,12 +184,113 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
           status: 'running',
         },
       });
-      const busy = await http(app).delete(`/api/v1/branches/${id}`).set(auth(saA)).expect(409);
+      // Busy branch: OTP bhi nahi jata
+      const busy = await http(app)
+        .post(`/api/v1/branches/${id}/delete-otp`)
+        .set(auth(saA))
+        .expect(409);
       expect(busy.body.error.code).toBe('BRANCH_IN_USE');
       await prisma.batch.update({ where: { id: batch.id }, data: { status: 'completed' } });
-      await http(app).delete(`/api/v1/branches/${id}`).set(auth(baA)).expect(403);
-      await http(app).delete(`/api/v1/branches/${id}`).set(auth(saA)).expect(204);
+
+      await http(app).post(`/api/v1/branches/${id}/delete-otp`).set(auth(baA)).expect(403);
+      await http(app)
+        .delete(`/api/v1/branches/${id}`)
+        .set(auth(baA))
+        .send({ otp: '123456' })
+        .expect(403);
+      // Bina OTP ke nahi
+      await http(app).delete(`/api/v1/branches/${id}`).set(auth(saA)).expect(400);
+      const noOtp = await http(app)
+        .delete(`/api/v1/branches/${id}`)
+        .set(auth(saA))
+        .send({ otp: '123456' })
+        .expect(422);
+      expect(noOtp.body.error.code).toBe('OTP_EXPIRED');
+
+      const otp = await http(app)
+        .post(`/api/v1/branches/${id}/delete-otp`)
+        .set(auth(saA))
+        .expect(201);
+      expect(otp.body.data.sentTo).toBe(`${saPhone.slice(0, 3)} ••••••${saPhone.slice(-4)}`);
+      expect(sent[sent.length - 1].to).toBe(saPhone);
+      const code = lastCode();
+      // Turant dobara maangna mana
+      const again = await http(app)
+        .post(`/api/v1/branches/${id}/delete-otp`)
+        .set(auth(saA))
+        .expect(429);
+      expect(again.body.error.code).toBe('OTP_RESEND_WAIT');
+
+      const wrong = code === '000000' ? '111111' : '000000';
+      const bad = await http(app)
+        .delete(`/api/v1/branches/${id}`)
+        .set(auth(saA))
+        .send({ otp: wrong })
+        .expect(422);
+      expect(bad.body.error.code).toBe('OTP_INVALID');
+      expect(bad.body.error.message).toContain('4 tries left');
+      await http(app).get(`/api/v1/branches/${id}`).set(auth(saA)).expect(200);
+
+      await http(app)
+        .delete(`/api/v1/branches/${id}`)
+        .set(auth(saA))
+        .send({ otp: code })
+        .expect(204);
       await http(app).get(`/api/v1/branches/${id}`).set(auth(saA)).expect(404);
+      // OTP ek hi baar (DB mein code plain nahi)
+      const row = await prisma.actionOtp.findFirst({
+        where: { targetId: id },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(row?.consumedAt).not.toBeNull();
+      expect(row?.codeHash).not.toContain(code);
+    });
+
+    it('delete OTP: 5 wrong tries lock it; OTP of one branch does not work for another', async () => {
+      const mkBranch = async (code: string) =>
+        (
+          await http(app)
+            .post('/api/v1/branches')
+            .set(auth(saA))
+            .send({ code, name: code })
+            .expect(201)
+        ).body.data.id as string;
+      const b1 = await mkBranch('LCK1');
+      const b2 = await mkBranch('LCK2');
+      await http(app).post(`/api/v1/branches/${b1}/delete-otp`).set(auth(saA)).expect(201);
+      const code = lastCode();
+      // b1 ka OTP b2 par nahi chalega
+      const other = await http(app)
+        .delete(`/api/v1/branches/${b2}`)
+        .set(auth(saA))
+        .send({ otp: code })
+        .expect(422);
+      expect(other.body.error.code).toBe('OTP_EXPIRED');
+      const wrong = code === '000000' ? '111111' : '000000';
+      for (let i = 0; i < 5; i++) {
+        await http(app)
+          .delete(`/api/v1/branches/${b1}`)
+          .set(auth(saA))
+          .send({ otp: wrong })
+          .expect(422);
+      }
+      const locked = await http(app)
+        .delete(`/api/v1/branches/${b1}`)
+        .set(auth(saA))
+        .send({ otp: code })
+        .expect(422);
+      expect(locked.body.error.code).toBe('OTP_LOCKED');
+      await http(app).get(`/api/v1/branches/${b1}`).set(auth(saA)).expect(200);
+    });
+
+    it('delete OTP: Super Admin without a phone number is told to add one', async () => {
+      // Institute B ke SA ka phone nahi hai
+      const r = await http(app)
+        .post(`/api/v1/branches/${B.branchA}/delete-otp`)
+        .set(auth(saB))
+        .expect(422);
+      expect(r.body.error.code).toBe('WHATSAPP_NUMBER_MISSING');
+      await http(app).get(`/api/v1/branches/${B.branchA}`).set(auth(saB)).expect(200);
     });
   });
 
@@ -208,6 +321,91 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
         .send({ fullName: 'Dup', email, staffType: 'trainer', branchId: A.branchA })
         .expect(409);
       expect(dup.body.error.code).toBe('ACCOUNT_EXISTS');
+    });
+
+    it('SA can set the Branch Admin password; BA logs in with it; weak password rejected', async () => {
+      const email = `ba-pw-${Date.now()}@a.test`;
+      const password = 'BranchAdmin2026';
+      const res = await http(app)
+        .post('/api/v1/staff')
+        .set(auth(saA))
+        .send({
+          fullName: 'BA With Pw',
+          email,
+          password,
+          staffType: 'branch_admin',
+          branchId: A.branchA,
+        })
+        .expect(201);
+      expect(res.body.data.temporaryPassword).toBeNull();
+      expect(res.body.data.staff.roles[0]).toMatchObject({
+        key: 'branch_admin',
+        branchId: A.branchA,
+      });
+      await login(app, A, { id: res.body.data.staff.id, email, password });
+      const weak = await http(app)
+        .post('/api/v1/staff')
+        .set(auth(saA))
+        .send({
+          fullName: 'Weak',
+          email: `weak-${Date.now()}@a.test`,
+          password: 'onlyletters',
+          staffType: 'branch_admin',
+          branchId: A.branchA,
+        })
+        .expect(422);
+      expect(weak.body.error.code).toBe('WEAK_PASSWORD');
+    });
+
+    it('delete account: only SA can delete (admins and trainers); login gone, email reusable', async () => {
+      const password = 'DeleteMe2026x';
+      const mk = async (staffType: string, email: string) =>
+        (
+          await http(app)
+            .post('/api/v1/staff')
+            .set(auth(saA))
+            .send({ fullName: 'To Delete', email, password, staffType, branchId: A.branchA })
+            .expect(201)
+        ).body.data.staff.id as string;
+      const baEmail = `del-ba-${Date.now()}@a.test`;
+      const trEmail = `del-tr-${Date.now()}@a.test`;
+      const baId = await mk('branch_admin', baEmail);
+      const trId = await mk('trainer', trEmail);
+      const tryLogin = (identifier: string) =>
+        http(app).post('/api/v1/auth/login').send({ instituteSlug: A.slug, identifier, password });
+
+      // Sirf SA delete kar sakta hai: BA na admin ko, na apni branch ke trainer ko; khud ko koi nahi
+      await http(app).delete(`/api/v1/staff/${baId}`).set(auth(baA)).expect(403);
+      await http(app).delete(`/api/v1/staff/${trId}`).set(auth(baA)).expect(403);
+      await http(app).delete(`/api/v1/staff/${saAId}`).set(auth(saA)).expect(403);
+      await http(app).delete(`/api/v1/staff/${trId}`).set(auth(trA)).expect(403);
+
+      await http(app).delete(`/api/v1/staff/${trId}`).set(auth(saA)).expect(204);
+      await tryLogin(trEmail).expect(401);
+
+      // SA Branch Admin delete karta hai: login band, profile gayab, email phir se use ho sakta hai
+      await tryLogin(baEmail).expect(200);
+      // Branch Admin delete = Super Admin ke WhatsApp OTP ke bina nahi; trainer ke liye OTP nahi
+      const noOtp = await http(app)
+        .delete(`/api/v1/staff/${baId}?reason=Left`)
+        .set(auth(saA))
+        .expect(422);
+      expect(noOtp.body.error.code).toBe('OTP_REQUIRED');
+      await http(app).post(`/api/v1/staff/${baId}/delete-otp`).set(auth(baA)).expect(403);
+      await http(app).post(`/api/v1/staff/${baId}/delete-otp`).set(auth(saA)).expect(201);
+      await http(app)
+        .delete(`/api/v1/staff/${baId}?reason=Left`)
+        .set(auth(saA))
+        .send({ otp: lastCode() })
+        .expect(204);
+      await tryLogin(baEmail).expect(401);
+      await http(app).get(`/api/v1/staff/${baId}`).set(auth(saA)).expect(404);
+      await http(app).delete(`/api/v1/staff/${baId}`).set(auth(saA)).expect(404);
+      await mk('branch_admin', baEmail);
+      const log = await prisma.auditLog.findFirst({
+        where: { entityId: baId, action: 'user.deleted' },
+      });
+      expect(log?.beforeValue).toMatchObject({ email: baEmail });
     });
 
     it('BA creates trainers only in own branch; cannot create Branch Admins or set salary', async () => {
@@ -265,7 +463,7 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
       expect(sb.body.data.map((s: { id: string }) => s.id)).not.toContain(trainerInBranchB);
     });
 
-    it('blocking a trainer ends their sessions; BA cannot block admins or themselves', async () => {
+    it('blocking a trainer ends their sessions; only SA can block/activate staff', async () => {
       const email = `blk-${Date.now()}@a.test`;
       const created = await http(app)
         .post('/api/v1/staff')
@@ -276,9 +474,15 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
       const t = await login(app, A, { id: staff.id, email, password: temporaryPassword });
       await http(app).get('/api/v1/auth/me').set(auth(t)).expect(200);
 
-      const res = await http(app)
+      // Branch Admin apni branch ke trainer ko bhi block nahi kar sakta
+      await http(app)
         .patch(`/api/v1/staff/${staff.id}/status`)
         .set(auth(baA))
+        .send({ status: 'blocked' })
+        .expect(403);
+      const res = await http(app)
+        .patch(`/api/v1/staff/${staff.id}/status`)
+        .set(auth(saA))
         .send({ status: 'blocked', reason: 'test' })
         .expect(200);
       expect(res.body.data.status).toBe('blocked');
@@ -290,7 +494,7 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
 
       await http(app)
         .patch(`/api/v1/staff/${staff.id}/status`)
-        .set(auth(baA))
+        .set(auth(saA))
         .send({ status: 'active' })
         .expect(200);
       await login(app, A, { id: staff.id, email, password: temporaryPassword });
@@ -334,7 +538,7 @@ describe('Institute, branches, staff & roles - tenant and branch isolation (e2e)
         'trainer',
       ]);
       const perms = await http(app).get('/api/v1/permissions').set(auth(saA)).expect(200);
-      expect(perms.body.data).toHaveLength(90); // +6 Phase 8 LMS, +3 Phase 9 gateway permissions
+      expect(perms.body.data).toHaveLength(94); // +6 Phase 8 LMS, +3 Phase 9 gateway, +2 Phase 10 (notification logs, system jobs), +1 students.purge, +1 branches.profile.update
       await http(app).get('/api/v1/roles').set(auth(baA)).expect(403);
       await http(app).get('/api/v1/permissions').set(auth(trA)).expect(403);
     });

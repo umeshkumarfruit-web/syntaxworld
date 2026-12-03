@@ -121,12 +121,16 @@ export class UsersService {
   async setStatus(ctx: AccessContext, id: string, dto: SetStatusDto, requestId?: string) {
     if (id === ctx.userId) throw ApiError.forbidden('You cannot change your own status');
     const target = await this.get(ctx, id);
+    // Developer account sirf server script se sambhalta hai, app se nahi
+    if (target.roles.some((r) => r.key === 'developer')) {
+      throw ApiError.forbidden('The developer account cannot be changed from the app');
+    }
     const isAdminTarget = target.roles.some(
       (r) => r.key === 'super_admin' || r.key === 'branch_admin',
     );
-    // Branch Admin: sirf trainers aur students. Admins ko sirf Super Admin.
-    if (isAdminTarget && !ctx.permissions.has('roles.assign')) {
-      throw ApiError.forbidden('Only a Super Admin can change an admin account');
+    // Staff (admin/trainer/accountant) account sirf Super Admin. Branch Admin sirf students.
+    if ((isAdminTarget || target.type !== 'student') && !ctx.permissions.has('roles.assign')) {
+      throw ApiError.forbidden('Only a Super Admin can block or activate staff accounts');
     }
     if (target.type === 'student' && !ctx.permissions.has('students.update')) {
       throw ApiError.forbidden('You cannot change student accounts');

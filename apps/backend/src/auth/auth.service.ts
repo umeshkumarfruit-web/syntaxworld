@@ -1,3 +1,4 @@
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 import type { AccessContext } from '../access/access-context';
@@ -50,6 +51,23 @@ type RefreshOutcome =
   | { kind: 'reuse'; sessionId: string; userId: string }
   | { kind: 'replaced' }
   | { kind: 'invalid' };
+
+const BRAND_SELECT = {
+  id: true,
+  code: true,
+  name: true,
+  brandName: true,
+  logoFileId: true,
+  brandColor: true,
+} as const;
+
+
+/** Forgot password: email par 6-digit code (action_otps table, hash hi save hota hai) */
+const RESET_ACTION = 'auth.password_reset';
+const RESET_TTL_MIN = 15;
+const RESET_MAX_ATTEMPTS = 5;
+const resetHash = (userId: string, code: string) =>
+  createHash('sha256').update(`${RESET_ACTION}:${userId}:${code}`).digest('hex');
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -202,9 +220,7 @@ export class AuthService implements OnModuleInit {
           entityId: user.id,
           instituteId: user.instituteId,
           actorUserId: user.id,
-          after: replacedSessions
-            ? { sessionId: s.id, replacedSessions }
-            : { sessionId: s.id },
+          after: replacedSessions ? { sessionId: s.id, replacedSessions } : { sessionId: s.id },
           ip: meta.ip,
           requestId: meta.requestId,
         },
@@ -354,16 +370,40 @@ export class AuthService implements OnModuleInit {
         roles: {
           select: {
             role: { select: { key: true, name: true } },
-            branch: { select: { id: true, code: true, name: true } },
+            branch: { select: BRAND_SELECT },
           },
         },
+        studentProfile: { select: { fullName: true, homeBranch: { select: BRAND_SELECT } } },
+        staffProfile: { select: { fullName: true } },
       },
     });
+    // Ek hi branch wala user (Branch Admin / trainer / accountant) ya student (home branch):
+    // us branch ki branding. Super Admin ko institute ka hi naam.
+    const isSA = user.roles.some((r) => r.role.key === 'super_admin');
+    const branches = [
+      ...new Map(user.roles.filter((r) => r.branch).map((r) => [r.branch!.id, r.branch!])).values(),
+    ];
+    const own = isSA
+      ? null
+      : branches.length === 1
+        ? branches[0]
+        : branches.length === 0
+          ? (user.studentProfile?.homeBranch ?? null)
+          : null;
+    const branding =
+      own && (own.brandName || own.logoFileId || own.brandColor)
+        ? {
+            name: own.brandName ?? user.institute.name,
+            logoFileId: own.logoFileId,
+            color: own.brandColor,
+          }
+        : null;
     return {
       user: {
         id: user.id,
         email: user.email,
         phone: user.phone,
+        fullName: user.staffProfile?.fullName ?? user.studentProfile?.fullName ?? null,
         status: user.status,
         lastLoginAt: user.lastLoginAt,
       },
@@ -371,8 +411,9 @@ export class AuthService implements OnModuleInit {
       roles: user.roles.map((ur) => ({
         key: ur.role.key,
         name: ur.role.name,
-        branch: ur.branch,
+        branch: ur.branch && { id: ur.branch.id, code: ur.branch.code, name: ur.branch.name },
       })),
+      branding,
       branchScope: ctx.branchScope === 'all' ? 'all' : ctx.branchScope,
       permissions: [...ctx.permissions].sort(),
     };
@@ -557,6 +598,11 @@ export class AuthService implements OnModuleInit {
    * Foundation only: response hamesha ek jaisa (account hai ya nahi, pata nahi chalta).
    * SMS/email delivery + reset token baad mein (free provider milne par, docs/07).
    */
+  /** SMS/email provider juda hai? Nahi toh app student ko branch office bhejti hai. */
+  get canSendResetCodes(): boolean {
+    return this.messages.enabled;
+  }
+
   async forgotPassword(dto: ForgotPasswordDto, meta: RequestMeta): Promise<void> {
     const where = identifierWhere(dto.identifier);
     const institute = await this.prisma.institute.findFirst({
@@ -577,31 +623,66 @@ export class AuthService implements OnModuleInit {
       ip: meta.ip,
       requestId: meta.requestId,
     });
-    // Blocked user ko reset link nahi (response phir bhi same - pata na chale)
-    if (user.status !== 'active' || !this.messages.enabled) return;
-    const token = await this.tokens.signReset(user.id, institute.id, user.passwordHash);
-    const byEmail = 'email' in where;
+    // Blocked user ko reset code nahi (response phir bhi same - pata na chale)
+    if (user.status !== 'active') return;
+    await this.sendResetCode(user, institute.id, dto.instituteSlug);
+  }
+
+  /**
+   * Code + token banakar user ke apne email par (email na ho toh phone/SMS, agar provider ho).
+   * Mobile se maanga ho tab bhi email par hi jaata hai (account ka registered contact).
+   */
+  private async sendResetCode(
+    user: { id: string; email: string | null; phone: string | null; passwordHash: string },
+    instituteId: string,
+    instituteSlug: string,
+  ): Promise<'email' | 'sms' | null> {
+    const channel = user.email ? 'email' : 'sms';
+    const to = (channel === 'email' ? user.email : user.phone) ?? '';
+    if (!to || !this.messages.canSend(channel)) return null;
+    const token = await this.tokens.signReset(user.id, instituteId, user.passwordHash);
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const now = Date.now();
+    await this.prisma.$transaction([
+      // Purane code band, sirf naya chale
+      this.prisma.actionOtp.updateMany({
+        where: { userId: user.id, action: RESET_ACTION, consumedAt: null },
+        data: { consumedAt: new Date(now) },
+      }),
+      this.prisma.actionOtp.create({
+        data: {
+          instituteId,
+          userId: user.id,
+          action: RESET_ACTION,
+          targetId: user.id,
+          codeHash: resetHash(user.id, code),
+          expiresAt: new Date(now + RESET_TTL_MIN * 60_000),
+        },
+      }),
+    ]);
     await this.messages.send({
-      channel: byEmail ? 'email' : 'sms',
-      to: (byEmail ? user.email : user.phone) ?? '',
+      channel,
+      to,
       template: 'password_reset',
-      vars: { token, instituteSlug: dto.instituteSlug, expiresInMinutes: '15' },
+      vars: { code, token, instituteSlug, expiresInMinutes: String(RESET_TTL_MIN) },
     });
+    return channel;
   }
 
   /** Token se naya password. Ek baar hi chalta hai; saare sessions band; lock hat jaata hai. */
   async resetPassword(dto: ResetPasswordDto, meta: RequestMeta): Promise<void> {
+    const problems = passwordProblems(dto.newPassword);
+    if (problems.length) {
+      throw ApiError.unprocessable('WEAK_PASSWORD', 'Password is too weak', problems);
+    }
+    if (dto.code) return this.resetWithCode(dto, meta);
     const invalid = () =>
       ApiError.unprocessable('INVALID_RESET_TOKEN', 'This reset link is invalid or has expired');
     let claims: { sub: string; inst: string; fp: string };
     try {
-      claims = await this.tokens.verifyReset(dto.token);
+      claims = await this.tokens.verifyReset(dto.token ?? '');
     } catch {
       throw invalid();
-    }
-    const problems = passwordProblems(dto.newPassword);
-    if (problems.length) {
-      throw ApiError.unprocessable('WEAK_PASSWORD', 'Password is too weak', problems);
     }
     const user = await this.prisma.user.findFirst({
       where: { id: claims.sub, instituteId: claims.inst, deletedAt: null, status: 'active' },
@@ -631,6 +712,79 @@ export class AuthService implements OnModuleInit {
           actorUserId: user.id,
           ip: meta.ip,
           requestId: meta.requestId,
+        },
+        tx,
+      );
+    });
+  }
+
+  /** Email par aaya 6-digit code: galat try gine jaate hain, 5 ke baad naya code maangna hoga */
+  private async resetWithCode(dto: ResetPasswordDto, meta: RequestMeta): Promise<void> {
+    const invalid = () =>
+      ApiError.unprocessable('INVALID_RESET_CODE', 'This code is wrong or has expired. Ask for a new code.');
+    const where = identifierWhere(dto.identifier ?? '');
+    const institute = await this.prisma.institute.findFirst({
+      where: { slug: dto.instituteSlug, status: 'active', deletedAt: null },
+      select: { id: true },
+    });
+    if (!institute || !where) throw invalid();
+    const user = await this.prisma.user.findFirst({
+      where: { instituteId: institute.id, deletedAt: null, status: 'active', ...where },
+      select: { id: true, passwordHash: true },
+    });
+    if (!user) throw invalid();
+    const row = await this.prisma.actionOtp.findFirst({
+      where: { userId: user.id, action: RESET_ACTION, targetId: user.id, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!row || row.expiresAt.getTime() < Date.now()) throw invalid();
+    if (row.attempts >= RESET_MAX_ATTEMPTS) {
+      throw ApiError.unprocessable('OTP_LOCKED', 'Too many wrong tries. Ask for a new code.');
+    }
+    const ok = timingSafeEqual(
+      Buffer.from(row.codeHash, 'hex'),
+      Buffer.from(resetHash(user.id, dto.code ?? ''), 'hex'),
+    );
+    if (!ok) {
+      const upd = await this.prisma.actionOtp.update({
+        where: { id: row.id },
+        data: { attempts: { increment: 1 } },
+        select: { attempts: true },
+      });
+      const left = RESET_MAX_ATTEMPTS - upd.attempts;
+      throw ApiError.unprocessable(
+        'INVALID_RESET_CODE',
+        left > 0
+          ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left`
+          : 'Too many wrong tries. Ask for a new code.',
+      );
+    }
+    const passwordHash = await hashPassword(dto.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      // Code ek hi baar: do request saath aayein toh ek hi jeete
+      const used = await tx.actionOtp.updateMany({
+        where: { id: row.id, consumedAt: null },
+        data: { consumedAt: new Date() },
+      });
+      if (used.count !== 1) throw invalid();
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
+      });
+      await tx.authSession.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await this.audit.log(
+        {
+          action: 'auth.password_reset',
+          entityType: 'user',
+          entityId: user.id,
+          instituteId: institute.id,
+          actorUserId: user.id,
+          ip: meta.ip,
+          requestId: meta.requestId,
+          after: { via: 'email_code' },
         },
         tx,
       );
@@ -667,14 +821,13 @@ export class AuthService implements OnModuleInit {
         'No SMS/email provider is configured, so a reset link cannot be sent',
       );
     }
-    const channel = user.email ? 'email' : 'sms';
-    const token = await this.tokens.signReset(user.id, actor.instituteId, user.passwordHash);
-    await this.messages.send({
-      channel,
-      to: (channel === 'email' ? user.email : user.phone) ?? '',
-      template: 'password_reset',
-      vars: { token, instituteSlug: user.institute.slug, expiresInMinutes: '15' },
-    });
+    const channel = await this.sendResetCode(user, actor.instituteId, user.institute.slug);
+    if (!channel) {
+      throw ApiError.unprocessable(
+        'NO_EMAIL',
+        'This account has no email address, so a reset code cannot be sent. Add an email or reset the password here.',
+      );
+    }
     await this.audit.log({
       action: 'auth.password_reset_sent_by_admin',
       entityType: 'user',

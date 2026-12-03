@@ -1,19 +1,23 @@
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/config.dart';
+import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/validators.dart';
+import '../../../shared/widgets/glass.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../auth/presentation/auth_controller.dart';
 import '../../student_fees/data/fees_repository.dart';
 import '../data/profile_repository.dart';
 import '../domain/profile.dart';
 import 'avatar.dart';
+import '../../../app/theme/brand.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -21,48 +25,75 @@ class ProfileScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(myProfileProvider);
+    final pad = MediaQuery.paddingOf(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
-      body: RefreshIndicator(
-        onRefresh: () => ref.refresh(myProfileProvider.future),
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            AsyncView(value: profile, onRetry: () => ref.invalidate(myProfileProvider), data: (p) => _ProfileBody(p)),
-            const SizedBox(height: 16),
-            PaddedCard(
-              padding: EdgeInsets.zero,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AmbientBackground(secondary: AppColors.pink, secondaryOpacity: 0.12)),
+          RefreshIndicator(
+            color: AppColors.primary,
+            backgroundColor: AppColors.sheet,
+            edgeOffset: pad.top,
+            onRefresh: () async {
+              final _ = await ref.refresh(myProfileProvider.future);
+            },
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(20, pad.top + 18, 20, pad.bottom + 24),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.lock_reset),
-                    title: const Text('Change password'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push('/change-password'),
+                  AsyncView(
+                    value: profile,
+                    onRetry: () => ref.invalidate(myProfileProvider),
+                    loading: const SkeletonList(count: 3, height: 140),
+                    data: (p) => _ProfileBody(p),
                   ),
-                  ListTile(
-                    leading: const Icon(Icons.support_agent_outlined),
-                    title: const Text('Help and support'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => context.push('/support'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.logout, color: SwColors.danger),
-                    title: const Text('Log out', style: TextStyle(color: SwColors.danger)),
-                    onTap: () => _logout(context, ref),
-                  ),
+                  const SizedBox(height: 22),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Label('Account'),
+                      _RowsCard(
+                        rows: [
+                          _NavRow(
+                            icon: Icons.lock_reset_rounded,
+                            label: 'Change password',
+                            onTap: () => context.push('/change-password'),
+                          ),
+                          _NavRow(
+                            icon: Icons.groups_outlined,
+                            label: 'My batch and timetable',
+                            onTap: () => context.push('/my-batch'),
+                          ),
+                          _NavRow(
+                            icon: Icons.support_agent_outlined,
+                            label: 'Help and support',
+                            onTap: () => context.push('/support'),
+                          ),
+                          _NavRow(
+                            icon: Icons.logout_rounded,
+                            label: 'Log out',
+                            color: const Color(0xFFFCA5A5),
+                            chevron: false,
+                            onTap: () => _logout(context, ref),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ).fadeUp(5),
+                  const SizedBox(height: 20),
+                  Center(
+                    child: Text(
+                      '${ref.watch(brandProvider).name} · v$appVersion',
+                      style: const TextStyle(fontSize: 12, color: AppColors.navInactive),
+                    ),
+                  ).fadeUp(6),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            Center(
-              child: Text(
-                'Syntax World Student v$appVersion',
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -75,11 +106,203 @@ class ProfileScreen extends ConsumerWidget {
         content: const Text('You will need your password to log in again on this phone.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Log out')),
+          TextButton(
+            onPressed: () => Navigator.pop(d, true),
+            child: const Text('Log out', style: TextStyle(color: Color(0xFFFCA5A5))),
+          ),
         ],
       ),
     );
     if (ok == true) await ref.read(authControllerProvider.notifier).logout();
+  }
+}
+
+/// Uppercase section label
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 4, bottom: 10),
+    child: Text(
+      text.toUpperCase(),
+      style: const TextStyle(
+        fontSize: 11,
+        letterSpacing: 1.4,
+        fontWeight: FontWeight.w700,
+        color: AppColors.navInactive,
+      ),
+    ),
+  );
+}
+
+class _RowsCard extends StatelessWidget {
+  const _RowsCard({required this.rows});
+
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    clipBehavior: Clip.antiAlias,
+    decoration: glassDecoration(radius: 22),
+    child: Column(
+      children: [
+        for (final (i, r) in rows.indexed) ...[
+          if (i > 0) const Divider(height: 1, indent: 64, color: Color(0x0FFFFFFF)),
+          r,
+        ],
+      ],
+    ),
+  );
+}
+
+class _IconBox extends StatelessWidget {
+  const _IconBox(this.icon, {this.color = AppColors.primarySoft});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 38,
+    height: 38,
+    decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(12)),
+    child: Icon(icon, size: 19, color: color),
+  );
+}
+
+class _NavRow extends StatelessWidget {
+  const _NavRow({required this.icon, required this.label, required this.onTap, this.color, this.chevron = true});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? color;
+  final bool chevron;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            _IconBox(icon, color: color ?? AppColors.primarySoft),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: color ?? AppColors.text),
+              ),
+            ),
+            if (chevron) const Icon(Icons.chevron_right_rounded, color: AppColors.navInactive),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Contact row: icon box, label above value, optional trailing action
+class _InfoLine extends StatelessWidget {
+  const _InfoLine({required this.icon, required this.label, required this.value, this.trailing});
+
+  final IconData icon;
+  final String label;
+  final String? value;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = value == null || value!.trim().isEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          _IconBox(icon),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+                const SizedBox(height: 2),
+                Text(
+                  empty ? 'Not provided' : value!,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: empty ? AppColors.navInactive : AppColors.text,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+}
+
+/// Avatar inside a slowly spinning indigo / gold / pink ring
+class _RingAvatar extends StatelessWidget {
+  const _RingAvatar({required this.profile, required this.onCamera});
+
+  final StudentProfile profile;
+  final VoidCallback onCamera;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 112,
+      height: 112,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 112,
+            height: 112,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: SweepGradient(colors: [AppColors.primary, AppColors.gold, AppColors.pink, AppColors.primary]),
+            ),
+          ).animate(onPlay: loop(context)).rotate(duration: 6.seconds),
+          Container(
+            width: 104,
+            height: 104,
+            decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.bg),
+          ),
+          StudentAvatar(profile: profile, radius: 48),
+          Positioned(
+            right: 2,
+            bottom: 2,
+            child: Tooltip(
+              message: 'Change photo',
+              child: PressScale(
+                label: 'Change photo',
+                onTap: onCamera,
+                scale: 0.88,
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: AppColors.goldGradient,
+                    border: Border.all(color: AppColors.bg, width: 3),
+                  ),
+                  child: const Icon(Icons.photo_camera_rounded, size: 16, color: Color(0xFF1A1205)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -92,126 +315,137 @@ class _ProfileBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final g = p.primaryGuardian;
     final enrolledOn = ref.watch(myFeesProvider).value?.accounts;
+    final statusColor = p.isEnrolled ? AppColors.greenSoft : AppColors.gold;
+    Widget tile(String label, String value) => Container(
+      padding: const EdgeInsets.all(14),
+      decoration: glassDecoration(radius: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, height: 1.3),
+          ),
+        ],
+      ),
+    );
+    final sections = <Widget>[
+      // header
+      Column(
+        children: [
+          _RingAvatar(profile: p, onCamera: () => _changePhoto(context, ref)),
+          const SizedBox(height: 14),
+          Text(
+            p.fullName,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+          ),
+          const SizedBox(height: 4),
+          SelectableText(p.studentCode, style: AppText.mono(size: 13, color: AppColors.lavender)),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: statusColor.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+            ),
+            child: Text(
+              p.isEnrolled ? '● Active enrollment' : 'Not enrolled yet',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: statusColor),
+            ),
+          ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _Label('Contact'),
+          _RowsCard(
+            rows: [
+              _InfoLine(icon: Icons.phone_outlined, label: 'Mobile', value: p.phone),
+              _InfoLine(icon: Icons.mail_outline_rounded, label: 'Email', value: p.email),
+              _InfoLine(
+                icon: Icons.cake_outlined,
+                label: 'Date of birth',
+                value: p.dob == null ? null : Dates.day(p.dob),
+              ),
+              _InfoLine(
+                icon: Icons.home_outlined,
+                label: 'Address',
+                value: p.address,
+                trailing: IconButton(
+                  tooltip: 'Edit address',
+                  icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.primarySoft),
+                  onPressed: () => _editAddress(context, ref),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _Label('Guardian'),
+          if (g == null)
+            const PaddedCard(
+              child: Text(
+                'No guardian on record. Your branch office can add one.',
+                style: TextStyle(color: AppColors.muted, fontSize: 13),
+              ),
+            )
+          else
+            _RowsCard(
+              rows: [
+                _InfoLine(icon: Icons.family_restroom_rounded, label: 'Name', value: g.name),
+                _InfoLine(
+                  icon: Icons.favorite_outline_rounded,
+                  label: 'Relation',
+                  value: g.relation.isEmpty ? null : g.relation[0].toUpperCase() + g.relation.substring(1),
+                ),
+                _InfoLine(icon: Icons.phone_outlined, label: 'Mobile', value: g.phone),
+              ],
+            ),
+        ],
+      ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _Label('Admission'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: tile('Branch', '${p.homeBranch.name} (${p.homeBranch.code})')),
+              const SizedBox(width: 10),
+              Expanded(
+                child: tile('Batches', p.batches.isEmpty ? 'None yet' : p.batches.map((b) => b.name).join(', ')),
+              ),
+            ],
+          ),
+          if (enrolledOn != null && enrolledOn.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            tile('Fee plan', enrolledOn.map((a) => a.feePlanName ?? '-').join(', ')),
+          ],
+          const SizedBox(height: 10),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'Student ID, branch, batch and fees are managed by your branch office and cannot be changed in the app.',
+              style: TextStyle(fontSize: 11.5, height: 1.45, color: AppColors.navInactive),
+            ),
+          ),
+        ],
+      ),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        HeroCard(
-          child: Row(
-            children: [
-              Stack(
-                children: [
-                  StudentAvatar(profile: p, radius: 36),
-                  Positioned(
-                    right: -6,
-                    bottom: -6,
-                    child: IconButton.filled(
-                      tooltip: 'Change photo',
-                      iconSize: 16,
-                      style: IconButton.styleFrom(backgroundColor: SwColors.gold, foregroundColor: SwColors.midnight),
-                      onPressed: () => _changePhoto(context, ref),
-                      icon: const Icon(Icons.camera_alt_outlined),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(p.fullName, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      p.studentCode,
-                      style: const TextStyle(color: SwColors.goldDark, fontWeight: FontWeight.w600, letterSpacing: 0.4),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(p.isEnrolled ? 'Enrolled' : 'Not enrolled yet', style: const TextStyle(color: Colors.white70)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SectionHeader('Contact'),
-        PaddedCard(
-          child: Column(
-            children: [
-              InfoRow('Mobile', p.phone, icon: Icons.phone_outlined),
-              InfoRow('Email', p.email, icon: Icons.mail_outline),
-              InfoRow('Date of birth', p.dob == null ? null : Dates.day(p.dob), icon: Icons.cake_outlined),
-              InfoRow(
-                'Address',
-                null,
-                icon: Icons.home_outlined,
-                trailing: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        (p.address ?? '').isEmpty ? 'Not provided' : p.address!,
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Edit address',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      onPressed: () => _editAddress(context, ref),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SectionHeader('Guardian'),
-        PaddedCard(
-          child: g == null
-              ? Text(
-                  'No guardian on record. Your branch office can add one.',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                )
-              : Column(
-                  children: [
-                    InfoRow('Name', g.name, icon: Icons.family_restroom),
-                    InfoRow('Relation', g.relation[0].toUpperCase() + g.relation.substring(1)),
-                    InfoRow('Mobile', g.phone),
-                  ],
-                ),
-        ),
-        const SectionHeader('Admission'),
-        PaddedCard(
-          child: Column(
-            children: [
-              InfoRow('Branch', '${p.homeBranch.name} (${p.homeBranch.code})', icon: Icons.apartment_outlined),
-              InfoRow(
-                'Batches',
-                p.batches.isEmpty ? 'None yet' : p.batches.map((b) => b.name).join(', '),
-                icon: Icons.groups_outlined,
-              ),
-              InfoRow(
-                'Status',
-                p.isEnrolled ? 'Active enrollment' : 'No active enrollment',
-                icon: Icons.verified_outlined,
-              ),
-              if (enrolledOn != null && enrolledOn.isNotEmpty)
-                InfoRow('Fee plan', enrolledOn.map((a) => a.feePlanName ?? '-').join(', ')),
-              const SizedBox(height: 6),
-              Text(
-                'Student ID, branch, batch and fees are managed by your branch office and cannot be changed in the app.',
-                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          onPressed: () => context.push('/my-batch'),
-          icon: const Icon(Icons.groups_outlined),
-          label: const Text('My batch and timetable'),
-        ),
+        for (final (i, w) in sections.indexed) ...[if (i > 0) const SizedBox(height: 22), w.fadeUp(i)],
       ],
     );
   }
