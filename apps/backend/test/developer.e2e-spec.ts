@@ -155,4 +155,22 @@ describe('Developer console: admin logins, delete without OTP, Trash recover (e2
     );
     expect(JSON.stringify(log.body)).not.toMatch(/SuperPass2026|BranchPass2026/);
   });
+
+  it('creates a new Super Admin who can log in; duplicates, weak passwords and non-developers are refused', async () => {
+    const email = `owner-${Date.now()}@${A.slug}.test`;
+    await http(app).post('/api/v1/developer/admins').set(auth(sa)).send({ email }).expect(403);
+    await http(app).post('/api/v1/developer/admins').set(auth(dev)).send({ email, password: 'short' }).expect(422);
+    const r = await http(app).post('/api/v1/developer/admins').set(auth(dev)).send({ email: email.toUpperCase() }).expect(201);
+    expect(r.body.data).toMatchObject({ email, generated: true });
+    const created = await prisma.user.findFirstOrThrow({ where: { instituteId: A.instituteId, email } });
+    const t = await login(app, A, { id: created.id, email, password: r.body.data.password as string });
+    await http(app).get('/api/v1/branches').set(auth(t)).expect(200);
+    const list = await http(app).get('/api/v1/developer/admins').set(auth(dev)).expect(200);
+    const row = (list.body.data as { id: string; roles: { key: string; branch: unknown }[] }[]).find((x) => x.id === created.id);
+    expect(row?.roles).toEqual([{ key: 'super_admin', branch: null }]);
+    await http(app).post('/api/v1/developer/admins').set(auth(dev)).send({ email }).expect(409);
+    const log = await http(app).get('/api/v1/developer/activity').set(auth(dev)).expect(200);
+    expect((log.body.data as { action: string }[]).map((x) => x.action)).toContain('developer.admin.created');
+    expect(JSON.stringify(log.body)).not.toContain(r.body.data.password as string);
+  });
 });

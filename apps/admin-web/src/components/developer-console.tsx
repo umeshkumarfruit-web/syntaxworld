@@ -47,6 +47,7 @@ type Creds = { email: string | null; phone: string | null; password: string; gen
 type TabKey = 'super' | 'branch' | 'branches' | 'trash' | 'activity';
 
 const ACTION_LABEL: Record<string, string> = {
+  'developer.admin.created': 'Super Admin created',
   'developer.admin.login_changed': 'Login changed',
   'developer.admin.password_set': 'New password set',
   'developer.admin.status_changed': 'Login on/off',
@@ -105,6 +106,8 @@ export function DeveloperConsole() {
   const [pwFor, setPwFor] = useState<Admin | null>(null);
   const [manualPw, setManualPw] = useState('');
   const [creds, setCreds] = useState<Creds | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newSa, setNewSa] = useState({ email: '', phone: '', password: '' });
   const [confirm, setConfirm] = useState<{
     title: string;
     message: string;
@@ -183,6 +186,27 @@ export function DeveloperConsole() {
     if (r.ok && r.data) {
       setPwFor(null);
       setManualPw('');
+      setCreds(r.data.data);
+    }
+  }
+
+  function openCreate() {
+    setErr('');
+    setNewSa({ email: '', phone: '', password: '' });
+    setCreating(true);
+  }
+
+  async function createSuperAdmin() {
+    const body: Record<string, string> = { email: newSa.email.trim() };
+    if (newSa.phone.trim()) body.phone = newSa.phone.trim();
+    if (newSa.password) body.password = newSa.password;
+    const r = await run(
+      () => api<{ data: Creds }>('/developer/admins', { method: 'POST', body }),
+      'Super Admin created',
+    );
+    if (r.ok && r.data) {
+      setCreating(false);
+      setTab('super');
       setCreds(r.data.data);
     }
   }
@@ -311,7 +335,14 @@ export function DeveloperConsole() {
           ]}
         />
 
-        {tab === 'super' && adminTable(supers)}
+        {tab === 'super' && (
+          <>
+            <div className="mb-3 flex justify-end">
+              <Button onClick={openCreate}>+ New Super Admin</Button>
+            </div>
+            {adminTable(supers)}
+          </>
+        )}
         {tab === 'branch' && adminTable(bas)}
 
         {tab === 'branches' &&
@@ -527,6 +558,42 @@ export function DeveloperConsole() {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal open={creating} title="New Super Admin" onClose={() => setCreating(false)}>
+        <div className="space-y-3 text-sm">
+          <p className="text-muted">Gets full access to all branches. The login details are shown once after saving.</p>
+          <Field label="Login email">
+            <Input
+              type="email"
+              value={newSa.email}
+              onChange={(e) => setNewSa({ ...newSa, email: e.target.value })}
+              autoFocus
+            />
+          </Field>
+          <Field label="Phone (optional)" hint="Format +919876543210">
+            <Input value={newSa.phone} onChange={(e) => setNewSa({ ...newSa, phone: e.target.value })} />
+          </Field>
+          <Field label="Password (optional)" hint="Leave empty to generate a strong one. Else at least 10 characters, with a letter and a number">
+            <Input
+              value={newSa.password}
+              onChange={(e) => setNewSa({ ...newSa, password: e.target.value })}
+              autoComplete="new-password"
+            />
+          </Field>
+          {err && <Alert>{err}</Alert>}
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setCreating(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={createSuperAdmin}
+              disabled={busy || !newSa.email.trim() || (newSa.password.length > 0 && newSa.password.length < 10)}
+            >
+              {busy ? 'Creating...' : 'Create Super Admin'}
+            </Button>
+          </div>
+        </div>
       </Modal>
 
       <Modal open={!!pwFor} title="New password" onClose={() => setPwFor(null)}>

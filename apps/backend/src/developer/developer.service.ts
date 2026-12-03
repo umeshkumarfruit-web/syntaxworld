@@ -6,7 +6,7 @@ import { generatePassword, hashPassword, passwordProblems } from '../auth/passwo
 import { ApiError } from '../common/api-error';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
-import type { SetAdminStatusDto, UpdateAdminLoginDto } from './developer.dto';
+import type { CreateSuperAdminDto, SetAdminStatusDto, UpdateAdminLoginDto } from './developer.dto';
 
 const ADMIN_ROLES = ['super_admin', 'branch_admin'] as const;
 type AdminRoleKey = (typeof ADMIN_ROLES)[number];
@@ -236,6 +236,45 @@ export class DeveloperService {
   }
 
   // ------------------------------------------------------------------ admins
+  /** Naya Super Admin (sab branches ka access). Login details sirf ek baar wapas */
+  async createSuperAdmin(ctx: AccessContext, dto: CreateSuperAdminDto, requestId?: string) {
+    const plain = dto.password?.length ? dto.password : generatePassword(14);
+    const problems = passwordProblems(plain);
+    if (problems.length) {
+      throw ApiError.unprocessable('WEAK_PASSWORD', `Password needs ${problems.join(', ')}`);
+    }
+    const role = await this.prisma.role.findFirst({ where: { instituteId: null, key: 'super_admin' } });
+    if (!role) throw ApiError.conflict('ROLE_MISSING', 'Super Admin role is missing. Run the seed first.');
+    const passwordHash = await hashPassword(plain);
+    const phone = dto.phone || null;
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const u = await tx.user.create({
+          data: { instituteId: ctx.instituteId, email: dto.email, phone, passwordHash, status: 'active' },
+        });
+        await tx.userRole.create({
+          data: { instituteId: ctx.instituteId, userId: u.id, roleId: role.id, branchId: null, grantedById: ctx.userId },
+        });
+        await this.log(
+          ctx,
+          'developer.admin.created',
+          'user',
+          u.id,
+          {},
+          { email: dto.email, phone, role: 'super_admin', generated: !dto.password?.length },
+          requestId,
+          tx,
+        );
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw ApiError.conflict('LOGIN_TAKEN', 'This email or phone is already used by another account');
+      }
+      throw e;
+    }
+    return { email: dto.email, phone, password: plain, generated: !dto.password?.length };
+  }
+
   async updateLogin(ctx: AccessContext, id: string, dto: UpdateAdminLoginDto, requestId?: string) {
     const a = await this.getAdmin(ctx, id);
     this.assertActiveAdmin(a);

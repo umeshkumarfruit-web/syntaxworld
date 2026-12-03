@@ -16,7 +16,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { AccessContext } from '../access/access-context';
 import { CurrentUser, RequirePermissions } from '../common/decorators';
-import { PurgeConfirmDto, SetAdminPasswordDto, SetAdminStatusDto, UpdateAdminLoginDto } from './developer.dto';
+import { CreateSuperAdminDto, PurgeConfirmDto, SetAdminPasswordDto, SetAdminStatusDto, UpdateAdminLoginDto } from './developer.dto';
 import { DeveloperService } from './developer.service';
 
 const uuid = new ParseUUIDPipe();
@@ -33,6 +33,13 @@ export class DeveloperController {
   @ApiOperation({ summary: 'Saare Super Admin + Branch Admin (Trash wale bhi)' })
   async admins(@CurrentUser() ctx: AccessContext) {
     return { data: await this.dev.listAdmins(ctx) };
+  }
+
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('admins')
+  @ApiOperation({ summary: 'Naya Super Admin (sab branches). Password khaali = auto, sirf ek baar dikhega' })
+  async createSuperAdmin(@CurrentUser() ctx: AccessContext, @Body() dto: CreateSuperAdminDto, @Req() req: Request) {
+    return { data: await this.dev.createSuperAdmin(ctx, dto, req.requestId) };
   }
 
   @Patch('admins/:id')
