@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -50,6 +52,14 @@ class LmsRepository {
     void Function(int percent)? onProgress,
   }) async {
     try {
+      // Server accepts at most ~4 MB per request (Vercel), so bigger files go straight to
+      // cloud storage with a short-lived link from the backend.
+      if (path != null) {
+        final size = await File(path).length();
+        if (size > directUploadAboveBytes) {
+          return await _directUpload(path: path, name: name, size: size, onProgress: onProgress);
+        }
+      }
       final file = path != null
           ? await MultipartFile.fromFile(path, filename: name)
           : MultipartFile.fromBytes(bytes!, filename: name);
@@ -64,6 +74,44 @@ class LmsRepository {
     } catch (e) {
       throw ApiError.from(e);
     }
+  }
+
+  static const directUploadAboveBytes = 4 * 1024 * 1024;
+
+  Future<String> _directUpload({
+    required String path,
+    required String name,
+    required int size,
+    void Function(int percent)? onProgress,
+  }) async {
+    final s = await _post('/files/direct', {'fileName': name, 'sizeBytes': size});
+    final headers = <String, dynamic>{
+      for (final e in (s['headers'] as Map).entries) e.key as String: e.value,
+      Headers.contentLengthHeader: size,
+    };
+    // Plain Dio: the presigned URL carries its own auth (never send our access token there)
+    final put = Dio(BaseOptions(connectTimeout: const Duration(seconds: 30), sendTimeout: const Duration(minutes: 30)));
+    try {
+      await put.put<void>(
+        s['uploadUrl'] as String,
+        data: File(path).openRead(),
+        options: Options(headers: headers),
+        onSendProgress: (sent, total) {
+          if (size > 0) onProgress?.call((sent * 99 / size).floor().clamp(0, 99));
+        },
+      );
+    } on DioException catch (e) {
+      throw ApiError(
+        'UPLOAD_FAILED',
+        'Upload failed. Check your internet and try again.',
+        status: e.response?.statusCode,
+      );
+    } finally {
+      put.close();
+    }
+    final f = await _post('/files/direct/complete', {'ticket': s['ticket'], 'fileName': name});
+    onProgress?.call(100);
+    return f['id'] as String;
   }
 
   // ======================= Student =======================

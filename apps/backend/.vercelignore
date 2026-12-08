@@ -7,3 +7,5 @@ src/generated
 test
 coverage
 *.dump
+api/_server.cjs
+public

@@ -258,6 +258,14 @@ class GlassNavItem {
   final String label;
 }
 
+/// Blur ke peeche rang thode zyada saturated (iOS jaisa glass)
+const List<double> _saturate = [
+  1.35, -0.29, -0.06, 0, 0, //
+  -0.11, 1.17, -0.06, 0, 0, //
+  -0.11, -0.29, 1.40, 0, 0, //
+  0, 0, 0, 1, 0, //
+];
+
 /// Floating glass bottom bar; active tab par gradient pill
 class GlassNavBar extends StatelessWidget {
   const GlassNavBar({super.key, required this.items, required this.currentIndex, required this.onTap});
@@ -276,18 +284,44 @@ class GlassNavBar extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: radius,
-            boxShadow: const [BoxShadow(color: Color(0x73000000), blurRadius: 40, offset: Offset(0, 18))],
+            boxShadow: [BoxShadow(color: AppColors.navShadow, blurRadius: 32, offset: const Offset(0, 14))],
           ),
           child: ClipRRect(
             borderRadius: radius,
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              // frosted glass: peeche ka content blur + thoda zyada rangeen
+              filter: ImageFilter.compose(
+                outer: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                inner: const ColorFilter.matrix(_saturate),
+              ),
               child: Container(
                 height: 72,
                 decoration: BoxDecoration(
-                  color: AppColors.navBg,
+                  // glass: upar chamak (light reflection), neeche transparent tint
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color.alphaBlend(Colors.white.withValues(alpha: AppColors.isDark ? 0.10 : 0.35), AppColors.navBg),
+                      AppColors.navBg,
+                    ],
+                  ),
                   borderRadius: radius,
-                  border: Border.all(color: AppColors.glassBorder),
+                  border: Border.all(color: AppColors.navBorder, width: AppColors.isDark ? 1 : 1.2),
+                ),
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: radius,
+                  // upar ki patli safed line - kaanch ke kinare jaisi
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0, 0.04, 0.3],
+                    colors: [
+                      Colors.white.withValues(alpha: AppColors.isDark ? 0.14 : 0.6),
+                      Colors.white.withValues(alpha: AppColors.isDark ? 0.03 : 0.12),
+                      Colors.white.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
                 child: LayoutBuilder(
                   builder: (_, box) {
@@ -369,16 +403,22 @@ class _NavButton extends StatelessWidget {
               const SizedBox(height: 3),
               SizedBox(
                 height: 15,
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.fade,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontSize: 11,
-                    height: 1.3,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                    color: color,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  // 'Attendance' jaise lambe label katne ki jagah thode chhote ho jaate hain
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      item.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 1.3,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
                   ),
                 ),
               ),

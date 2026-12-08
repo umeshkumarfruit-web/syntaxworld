@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import type { IncomingMessage } from 'node:http';
+import { clientIpMiddleware } from './common/client-ip';
 import type { Env } from './config/env';
 
 export const API_PREFIX = 'api/v1';
@@ -27,6 +28,12 @@ export function configureApp(app: NestExpressApplication): INestApplication {
   app.setGlobalPrefix(API_PREFIX);
   app.disable('x-powered-by');
   app.use(helmet());
+  app.use(
+    clientIpMiddleware({
+      proxySecret: config.get('PROXY_SHARED_SECRET', { infer: true }),
+      vercel: !!process.env.VERCEL,
+    }),
+  );
   // `verify` express body-parser ka option hai (Nest ke type mein nahi). Raw bytes sirf webhook
   // routes ke liye rakhte hain, baaki requests par extra memory nahi.
   const jsonOptions = {

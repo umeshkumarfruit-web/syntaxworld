@@ -400,11 +400,13 @@ export class ContentService {
   }
 
   async deleteLesson(ctx: AccessContext, id: string, requestId?: string) {
-    await this.lessonForWrite(ctx, id);
+    const l = await this.lessonForWrite(ctx, id);
     await this.prisma.$transaction(async (tx) => {
       await tx.lesson.update({ where: { id }, data: { deletedAt: new Date(), status: 'draft' } });
       await this.log(ctx, tx, 'lms.lesson.deleted', 'lesson', id, undefined, requestId);
     });
+    // lesson video bytes go too (materials of the lesson stay until deleted themselves)
+    await this.files.releaseIfUnused([l.fileId]);
   }
 
   async reorderLessons(ctx: AccessContext, moduleId: string, dto: OrderDto, requestId?: string) {
@@ -596,7 +598,7 @@ export class ContentService {
   }
 
   async deleteMaterial(ctx: AccessContext, id: string, requestId?: string) {
-    await this.materialForWrite(ctx, id);
+    const m = await this.materialForWrite(ctx, id);
     await this.prisma.$transaction(async (tx) => {
       await tx.learningMaterial.update({
         where: { id },
@@ -612,6 +614,8 @@ export class ContentService {
         requestId,
       );
     });
+    // Video / PDF bytes go too (unless something else still uses the file)
+    await this.files.releaseIfUnused([m.fileId]);
   }
 
   // ================= Media links (staff or student) =================
@@ -653,7 +657,7 @@ export class ContentService {
     if (!l.fileId)
       return { url: null, externalUrl: l.externalUrl, mimeType: null, expiresAt: null };
     return {
-      ...this.files.signMediaUrl(l.fileId),
+      ...this.files.signMediaUrl(ctx, l.fileId),
       externalUrl: null,
       mimeType: l.file?.mimeType ?? null,
     };
@@ -683,7 +687,7 @@ export class ContentService {
         downloadable: false,
       };
     return {
-      ...this.files.signMediaUrl(m.fileId),
+      ...this.files.signMediaUrl(ctx, m.fileId),
       externalUrl: null,
       mimeType: m.file?.mimeType ?? null,
       fileName: m.file?.originalName ?? null,

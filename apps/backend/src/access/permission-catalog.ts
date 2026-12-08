@@ -129,6 +129,12 @@ export const PERMISSIONS = [
     roles: ['branch_admin', 'trainer', 'accountant'],
   },
   {
+    key: 'attendance.zones.manage',
+    module: 'attendance',
+    description: 'Attendance zones (location + range) banana / badalna',
+    roles: ['super_admin', 'branch_admin', 'developer'],
+  },
+  {
     key: 'attendance.staff.read',
     module: 'attendance',
     description: 'Staff attendance dekhna',

@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
  *   -> ek user ko brute-force se bachata hai, aur ek office ke kai log ek IP se login kar sakte hain
  * - online payments: IP + login token (ek Wi-Fi / mobile network par kai students ek IP share
  *   karte hain; ek student ki galti doosre ko block na kare)
+ * - register / register send-code: IP + institute + email (branch Wi-Fi par kai students)
  * - baaki: IP
  */
 @Injectable()
@@ -19,6 +20,15 @@ export class SwThrottlerGuard extends ThrottlerGuard {
     if (url.endsWith('/auth/login') && typeof body.identifier === 'string') {
       const slug = typeof body.instituteSlug === 'string' ? body.instituteSlug.toLowerCase() : '';
       return `${ip}|${slug}|${body.identifier.trim().toLowerCase().slice(0, 254)}`;
+    }
+    // Registration (+ email code): IP + email - students at the branch share one Wi-Fi IP.
+    // Code guessing is capped separately (5 tries per code).
+    if (
+      (url.endsWith('/auth/register') || url.endsWith('/auth/register/send-code')) &&
+      typeof body.email === 'string'
+    ) {
+      const slug = typeof body.instituteSlug === 'string' ? body.instituteSlug.toLowerCase() : '';
+      return `${ip}|${slug}|${body.email.trim().toLowerCase().slice(0, 254)}`;
     }
     const headers = (req.headers ?? {}) as Record<string, unknown>;
     const authz = headers.authorization;

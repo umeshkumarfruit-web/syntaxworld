@@ -320,10 +320,12 @@ export class GatewayAccountsService {
             'The last successful connection test is older than 24 hours. Test the connection again.',
           );
         }
-        if (!cur.webhookSecretEnc) {
+        // Test keys: webhook optional (verify + "Check status" kaafi). Live: webhook zaroori,
+        // taaki app band hone par bhi kata hua paisa kabhi miss na ho.
+        if (!cur.webhookSecretEnc && acc.env === 'live') {
           throw ApiError.unprocessable(
             'WEBHOOK_SECRET_REQUIRED',
-            'Add the webhook secret before activating online payments',
+            'Add the webhook secret before activating live online payments',
           );
         }
         const other = await tx.paymentGatewayAccount.findFirst({
@@ -417,7 +419,8 @@ export class GatewayAccountsService {
       : ['test'];
     return this.prisma.paymentGatewayAccount.findFirst({
       where: { instituteId, branchId, provider: 'razorpay', status: 'active', env: { in: envs } },
-      select: { id: true, env: true, keyId: true },
+      // secretsUpdatedAt: keys badli toh purane (dusri key ke) orders dobara use na hon
+      select: { id: true, env: true, keyId: true, secretsUpdatedAt: true },
     });
   }
 

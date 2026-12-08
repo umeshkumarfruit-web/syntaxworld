@@ -264,6 +264,10 @@ class CheckoutInfo {
     },
     'retry': {'enabled': true, 'max_count': 2},
     'theme': {'color': '#4F46E5'},
+    // UPI first; card / net banking stay available below it
+    // No custom display blocks: a UPI-only block opened an app list that never loaded (test mode
+    // has no UPI apps). Razorpay's default checkout already puts UPI first and keeps UPI ID / card /
+    // net banking; installed UPI apps show up with live keys (AndroidManifest <queries>).
   };
 
   factory CheckoutInfo.fromJson(Map<String, dynamic> j) {

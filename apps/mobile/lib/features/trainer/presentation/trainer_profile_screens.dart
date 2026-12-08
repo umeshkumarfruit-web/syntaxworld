@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../../shared/gallery_permission.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/theme_mode.dart';
@@ -254,6 +257,7 @@ class _ProfileBody extends ConsumerWidget {
   }
 
   Future<void> _changePhoto(BuildContext context, WidgetRef ref) async {
+    if (!await ensureGalleryPermission(context)) return;
     final x = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       maxWidth: 800,

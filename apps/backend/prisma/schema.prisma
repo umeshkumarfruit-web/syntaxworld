@@ -262,6 +262,8 @@ enum StorageDriver {
   s3
   /// File ke bytes isi PostgreSQL database mein (file_blobs). Serverless (Vercel) par bina bucket ke.
   db
+  /// Vercel Blob (private store): bade video / PDF seedha app se upload
+  blob
 }
 
 enum ScanStatus {
@@ -489,10 +491,40 @@ model Branch {
   certificates    Certificate[]
   gatewayAccounts PaymentGatewayAccount[]
   gatewayOrders   GatewayOrder[]
+  attendanceZones AttendanceZone[]
 
   @@unique([instituteId, id])
   @@unique([instituteId, code])
   @@map("branches")
+}
+
+/// Kis ke liye zone: students, staff (trainer / branch staff) ya dono
+enum ZoneAudience {
+  students
+  staff
+  both
+}
+
+/// Attendance zone: branch ke andar ek ya zyada jagah (center + range meter mein).
+/// Zone ho toh self check-in sirf zone ke andar se; koi zone na ho toh purana branch location + radius.
+model AttendanceZone {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  instituteId String       @map("institute_id") @db.Uuid
+  branchId    String       @map("branch_id") @db.Uuid
+  name        String       @db.VarChar(80)
+  latitude    Decimal      @db.Decimal(9, 6)
+  longitude   Decimal      @db.Decimal(9, 6)
+  radiusM     Int          @map("radius_m")
+  appliesTo   ZoneAudience @default(both) @map("applies_to")
+  isActive    Boolean      @default(true) @map("is_active")
+  createdById String?      @map("created_by_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch Branch @relation(fields: [instituteId, branchId], references: [instituteId, id], onDelete: Restrict)
+
+  @@index([branchId, isActive])
+  @@map("attendance_zones")
 }
 
 /// Race-free numbering: UPDATE ... SET last_value = last_value + 1 RETURNING last_value
@@ -523,6 +555,8 @@ model User {
   failedLoginCount Int        @default(0) @map("failed_login_count")
   lockedUntil      DateTime?  @map("locked_until") @db.Timestamptz(6)
   lastLoginAt      DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  /// Student self-registration: email OTP se verify hua (null = verify nahi / admin ne banaya)
+  emailVerifiedAt  DateTime?  @map("email_verified_at") @db.Timestamptz(6)
   createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt        DateTime?  @map("deleted_at") @db.Timestamptz(6)
@@ -537,6 +571,7 @@ model User {
   notifications  Notification[]
   notifPrefs     NotificationPreference[]
   activityLogs   ActivityLog[]
+  loginFailures  LoginFailure[]
 
   // actor back-relations (who did what)
   rolesGranted        UserRole[]                    @relation("UserRoleGrantedBy")
@@ -2228,4 +2263,48 @@ model FileBlob {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("file_blobs")
+}
+
+/// Self-registration email OTP (user abhi bana nahi, isliye email par). Code sirf hash mein.
+model EmailVerification {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  email       String    @db.VarChar(254)
+  codeHash    String    @map("code_hash") @db.Char(64)
+  attempts    Int       @default(0)
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([instituteId, email, createdAt])
+  @@map("email_verifications")
+}
+
+/// Galat password: (user + IP) ke hisaab se gine jaate hain. Ek IP se 10 galat try -> sirf USI IP
+/// ke liye 15 min lock (doosra koi us account ko bahar se lock nahi kar sakta). Poora account
+/// sirf bahut saare IPs se galat try (users.failed_login_count) par lock hota hai.
+model LoginFailure {
+  userId      String    @map("user_id") @db.Uuid
+  /// sha256(ip) - IP plain store nahi
+  ipHash      String    @map("ip_hash") @db.Char(64)
+  failures    Int       @default(0)
+  lockedUntil DateTime? @map("locked_until") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, ipHash])
+  @@index([updatedAt])
+  @@map("login_failures")
+}
+
+/// Rate limit ginti (RATE_LIMIT_STORE=db): Vercel ke saare instances ek hi ginti dekhein
+model RateLimit {
+  key          String    @id @db.VarChar(200)
+  hits         Int       @default(0)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+  blockedUntil DateTime? @map("blocked_until") @db.Timestamptz(6)
+
+  @@index([expiresAt])
+  @@map("rate_limits")
 }

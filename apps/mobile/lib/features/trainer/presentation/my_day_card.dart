@@ -76,7 +76,7 @@ class _MyDayCardState extends ConsumerState<MyDayCard> {
       final pos = await _location();
       final verdict = await ref
           .read(trainerRepositoryProvider)
-          .punch(checkOut: checkOut, lat: pos?.latitude, lng: pos?.longitude, accuracyM: pos?.accuracy);
+          .punch(checkOut: checkOut, lat: pos?.latitude, lng: pos?.longitude, accuracyM: pos?.accuracy, mocked: pos?.isMocked ?? false);
       ref.invalidate(myDayProvider);
       if (!mounted) return;
       showSnack(

@@ -10,6 +10,7 @@ import type {
   ForgotPasswordDto,
   LoginDto,
   RegisterDto,
+  RegisterSendCodeDto,
   ResetPasswordDto,
   TokenPairDto,
 } from './auth.dto';
@@ -19,8 +20,12 @@ import { SESSION_REPLACED, SESSION_REPLACED_REASON } from './session-replaced';
 import { hashPassword, passwordProblems, verifyPassword } from './password';
 import { TokenService } from './token.service';
 
+/** Ek IP se itne galat password -> us IP ke liye account lock (doosre IPs se login chalta rahe) */
 export const MAX_FAILED_LOGINS = 10;
+/** Kai IPs se mila ke itne galat password (distributed attack) -> poora account lock */
+export const MAX_FAILED_LOGINS_ACCOUNT = 50;
 export const LOCK_MINUTES = 15;
+const ipKey = (ip?: string) => createHash('sha256').update(`login-ip:${ip ?? 'unknown'}`).digest('hex');
 
 export interface RequestMeta {
   ip?: string;
@@ -61,13 +66,14 @@ const BRAND_SELECT = {
   brandColor: true,
 } as const;
 
-
 /** Forgot password: email par 6-digit code (action_otps table, hash hi save hota hai) */
 const RESET_ACTION = 'auth.password_reset';
+const VERIFY_TTL_MIN = 10;
+const VERIFY_RESEND_SEC = 60;
+const VERIFY_MAX_ATTEMPTS = 5;
+// OTP hash: secret key ke saath (HMAC). DB leak hone par bhi 6 ank ka code brute-force nahi hota.
 const RESET_TTL_MIN = 15;
 const RESET_MAX_ATTEMPTS = 5;
-const resetHash = (userId: string, code: string) =>
-  createHash('sha256').update(`${RESET_ACTION}:${userId}:${code}`).digest('hex');
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -114,29 +120,53 @@ export class AuthService implements OnModuleInit {
     }
 
     const now = new Date();
-    if (user.lockedUntil && user.lockedUntil > now) {
+    const ipHash = ipKey(meta.ip);
+    const ipRow = await this.prisma.loginFailure.findUnique({
+      where: { userId_ipHash: { userId: user.id, ipHash } },
+      select: { lockedUntil: true },
+    });
+    if (
+      (user.lockedUntil && user.lockedUntil > now) ||
+      (ipRow?.lockedUntil && ipRow.lockedUntil > now)
+    ) {
+      // Same response time as a normal wrong password (lock ka pata timing se na chale)
+      await verifyPassword(this.dummyHash, dto.password);
       await this.activity(user.id, 'failed_login_locked', meta);
       throw INVALID_CREDENTIALS();
     }
 
     const ok = await verifyPassword(user.passwordHash, dto.password);
     if (!ok) {
+      const lockUntil = new Date(now.getTime() + LOCK_MINUTES * 60_000);
+      const row = await this.prisma.loginFailure.upsert({
+        where: { userId_ipHash: { userId: user.id, ipHash } },
+        create: { userId: user.id, ipHash, failures: 1 },
+        update: { failures: { increment: 1 } },
+        select: { failures: true },
+      });
+      const ipLock = row.failures >= MAX_FAILED_LOGINS;
+      if (ipLock) {
+        await this.prisma.loginFailure.update({
+          where: { userId_ipHash: { userId: user.id, ipHash } },
+          data: { failures: 0, lockedUntil: lockUntil },
+        });
+      }
       const failed = user.failedLoginCount + 1;
-      const lock = failed >= MAX_FAILED_LOGINS;
+      const accountLock = failed >= MAX_FAILED_LOGINS_ACCOUNT;
       await this.prisma.user.update({
         where: { id: user.id },
-        data: lock
-          ? { failedLoginCount: 0, lockedUntil: new Date(now.getTime() + LOCK_MINUTES * 60_000) }
+        data: accountLock
+          ? { failedLoginCount: 0, lockedUntil: lockUntil }
           : { failedLoginCount: failed },
       });
       await this.activity(user.id, 'failed_login', meta);
-      if (lock) {
+      if (ipLock || accountLock) {
         await this.audit.log({
           action: 'auth.account_locked',
           entityType: 'user',
           entityId: user.id,
           instituteId: user.instituteId,
-          after: { minutes: LOCK_MINUTES },
+          after: { minutes: LOCK_MINUTES, scope: accountLock ? 'account' : 'ip' },
           ip: meta.ip,
           requestId: meta.requestId,
         });
@@ -176,6 +206,8 @@ export class AuthService implements OnModuleInit {
         where: { id: user.id },
         data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: now },
       });
+      // Sirf isi IP ka hisaab saaf (doosre IP par chal raha attacker ka lock bana rahe)
+      await tx.loginFailure.deleteMany({ where: { userId: user.id, ipHash } });
       let deviceId: string | null = null;
       if (dto.device) {
         const d = await tx.device.upsert({
@@ -461,6 +493,112 @@ export class AuthService implements OnModuleInit {
     });
   }
 
+  // ----------------------------------------------------- email verification
+  /** Email OTP is required for self-registration once the server can send email (SMTP) */
+  get emailVerificationRequired(): boolean {
+    return this.messages.canSend('email');
+  }
+
+  async sendRegisterCode(dto: RegisterSendCodeDto, meta: RequestMeta) {
+    if (!this.emailVerificationRequired) {
+      throw new ApiError(
+        HttpStatus.SERVICE_UNAVAILABLE,
+        'EMAIL_NOT_CONFIGURED',
+        'Email verification is not set up yet',
+      );
+    }
+    const email = dto.email.trim().toLowerCase();
+    const institute = await this.prisma.institute.findFirst({
+      where: { slug: dto.instituteSlug, status: 'active', deletedAt: null },
+      select: { id: true },
+    });
+    if (!institute) throw ApiError.notFound('Institute not found');
+    const taken = await this.prisma.user.count({
+      where: { instituteId: institute.id, email, deletedAt: null },
+    });
+    if (taken) {
+      throw ApiError.conflict(
+        'ACCOUNT_EXISTS',
+        'An account with this email already exists. Log in or reset your password.',
+      );
+    }
+    const now = Date.now();
+    const recent = await this.prisma.emailVerification.findFirst({
+      where: {
+        instituteId: institute.id,
+        email,
+        createdAt: { gt: new Date(now - VERIFY_RESEND_SEC * 1000) },
+      },
+      select: { id: true },
+    });
+    if (recent) {
+      throw new ApiError(
+        HttpStatus.TOO_MANY_REQUESTS,
+        'CODE_RECENTLY_SENT',
+        `A code was just sent. Please wait ${VERIFY_RESEND_SEC} seconds before asking again.`,
+      );
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.prisma.$transaction([
+      this.prisma.emailVerification.updateMany({
+        where: { instituteId: institute.id, email, consumedAt: null },
+        data: { consumedAt: new Date(now) },
+      }),
+      this.prisma.emailVerification.create({
+        data: {
+          instituteId: institute.id,
+          email,
+          codeHash: this.tokens.codeHash(`email_verify:${institute.id}:${email}:${code}`),
+          expiresAt: new Date(now + VERIFY_TTL_MIN * 60_000),
+        },
+      }),
+    ]);
+    await this.messages.send({
+      channel: 'email',
+      to: email,
+      template: 'email_verification',
+      vars: { code, expiresInMinutes: String(VERIFY_TTL_MIN) },
+    });
+    await this.audit.log({
+      action: 'auth.email_code_sent',
+      entityType: 'institute',
+      entityId: institute.id,
+      instituteId: institute.id,
+      ip: meta.ip,
+      requestId: meta.requestId,
+    });
+    return { sent: true, expiresInMinutes: VERIFY_TTL_MIN, resendAfterSeconds: VERIFY_RESEND_SEC };
+  }
+
+  /** Checks the code (counts wrong tries). Returns the row id to consume with the new user. */
+  private async checkRegisterCode(instituteId: string, email: string, code?: string) {
+    if (!code) {
+      throw ApiError.unprocessable(
+        'EMAIL_CODE_REQUIRED',
+        'Enter the 6-digit code sent to your email',
+      );
+    }
+    const row = await this.prisma.emailVerification.findFirst({
+      where: { instituteId, email, consumedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, codeHash: true, attempts: true },
+    });
+    const invalid = (msg: string) => ApiError.unprocessable('INVALID_EMAIL_CODE', msg);
+    if (!row) throw invalid('The code has expired. Ask for a new code.');
+    if (row.attempts >= VERIFY_MAX_ATTEMPTS) {
+      throw invalid('Too many wrong tries. Ask for a new code.');
+    }
+    const given = Buffer.from(this.tokens.codeHash(`email_verify:${instituteId}:${email}:${code}`), 'utf8');
+    if (!timingSafeEqual(given, Buffer.from(row.codeHash, 'utf8'))) {
+      await this.prisma.emailVerification.update({
+        where: { id: row.id },
+        data: { attempts: { increment: 1 } },
+      });
+      throw invalid('Wrong code. Check the email and try again.');
+    }
+    return row.id;
+  }
+
   // --------------------------------------------------------------- register
   /** Student khud register (docs/07). Student ID / branch admission ke waqt admin dega. */
   async register(
@@ -509,6 +647,14 @@ export class AuthService implements OnModuleInit {
         })
       : null;
     if (dto.branchId && !branch) throw ApiError.notFound('Branch not found');
+    const email = dto.email?.trim().toLowerCase() ?? null;
+    let verificationId: string | null = null;
+    if (this.emailVerificationRequired) {
+      if (!email) {
+        throw new ApiError(HttpStatus.BAD_REQUEST, 'EMAIL_REQUIRED', 'Email is required');
+      }
+      verificationId = await this.checkRegisterCode(institute.id, email, dto.emailCode);
+    }
     const guardianPhone = dto.guardian ? normalizePhone(dto.guardian.phone) : null;
     if (dto.guardian && !guardianPhone) {
       throw new ApiError(
@@ -528,10 +674,23 @@ export class AuthService implements OnModuleInit {
     const passwordHash = await hashPassword(dto.password);
     try {
       const user = await this.prisma.$transaction(async (tx) => {
+        if (verificationId) {
+          const used = await tx.emailVerification.updateMany({
+            where: { id: verificationId, consumedAt: null },
+            data: { consumedAt: new Date() },
+          });
+          if (used.count !== 1) {
+            throw ApiError.unprocessable(
+              'INVALID_EMAIL_CODE',
+              'The code was already used. Ask for a new code.',
+            );
+          }
+        }
         const u = await tx.user.create({
           data: {
             instituteId: institute.id,
-            email: dto.email?.toLowerCase() ?? null,
+            email,
+            emailVerifiedAt: verificationId ? new Date() : null,
             phone,
             passwordHash,
             status: 'active',
@@ -655,7 +814,7 @@ export class AuthService implements OnModuleInit {
           userId: user.id,
           action: RESET_ACTION,
           targetId: user.id,
-          codeHash: resetHash(user.id, code),
+          codeHash: this.tokens.codeHash(`${RESET_ACTION}:${user.id}:${code}`),
           expiresAt: new Date(now + RESET_TTL_MIN * 60_000),
         },
       }),
@@ -699,6 +858,7 @@ export class AuthService implements OnModuleInit {
         data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
       });
       if (r.count !== 1) throw invalid();
+      await tx.loginFailure.deleteMany({ where: { userId: user.id } });
       await tx.authSession.updateMany({
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: new Date() },
@@ -721,7 +881,10 @@ export class AuthService implements OnModuleInit {
   /** Email par aaya 6-digit code: galat try gine jaate hain, 5 ke baad naya code maangna hoga */
   private async resetWithCode(dto: ResetPasswordDto, meta: RequestMeta): Promise<void> {
     const invalid = () =>
-      ApiError.unprocessable('INVALID_RESET_CODE', 'This code is wrong or has expired. Ask for a new code.');
+      ApiError.unprocessable(
+        'INVALID_RESET_CODE',
+        'This code is wrong or has expired. Ask for a new code.',
+      );
     const where = identifierWhere(dto.identifier ?? '');
     const institute = await this.prisma.institute.findFirst({
       where: { slug: dto.instituteSlug, status: 'active', deletedAt: null },
@@ -743,7 +906,7 @@ export class AuthService implements OnModuleInit {
     }
     const ok = timingSafeEqual(
       Buffer.from(row.codeHash, 'hex'),
-      Buffer.from(resetHash(user.id, dto.code ?? ''), 'hex'),
+      Buffer.from(this.tokens.codeHash(`${RESET_ACTION}:${user.id}:${dto.code ?? ''}`), 'hex'),
     );
     if (!ok) {
       const upd = await this.prisma.actionOtp.update({
@@ -771,6 +934,7 @@ export class AuthService implements OnModuleInit {
         where: { id: user.id },
         data: { passwordHash, failedLoginCount: 0, lockedUntil: null },
       });
+      await tx.loginFailure.deleteMany({ where: { userId: user.id } });
       await tx.authSession.updateMany({
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: new Date() },

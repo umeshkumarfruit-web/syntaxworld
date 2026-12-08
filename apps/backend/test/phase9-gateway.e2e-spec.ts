@@ -217,11 +217,7 @@ describe('Phase 9 M1: branch payment gateway accounts (e2e)', () => {
     expect(fixed.body.data.status).toBe('verified');
     expect(fixed.body.data.lastVerifiedAt).toBeTruthy();
 
-    await http(app)
-      .post(`${base}/${accA}/activate`)
-      .set(auth(ba))
-      .expect(422)
-      .expect((r) => expect(r.body.error.code).toBe('WEBHOOK_SECRET_REQUIRED'));
+    // Test keys: webhook secret is optional for activation (live still requires it)
 
     await http(app)
       .patch(`${base}/${accA}`)

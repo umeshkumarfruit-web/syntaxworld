@@ -1,0 +1,1 @@
+ALTER TYPE "StorageDriver" ADD VALUE IF NOT EXISTS 'blob';

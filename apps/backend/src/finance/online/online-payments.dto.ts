@@ -38,6 +38,22 @@ export class CreateBatchOrderDto {
   @ApiProperty({ description: 'Batch with online admission turned on' })
   @IsUUID()
   batchId: string;
+
+  @ApiPropertyOptional({
+    description: "Active fee plan of the batch's course. Default: the batch's online fee plan",
+  })
+  @IsOptional()
+  @IsUUID()
+  feePlanId?: string;
+
+  @ApiPropertyOptional({
+    enum: ['full', 'first_installment'],
+    default: 'full',
+    description: 'full = whole plan total now; first_installment = pay EMI 1 now, rest from Fees',
+  })
+  @IsOptional()
+  @IsIn(['full', 'first_installment'])
+  payment?: 'full' | 'first_installment';
 }
 
 /** Razorpay Checkout ke success handler se aayi teen values */

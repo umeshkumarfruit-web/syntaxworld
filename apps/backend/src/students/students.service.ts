@@ -12,6 +12,7 @@ import { Prisma } from '../generated/prisma/client';
 import { nextStudentCode } from './student-code';
 import type {
   AddDocumentDto,
+  AddMyDocumentDto,
   CreateStudentDto,
   GuardianDto,
   StudentListQueryDto,
@@ -765,5 +766,139 @@ export class StudentsService {
       );
     });
     return this.myProfile(ctx);
+  }
+
+  // ------------------------------------------------------- student self: documents
+  private static readonly MY_DOC_SELECT = {
+    id: true,
+    fileId: true,
+    docType: true,
+    verifyStatus: true,
+    verifyNote: true,
+    verifiedAt: true,
+    createdAt: true,
+    file: { select: { originalName: true, mimeType: true, uploadedById: true } },
+  } satisfies Prisma.StudentDocumentSelect;
+
+  private static readonly MAX_SELF_DOCS = 30;
+
+  async myDocuments(ctx: AccessContext) {
+    const s = await this.myRow(ctx);
+    const docs = await this.prisma.studentDocument.findMany({
+      where: { studentId: s.userId },
+      orderBy: { createdAt: 'desc' },
+      select: StudentsService.MY_DOC_SELECT,
+    });
+    // File sirf uploader (ya admin) download kar sakta hai, isliye app ko batao kaunsi khul sakti hai
+    return docs.map(({ file, ...d }) => ({
+      ...d,
+      file: { originalName: file.originalName, mimeType: file.mimeType },
+      canView: file.uploadedById === ctx.userId,
+    }));
+  }
+
+  /** Student khud document upload kare; status pending rehta hai, office asli dekh kar verify karta hai */
+  async addMyDocument(ctx: AccessContext, dto: AddMyDocumentDto, requestId?: string) {
+    const s = await this.myRow(ctx);
+    const file = await this.prisma.file.findFirst({
+      where: {
+        id: dto.fileId,
+        instituteId: ctx.instituteId,
+        uploadedById: ctx.userId,
+        deletedAt: null,
+      },
+      select: { id: true, mimeType: true },
+    });
+    if (!file) throw ApiError.notFound('File not found');
+    if (!file.mimeType.startsWith('image/') && file.mimeType !== 'application/pdf') {
+      throw ApiError.unprocessable(
+        'FILE_TYPE_NOT_ALLOWED',
+        'Upload a photo (JPG/PNG/WEBP) or a PDF',
+      );
+    }
+    return this.prisma.$transaction(async (tx) => {
+      // Ek student ki do uploads ek saath aayein toh bhi limit paar na ho (count + insert atomic)
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`student-docs:${s.userId}`}))::text`;
+      const [count, reused] = await Promise.all([
+        tx.studentDocument.count({ where: { studentId: s.userId } }),
+        tx.studentDocument.count({ where: { fileId: file.id } }),
+      ]);
+      if (reused > 0) throw ApiError.conflict('DUPLICATE', 'This file is already attached');
+      if (count >= StudentsService.MAX_SELF_DOCS) {
+        throw ApiError.unprocessable(
+          'TOO_MANY_DOCUMENTS',
+          'Too many documents. Remove an old one first',
+        );
+      }
+      const doc = await tx.studentDocument.create({
+        data: { studentId: s.userId, fileId: file.id, docType: dto.docType },
+        select: StudentsService.MY_DOC_SELECT,
+      });
+      await this.audit.log(
+        {
+          action: 'student.document_added',
+          entityType: 'student',
+          entityId: s.userId,
+          instituteId: ctx.instituteId,
+          branchId: s.homeBranch.id,
+          actorUserId: ctx.userId,
+          after: {
+            documentId: doc.id,
+            docType: doc.docType,
+            fileId: file.id,
+            source: 'student_app',
+          },
+          requestId,
+        },
+        tx,
+      );
+      const { file: f, ...rest } = doc;
+      return {
+        ...rest,
+        file: { originalName: f.originalName, mimeType: f.mimeType },
+        canView: true,
+      };
+    });
+  }
+
+  /** Verified document student nahi hata sakta (office hi hatayega) */
+  async removeMyDocument(ctx: AccessContext, docId: string, requestId?: string) {
+    const s = await this.myRow(ctx);
+    const doc = await this.prisma.studentDocument.findFirst({
+      where: { id: docId, studentId: s.userId },
+      select: { id: true, fileId: true, docType: true, verifyStatus: true },
+    });
+    if (!doc) throw ApiError.notFound('Document not found');
+    if (doc.verifyStatus === 'verified') {
+      throw ApiError.unprocessable(
+        'DOCUMENT_VERIFIED',
+        'A verified document can only be removed by your branch office',
+      );
+    }
+    if (doc.docType === 'photo') {
+      throw ApiError.unprocessable('PHOTO_DOCUMENT', 'Change your photo from the profile instead');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.studentDocument.delete({ where: { id: doc.id } });
+      await this.audit.log(
+        {
+          action: 'student.document_removed',
+          entityType: 'student',
+          entityId: s.userId,
+          instituteId: ctx.instituteId,
+          branchId: s.homeBranch.id,
+          actorUserId: ctx.userId,
+          before: {
+            documentId: doc.id,
+            docType: doc.docType,
+            fileId: doc.fileId,
+            verifyStatus: doc.verifyStatus,
+            source: 'student_app',
+          },
+          requestId,
+        },
+        tx,
+      );
+    });
   }
 }

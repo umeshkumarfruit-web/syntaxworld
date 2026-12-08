@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/utils/dates.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../../batches/data/batches_repository.dart';
@@ -143,7 +144,10 @@ class _Body extends ConsumerWidget {
                   ),
                 )
               else
-                for (final b in a.batches) ...[_BatchTile(b, courseId: course.id), const SizedBox(height: 8)],
+                for (final b in a.batches) ...[
+                  _BatchTile(b, courseId: course.id, plans: a.feePlans),
+                  const SizedBox(height: 8),
+                ],
               const SizedBox(height: 12),
               if (enrolledIn != null)
                 PaddedCard(
@@ -157,29 +161,61 @@ class _Body extends ConsumerWidget {
                     ],
                   ),
                 )
-              else if (pending != null)
-                PaddedCard(
-                  onTap: () => context.push('/admission-requests'),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.hourglass_top, color: SwColors.warning),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Admission request sent on ${Dates.day(pending.createdAt.toIso8601String())}. '
-                          'Your branch will confirm it.',
-                        ),
-                      ),
-                      const StatusChip('pending'),
-                    ],
+              else ...[
+                // Pay & confirm: shown with or without a pending request; payment = admission
+                if (a.batches.any((b) => b.online?.available == true)) ...[
+                  _PayCta(
+                    batches: a.batches.where((b) => b.online?.available == true).toList(),
+                    course: course,
+                    plans: a.feePlans,
                   ),
-                )
-              else
-                AppButton(
-                  label: 'Request admission',
-                  icon: Icons.how_to_reg_outlined,
-                  onPressed: () => _request(context, ref, a),
-                ),
+                  const SizedBox(height: 10),
+                ] else if (a.batches.any((b) => b.online != null && !b.enrolled && !b.full))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      'Online payment is not switched on for your branch yet. '
+                      'Ask the branch to activate the payment gateway, or request admission below.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  )
+                else if (a.batches.isEmpty || a.feePlans.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text(
+                      a.batches.isEmpty
+                          ? 'Online payment (full fee or EMI) opens as soon as the branch starts a batch for this course.'
+                          : 'Online payment opens once the branch adds the fee plan for this course.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: muted, fontSize: 12),
+                    ),
+                  ),
+                if (pending != null)
+                  PaddedCard(
+                    onTap: () => context.push('/admission-requests'),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.hourglass_top, color: SwColors.warning),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Admission request sent on ${Dates.day(pending.createdAt.toIso8601String())}. '
+                            'Your branch will confirm it'
+                            '${a.batches.any((b) => b.online?.available == true) ? ', or pay above to confirm it now.' : '.'}',
+                          ),
+                        ),
+                        const StatusChip('pending'),
+                      ],
+                    ),
+                  )
+                else
+                  AppButton(
+                    label: 'Request admission',
+                    icon: Icons.how_to_reg_outlined,
+                    onPressed: () => _request(context, ref, a),
+                  ),
+              ],
             ],
           ),
         ),
@@ -201,11 +237,263 @@ class _Body extends ConsumerWidget {
   }
 }
 
+/// One way to pay for admission: a fee plan, in full or only its first EMI
+class _PayChoice {
+  const _PayChoice(this.plan, {required this.emi});
+
+  final FeePlanOption plan;
+  final bool emi;
+
+  String get amount => emi ? plan.firstInstallment : plan.totalAmount;
+}
+
+/// Plans the student can choose. Falls back to the batch's own online plan.
+List<FeePlanOption> _plansFor(OpenBatch b, List<FeePlanOption> plans) {
+  final usable = plans.where((p) => p.id.isNotEmpty).toList();
+  if (usable.isNotEmpty) return usable;
+  return [FeePlanOption(name: b.online?.feePlanName ?? 'Full fee', totalAmount: b.online!.price, installmentCount: 1)];
+}
+
+/// Choose full payment or EMI -> Razorpay (UPI first) -> server verifies -> enrolled.
+/// Returns when the flow is over; the caller refreshes its lists.
+Future<void> _payForAdmission(BuildContext context, WidgetRef ref, OpenBatch b, List<FeePlanOption> plans) async {
+  final choice = await showModalBottomSheet<_PayChoice>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (_) => _PaySheet(batch: b, plans: _plansFor(b, plans)),
+  );
+  if (choice == null || !context.mounted) return;
+  final repo = ref.read(feesRepositoryProvider);
+  try {
+    final info = await repo.createBatchOrder(
+      b.id,
+      feePlanId: choice.plan.id.isEmpty ? null : choice.plan.id,
+      emi: choice.emi,
+    );
+    final r = await ref.read(checkoutLauncherProvider).open(info.toCheckoutOptions());
+    if (!context.mounted) return;
+    switch (r) {
+      case CheckoutSuccess():
+        final o = await repo.verify(orderId: r.orderId, paymentId: r.paymentId, signature: r.signature);
+        if (!context.mounted) return;
+        if (o.isPaid) {
+          await showDialog<void>(
+            context: context,
+            builder: (c) => AlertDialog(
+              icon: const Icon(Icons.verified, color: SwColors.success, size: 40),
+              title: const Text('Admission confirmed'),
+              content: Text(
+                'Payment received${o.receiptNo == null ? '' : ' (receipt ${o.receiptNo})'}. '
+                'You are now in ${b.name} and the course is unlocked.'
+                '${choice.emi ? ' Pay the remaining installments from Fees before their due dates.' : ''}',
+              ),
+              actions: [
+                FilledButton(
+                  onPressed: () {
+                    Navigator.pop(c);
+                    context.push('/my-batch');
+                  },
+                  child: const Text('Go to my batch'),
+                ),
+              ],
+            ),
+          );
+        } else if (o.status == 'needs_review') {
+          showSnack(
+            context,
+            'Payment received, but the seat could not be confirmed. The branch will contact you or refund it.',
+            error: true,
+          );
+        } else {
+          showSnack(context, 'Payment is being confirmed. Check Fees in a few minutes.');
+        }
+      case CheckoutExternalWallet():
+        showSnack(context, 'Payment is being confirmed. Check Fees in a few minutes.');
+      case CheckoutFailed(cancelled: true):
+        showSnack(context, 'Payment cancelled. No money was taken.');
+      case CheckoutFailed():
+        showSnack(
+          context,
+          'Payment was not completed${r.message != null ? ': ${r.message}' : ''}. '
+          'If money was deducted, you will be added automatically within a few minutes.',
+          error: true,
+        );
+    }
+  } catch (e) {
+    if (context.mounted) showSnack(context, ApiError.from(e).friendly, error: true);
+  }
+}
+
+void _refreshAfterPay(WidgetRef ref, String courseId) {
+  ref
+    ..invalidate(courseAvailabilityProvider(courseId))
+    ..invalidate(myBatchesProvider)
+    ..invalidate(myFeesProvider)
+    ..invalidate(onlineOrdersProvider);
+}
+
+/// Main button next to "Request admission": pay now and get admission instantly
+class _PayCta extends ConsumerStatefulWidget {
+  const _PayCta({required this.batches, required this.course, required this.plans});
+
+  final List<OpenBatch> batches;
+  final Course course;
+  final List<FeePlanOption> plans;
+
+  @override
+  ConsumerState<_PayCta> createState() => _PayCtaState();
+}
+
+class _PayCtaState extends ConsumerState<_PayCta> {
+  bool _busy = false;
+
+  Future<void> _go() async {
+    var b = widget.batches.first;
+    if (widget.batches.length > 1) {
+      final picked = await showModalBottomSheet<OpenBatch>(
+        context: context,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Choose your batch', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              ),
+              for (final x in widget.batches)
+                ListTile(
+                  title: Text(x.name),
+                  subtitle: Text(
+                    'Starts ${Dates.day(x.startDate)}'
+                    '${x.schedule == null ? '' : ' · ${x.schedule!.daysLabel} ${x.schedule!.timeLabel}'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(c, x),
+                ),
+            ],
+          ),
+        ),
+      );
+      if (picked == null) return;
+      b = picked;
+    }
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _payForAdmission(context, ref, b, widget.plans);
+    } finally {
+      _refreshAfterPay(ref, widget.course.id);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final hasEmi = widget.plans.any((p) => p.isEmi);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppButton(label: 'Pay & confirm admission', icon: Icons.bolt_rounded, busy: _busy, onPressed: _go),
+        const SizedBox(height: 6),
+        Text(
+          hasEmi
+              ? 'Pay the full fee or just the first EMI by UPI. Admission is confirmed and the course unlocks right after payment.'
+              : 'Pay the fee by UPI. Admission is confirmed and the course unlocks right after payment.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: muted, fontSize: 12),
+        ),
+      ],
+    );
+  }
+}
+
+/// Full payment or EMI for one batch
+class _PaySheet extends StatefulWidget {
+  const _PaySheet({required this.batch, required this.plans});
+
+  final OpenBatch batch;
+  final List<FeePlanOption> plans;
+
+  @override
+  State<_PaySheet> createState() => _PaySheetState();
+}
+
+class _PaySheetState extends State<_PaySheet> {
+  late final List<_PayChoice> _options = [
+    for (final p in widget.plans) ...[_PayChoice(p, emi: false), if (p.isEmi) _PayChoice(p, emi: true)],
+  ];
+  late _PayChoice _sel = _options.first;
+
+  String _title(_PayChoice c) => c.emi
+      ? 'EMI · ${c.plan.name}'
+      : (c.plan.installmentCount > 1 ? 'Pay full fee now · ${c.plan.name}' : 'Pay full fee · ${c.plan.name}');
+
+  String _subtitle(_PayChoice c) => c.emi
+      ? 'Pay ${inr(c.amount)} now, then ${c.plan.installmentCount - 1} more installment'
+            '${c.plan.installmentCount - 1 == 1 ? '' : 's'} from Fees (total ${inr(c.plan.totalAmount)})'
+      : 'One payment of ${inr(c.amount)}';
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Confirm your admission', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(widget.batch.name, style: TextStyle(color: muted)),
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                child: RadioGroup<_PayChoice>(
+                  groupValue: _sel,
+                  onChanged: (v) => setState(() => _sel = v ?? _sel),
+                  child: Column(
+                    children: [
+                      for (final c in _options)
+                        RadioListTile<_PayChoice>(
+                          value: c,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(_title(c)),
+                          subtitle: Text(_subtitle(c)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            AppButton(
+              label: 'Pay ${inr(_sel.amount)} by UPI',
+              icon: Icons.lock_outline,
+              onPressed: () => Navigator.pop(context, _sel),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Secure Razorpay payment: UPI (GPay, PhonePe, Paytm), card or net banking.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _BatchTile extends ConsumerStatefulWidget {
-  const _BatchTile(this.b, {required this.courseId});
+  const _BatchTile(this.b, {required this.courseId, this.plans = const []});
 
   final OpenBatch b;
   final String courseId;
+  final List<FeePlanOption> plans;
 
   @override
   ConsumerState<_BatchTile> createState() => _BatchTileState();
@@ -214,87 +502,12 @@ class _BatchTile extends ConsumerStatefulWidget {
 class _BatchTileState extends ConsumerState<_BatchTile> {
   bool _busy = false;
 
-  void _refresh() {
-    ref
-      ..invalidate(courseAvailabilityProvider(widget.courseId))
-      ..invalidate(myBatchesProvider)
-      ..invalidate(myFeesProvider)
-      ..invalidate(onlineOrdersProvider);
-  }
-
   Future<void> _buy() async {
-    final b = widget.b;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Join this batch'),
-        content: Text(
-          'Pay the full fee of ₹${b.online!.price} for ${b.name}. '
-          'You will be added to the batch as soon as the payment succeeds.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Pay now')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
     setState(() => _busy = true);
-    final repo = ref.read(feesRepositoryProvider);
     try {
-      final info = await repo.createBatchOrder(b.id);
-      final r = await ref.read(checkoutLauncherProvider).open(info.toCheckoutOptions());
-      if (!mounted) return;
-      switch (r) {
-        case CheckoutSuccess():
-          final o = await repo.verify(orderId: r.orderId, paymentId: r.paymentId, signature: r.signature);
-          if (!mounted) return;
-          if (o.isPaid) {
-            await showDialog<void>(
-              context: context,
-              builder: (c) => AlertDialog(
-                icon: const Icon(Icons.verified, color: SwColors.success, size: 40),
-                title: const Text('You are enrolled'),
-                content: Text(
-                  'Payment received${o.receiptNo == null ? '' : ' (receipt ${o.receiptNo})'}. '
-                  'You now have access to ${b.name}.',
-                ),
-                actions: [
-                  FilledButton(
-                    onPressed: () {
-                      Navigator.pop(c);
-                      context.push('/my-batch');
-                    },
-                    child: const Text('Go to my batch'),
-                  ),
-                ],
-              ),
-            );
-          } else if (o.status == 'needs_review') {
-            showSnack(
-              context,
-              'Payment received, but the seat could not be confirmed. The branch will contact you or refund it.',
-              error: true,
-            );
-          } else {
-            showSnack(context, 'Payment is being confirmed. Check Fees in a few minutes.');
-          }
-        case CheckoutExternalWallet():
-          showSnack(context, 'Payment is being confirmed. Check Fees in a few minutes.');
-        case CheckoutFailed(cancelled: true):
-          showSnack(context, 'Payment cancelled. No money was taken.');
-        case CheckoutFailed():
-          showSnack(
-            context,
-            'Payment was not completed${r.message != null ? ': ${r.message}' : ''}. '
-            'If money was deducted, you will be added automatically within a few minutes.',
-            error: true,
-          );
-      }
-    } catch (e) {
-      if (mounted) showSnack(context, ApiError.from(e).friendly, error: true);
+      await _payForAdmission(context, ref, widget.b, widget.plans);
     } finally {
-      _refresh();
+      _refreshAfterPay(ref, widget.courseId);
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -346,11 +559,16 @@ class _BatchTileState extends ConsumerState<_BatchTile> {
                 FilledButton.icon(
                   onPressed: _busy ? null : _buy,
                   icon: _busy ? const AppLoader.small(size: 16) : const Icon(Icons.shopping_cart_checkout, size: 18),
-                  label: const Text('Buy now'),
+                  label: const Text('Pay now'),
                 ),
               ],
             ),
-            Text('Full fee · instant access after payment', style: TextStyle(color: muted, fontSize: 12)),
+            Text(
+              widget.plans.any((p) => p.isEmi)
+                  ? 'Full fee or EMI by UPI · instant admission'
+                  : 'Full fee by UPI · instant admission',
+              style: TextStyle(color: muted, fontSize: 12),
+            ),
           ],
         ],
       ),

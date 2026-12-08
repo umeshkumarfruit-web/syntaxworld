@@ -81,6 +81,12 @@ export class TokenService {
     return createHmac('sha256', this.refreshSecret).update(raw).digest('hex');
   }
 
+  /** 6-digit OTP ka hash (64 hex, purane CHAR(64) column mein fit). Key refresh secret se derive. */
+  codeHash(data: string): string {
+    const key = createHmac('sha256', this.refreshSecret).update('sw:otp-code:v1').digest();
+    return createHmac('sha256', key).update(data).digest('hex');
+  }
+
   // ------------------------------------------------------- password reset
   /**
    * Reset token = chhota signed JWT (15 min), alag key se (refresh secret se derive).

@@ -193,6 +193,8 @@ export class OnlinePaymentsService {
         status: 'created',
         amountPaise,
         expiresAt: { gt: new Date(now.getTime() + 2 * 60_000) },
+        // Keys badalne se pehle ka order nayi key ke Checkout mein fail hota hai
+        createdAt: { gt: gw.secretsUpdatedAt },
       },
       select: ORDER_SELECT,
       orderBy: { createdAt: 'desc' },
@@ -301,16 +303,34 @@ export class OnlinePaymentsService {
         status: true,
         capacity: true,
         onlineAdmission: true,
-        onlineFeePlan: { select: { id: true, isActive: true, totalAmount: true } },
+        onlineFeePlanId: true,
+        courses: { select: { courseId: true } },
         branch: { select: { name: true } },
         institute: { select: { name: true } },
         _count: { select: { enrollments: { where: { status: 'active' } } } },
       },
     });
-    const plan = batch?.onlineFeePlan;
-    if (!batch || !batch.onlineAdmission || !plan) {
-      throw ApiError.notFound('This batch is not open for online admission');
-    }
+    if (!batch) throw ApiError.notFound('Batch not found');
+    // Har open batch app se kharida ja sakta hai (gateway active ho). Student koi bhi active plan
+    // chun sakta hai jo is batch ke course ka ho (full ya EMI); default: batch ka online plan,
+    // warna course ka sabse sasta active plan.
+    const plan = await this.prisma.feePlan.findFirst({
+      where: {
+        ...(dto.feePlanId || batch.onlineFeePlanId
+          ? { id: dto.feePlanId ?? batch.onlineFeePlanId! }
+          : { isActive: true }),
+        instituteId: ctx.instituteId,
+        courseId: { in: batch.courses.map((c) => c.courseId) },
+      },
+      orderBy: { totalAmount: 'asc' },
+      select: {
+        id: true,
+        isActive: true,
+        totalAmount: true,
+        installments: { orderBy: { seq: 'asc' }, take: 1, select: { amount: true } },
+      },
+    });
+    if (!plan) throw ApiError.notFound('Fee plan not found for this batch');
     if (!plan.isActive || (batch.status !== 'upcoming' && batch.status !== 'running')) {
       throw ApiError.unprocessable(
         'ADMISSION_CLOSED',
@@ -334,7 +354,13 @@ export class OnlinePaymentsService {
         'Online payment is not available for this branch. Please contact the branch office.',
       );
     }
-    const amount = plan.totalAmount;
+    // EMI: pehli installment abhi; admission isi par ho jata hai, baaki Fees screen se
+    const first = plan.installments[0]?.amount;
+    const payFirst = dto.payment === 'first_installment' && !!first && first.lt(plan.totalAmount);
+    const amount = payFirst ? first : plan.totalAmount;
+    if (amount.lte(0)) {
+      throw ApiError.unprocessable('AMOUNT_TOO_SMALL', 'This fee plan has nothing to pay now');
+    }
     const amountPaise = BigInt(amount.mul(100).toFixed(0));
     const now = new Date();
     const checkoutFor = (o: OrderRow) => ({
@@ -345,7 +371,7 @@ export class OnlinePaymentsService {
         amount: Number(o.amountPaise),
         currency: o.currency,
         name: batch.institute.name,
-        description: `Admission - ${batch.name} (${batch.branch.name})`,
+        description: `Admission${payFirst ? ' (EMI 1)' : ''} - ${batch.name} (${batch.branch.name})`,
         prefill: {
           name: student.fullName,
           email: student.user.email ?? '',
@@ -366,6 +392,8 @@ export class OnlinePaymentsService {
         status: 'created',
         amountPaise,
         expiresAt: { gt: new Date(now.getTime() + 2 * 60_000) },
+        // Keys badalne se pehle ka order nayi key ke Checkout mein fail hota hai
+        createdAt: { gt: gw.secretsUpdatedAt },
       },
       select: ORDER_SELECT,
       orderBy: { createdAt: 'desc' },
@@ -422,6 +450,7 @@ export class OnlinePaymentsService {
             purpose: 'batch_purchase',
             batchId: batch.id,
             feePlanId: plan.id,
+            payment: payFirst ? 'first_installment' : 'full',
             amount: fmt(amount),
             providerOrderId: rzpOrder.id,
           },
@@ -898,6 +927,26 @@ export class OnlinePaymentsService {
     const acc = await tx.studentFeeAccount.findUniqueOrThrow({
       where: { enrollmentId },
       select: { id: true },
+    });
+    // Is course ki pending admission request: payment hi approval hai (admin ko kuch nahi karna)
+    const plan = await tx.feePlan.findUniqueOrThrow({
+      where: { id: o.feePlanId },
+      select: { courseId: true },
+    });
+    await tx.admissionRequest.updateMany({
+      where: {
+        instituteId: o.instituteId,
+        studentId: o.studentId,
+        courseId: plan.courseId,
+        status: 'pending',
+      },
+      data: {
+        status: 'approved',
+        decidedAt: new Date(),
+        decisionNote: 'Paid online - admission confirmed automatically',
+        batchId: batch.id,
+        enrollmentId,
+      },
     });
     return { enrollmentId, feeAccountId: acc.id };
   }

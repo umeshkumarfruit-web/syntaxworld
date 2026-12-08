@@ -2,6 +2,8 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { PrismaService } from './database/prisma.service';
+import { DbThrottlerStorage } from './common/db-throttler.storage';
 import { AccessModule } from './access/access.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
@@ -46,8 +48,12 @@ import { SchedulerModule } from './scheduler/scheduler.module';
     }),
     // Default: THROTTLE_DEFAULT_LIMIT (120) requests / minute per IP. Auth routes par alag (kam) limit.
     ThrottlerModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => ({
+      inject: [ConfigService, PrismaService],
+      useFactory: (config: ConfigService<Env, true>, prisma: PrismaService) => ({
+        // Serverless (Vercel) / kai instances: ginti DB mein; ek local server: memory (tez)
+        ...(config.get('RATE_LIMIT_STORE', { infer: true }) === 'db'
+          ? { storage: new DbThrottlerStorage(prisma) }
+          : {}),
         throttlers: [
           {
             name: 'default',

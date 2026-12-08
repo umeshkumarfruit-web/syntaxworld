@@ -26,10 +26,12 @@ import { useLoad } from '@/lib/use-load';
 type Course = { id: string; code: string; title: string };
 
 const today = () => new Date().toLocaleDateString('en-CA');
+// Default: last 30 days, so recent payments are visible without changing the dates
+const monthAgo = () => new Date(Date.now() - 30 * 86400_000).toLocaleDateString('en-CA');
 
 export default function PaymentsPage() {
   const me = useMe();
-  const [from, setFrom] = useState(today());
+  const [from, setFrom] = useState(monthAgo());
   const [to, setTo] = useState(today());
   const [mode, setMode] = useState('');
   const [batchId, setBatchId] = useState('');

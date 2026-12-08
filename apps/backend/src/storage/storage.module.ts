@@ -5,11 +5,14 @@ import type { Env } from '../config/env';
 import { FilesController } from './files.controller';
 import { MediaController } from './media.controller';
 import { FilesService } from './files.service';
+import { BlobClient } from './blob.client';
 import { PrismaService } from '../database/prisma.service';
 import { DbStorageDriver } from './db-storage.driver';
 import { LocalStorageDriver } from './local-storage.driver';
 import { S3StorageDriver } from './s3-storage.driver';
 import { STORAGE_DRIVER } from './storage.driver';
+import { UploadGuard } from './upload-guard';
+import { VirusScanner } from './virus-scanner';
 
 @Global()
 @Module({
@@ -19,7 +22,8 @@ import { STORAGE_DRIVER } from './storage.driver';
       provide: STORAGE_DRIVER,
       inject: [ConfigService, PrismaService],
       useFactory: (config: ConfigService<Env, true>, prisma: PrismaService) => {
-        if (config.get('STORAGE_DRIVER', { infer: true }) === 'db') return new DbStorageDriver(prisma);
+        if (config.get('STORAGE_DRIVER', { infer: true }) === 'db')
+          return new DbStorageDriver(prisma);
         if (config.get('STORAGE_DRIVER', { infer: true }) === 's3') {
           const endpoint = config.get('S3_ENDPOINT', { infer: true });
           const bucket = config.get('S3_BUCKET', { infer: true });
@@ -59,7 +63,10 @@ import { STORAGE_DRIVER } from './storage.driver';
       },
     },
     FilesService,
+    BlobClient,
+    UploadGuard,
+    VirusScanner,
   ],
-  exports: [STORAGE_DRIVER, FilesService],
+  exports: [STORAGE_DRIVER, FilesService, BlobClient],
 })
 export class StorageModule {}

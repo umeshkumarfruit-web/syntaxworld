@@ -210,8 +210,8 @@ describe('Phase 9: online admission - buy a batch from the app (e2e)', () => {
   it('not offered until admin turns it on; then shows price; gateway needed for Buy', async () => {
     stu1 = await newStudent();
     let d = await listing(stu1.tok);
-    expect(d.batches[0].onlineAdmission).toBeNull();
-    await buy(stu1.tok).expect(404);
+    // Toggle ke bina bhi: course ka sabse sasta active plan; gateway abhi nahi
+    expect(d.batches[0].onlineAdmission).toMatchObject({ price: '20000.00', available: false });
 
     const on = await patchBatch(ba, { onlineAdmission: true, onlineFeePlanId: fullPlan }).expect(
       200,
@@ -308,10 +308,66 @@ describe('Phase 9: online admission - buy a batch from the app (e2e)', () => {
     expect(acc.status).toBe('settled');
     expect(acc.installments.every((i) => i.status === 'paid')).toBe(true);
 
+    // EMI: student chooses the EMI plan and pays only installment 1 -> enrolled now, rest due later
+    await patchBatch(ba, { onlineFeePlanId: fullPlan }).expect(200);
+    const se = await newStudent();
+    const plans = (await listing(se.tok)).feePlans as { id: string; firstInstallment: string }[];
+    expect(plans.find((p) => p.id === emiPlan)?.firstInstallment).toBe('11000.00');
+    const wrong = await http(app)
+      .post('/api/v1/finance/online-payments/batch-orders')
+      .set(auth(se.tok))
+      .send({ batchId, feePlanId: otherPlan, payment: 'first_installment' })
+      .expect(404);
+    expect(wrong.body.error.message).toContain('Fee plan');
+    const er = await http(app)
+      .post('/api/v1/finance/online-payments/batch-orders')
+      .set(auth(se.tok))
+      .send({ batchId, feePlanId: emiPlan, payment: 'first_installment' })
+      .expect(201);
+    expect(er.body.data.order.amount).toBe('11000.00');
+    const ep = rzp.pay(er.body.data.checkout.orderId);
+    expect(
+      (await verify(se.tok, er.body.data.checkout.orderId, ep).expect(200)).body.data.status,
+    ).toBe('paid');
+    const ea = await prisma.studentFeeAccount.findFirstOrThrow({
+      where: { enrollment: { batchId, studentId: se.id, status: 'active' } },
+      include: { installments: { orderBy: { seq: 'asc' } } },
+    });
+    expect(ea.status).toBe('open');
+    expect(ea.balanceAmount.toFixed(2)).toBe('11000.00');
+    expect(ea.installments.map((i) => i.status)).toEqual(['paid', 'pending']);
+    // rest of the EMI from the normal Fees flow
+    const next = await http(app)
+      .post('/api/v1/finance/online-payments/orders')
+      .set(auth(se.tok))
+      .send({ feeAccountId: ea.id })
+      .expect(201);
+    expect(next.body.data.order.amount).toBe('11000.00');
+
+    // Online admission toggle off: open batch is still payable with the course's plans
     await patchBatch(ba, { onlineAdmission: false }).expect(200);
     const s5 = await newStudent();
-    expect((await listing(s5.tok)).batches[0].onlineAdmission).toBeNull();
-    await buy(s5.tok).expect(404);
+    expect((await listing(s5.tok)).batches[0].onlineAdmission).toMatchObject({ available: true });
+
+    // Pending admission request -> paying confirms it automatically (no admin step)
+    const reqId = (
+      await http(app)
+        .post('/api/v1/me/admission-requests')
+        .set(auth(s5.tok))
+        .send({ courseId })
+        .expect(201)
+    ).body.data.id as string;
+    const o5 = (
+      await http(app)
+        .post('/api/v1/finance/online-payments/batch-orders')
+        .set(auth(s5.tok))
+        .send({ batchId, feePlanId: emiPlan, payment: 'first_installment' })
+        .expect(201)
+    ).body.data.checkout.orderId as string;
+    await verify(s5.tok, o5, rzp.pay(o5)).expect(200);
+    const ar = await prisma.admissionRequest.findUniqueOrThrow({ where: { id: reqId } });
+    expect(ar).toMatchObject({ status: 'approved', batchId });
+    expect(ar.enrollmentId).toBeTruthy();
   });
 
   it('DB guard: online admission cannot be on without a plan', async () => {

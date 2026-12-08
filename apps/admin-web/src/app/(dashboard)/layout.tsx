@@ -29,8 +29,6 @@ const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: 'Organisation',
     items: [
-      { href: '/branches', label: 'Branches', perm: 'branches.read', saOnly: true },
-      { href: '/branch-settings', label: 'Branch settings', perm: 'branches.profile.update', branchOnly: true },
       { href: '/staff', label: 'Staff & Employees', perm: 'staff.read' },
       { href: '/roles', label: 'Roles & Permissions', perm: 'roles.read' },
     ],
@@ -64,6 +62,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: '/staff-attendance', label: 'Staff attendance', perm: 'attendance.staff.read' },
       { href: '/holidays', label: 'Holidays', perm: 'holidays.manage' },
+      { href: '/attendance-zones', label: 'Attendance zones', perm: 'attendance.zones.manage' },
       { href: '/announcements', label: 'Announcements', perm: 'announcements.create' },
       { href: '/expenses', label: 'Expenses', perm: 'expenses.read' },
     ],
@@ -76,12 +75,17 @@ const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
-    group: 'Settings',
-    items: [{ href: '/settings/payment-gateway', label: 'Payment gateway', perm: 'finance.gateway.read' }],
-  },
-  {
     group: 'Developer',
     items: [{ href: '/dev', label: 'Developer console ↗', perm: 'developer.console' }],
+  },
+  {
+    // Sabse last: Super Admin ko Branches, Branch Admin ko apni Branch settings
+    group: 'Settings',
+    items: [
+      { href: '/settings/payment-gateway', label: 'Payment gateway', perm: 'finance.gateway.read' },
+      { href: '/branches', label: 'Branches', perm: 'branches.read', saOnly: true },
+      { href: '/branch-settings', label: 'Branch settings', perm: 'branches.profile.update', branchOnly: true },
+    ],
   },
 ];
 

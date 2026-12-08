@@ -188,9 +188,9 @@ class _Summary extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Expanded(child: _MiniStat('Paid', paiseToAmount(f.totalPaidPaise), AppColors.green)),
+                    Expanded(child: _MiniStat('Paid', paiseToAmount(f.totalPaidPaise), AppColors.greenSoft)),
                     const SizedBox(width: 10),
-                    Expanded(child: _MiniStat('Pending', f.totalBalance, AppColors.gold)),
+                    Expanded(child: _MiniStat('Pending', f.totalBalance, AppColors.goldSoft)),
                   ],
                 ),
               ],
@@ -302,9 +302,9 @@ class _NextInstallment extends StatelessWidget {
       inst.dueDate.day,
     ).difference(DateTime(today.year, today.month, today.day)).inDays;
     final (dueLabel, dueColor) = inst.status == 'overdue' || days < 0
-        ? ('${inst.daysOverdue > 0 ? inst.daysOverdue : -days} days overdue', const Color(0xFFFCA5A5))
+        ? ('${inst.daysOverdue > 0 ? inst.daysOverdue : -days} days overdue', AppColors.dangerSoft)
         : days == 0
-        ? ('Due today', const Color(0xFFFCA5A5))
+        ? ('Due today', AppColors.dangerSoft)
         : days == 1
         ? ('Due tomorrow', AppColors.goldSoft)
         : ('In $days days', AppColors.goldSoft);
@@ -420,7 +420,7 @@ class _AccountCard extends StatelessWidget {
               'Discount',
               Text(
                 '- ${inr(a.discountAmount)}',
-                style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 14),
+                style: TextStyle(color: AppColors.greenSoft, fontWeight: FontWeight.w700, fontSize: 14),
               ),
             ),
           line('Total payable', MoneyText(a.netAmount, size: 14)),
@@ -428,7 +428,7 @@ class _AccountCard extends StatelessWidget {
             'Paid',
             Text(
               inr(a.paidAmount),
-              style: const TextStyle(color: AppColors.green, fontWeight: FontWeight.w700, fontSize: 14),
+              style: TextStyle(color: AppColors.greenSoft, fontWeight: FontWeight.w700, fontSize: 14),
             ),
           ),
           line('Balance', MoneyText(a.balanceAmount, size: 15, weight: FontWeight.w800)),
@@ -454,9 +454,9 @@ class _InstallmentRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (i.status) {
-      'paid' || 'waived' => AppColors.green,
-      'overdue' => AppColors.danger,
-      'partial' => AppColors.gold,
+      'paid' || 'waived' => AppColors.greenSoft,
+      'overdue' => AppColors.dangerSoft,
+      'partial' => AppColors.goldSoft,
       _ => AppColors.muted,
     };
     final done = i.status == 'paid' || i.status == 'waived';
@@ -506,7 +506,7 @@ class _InstallmentRow extends StatelessWidget {
                           '${toPaise(i.amountPaid) > 0 && i.status != 'paid' ? ' · paid ${inr(i.amountPaid)}, left ${inr(i.remaining)}' : ''}',
                           style: TextStyle(
                             fontSize: 12,
-                            color: i.status == 'overdue' ? const Color(0xFFFCA5A5) : AppColors.muted,
+                            color: i.status == 'overdue' ? AppColors.dangerSoft : AppColors.muted,
                           ),
                         ),
                       ],

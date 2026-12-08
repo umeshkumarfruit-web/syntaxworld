@@ -4,6 +4,7 @@ import type { Env } from '../config/env';
 import type { AccessContext } from '../access/access-context';
 import { branchIdsWhere, inScope } from '../access/scope';
 import { AttendanceService } from '../attendance/attendance.service';
+import { eachDay, isClassDay } from '../attendance/class-days';
 import { AuditService } from '../audit/audit.service';
 import { ApiError } from '../common/api-error';
 import { paged, skipTake } from '../common/pagination';
@@ -195,7 +196,9 @@ export class StudentAppService {
       select: { sessionId: true, requestedStatus: true },
     });
     const pendingBy = new Map(pending.map((p) => [p.sessionId, p.requestedStatus]));
+    const calendar = await this.classCalendar(ctx, me.userId, from, to < today ? to : today);
     return {
+      calendar,
       overall: withPct(overall),
       period: { from, to, ...withPct(period) },
       byBatch: [...byBatch.values()].map((e) => ({ batch: e.batch, ...withPct(e.c) })),
@@ -205,6 +208,49 @@ export class StudentAppService {
       })),
       correctionWindowDays: CORRECTION_WINDOW_DAYS,
     };
+  }
+
+  /**
+   * Calendar ke liye: kis din timetable mein class thi (batch ke din + dates), aur kis din holiday.
+   * Jis din class nahi, wahan attendance nahi lagti (na absent ginta).
+   */
+  private async classCalendar(ctx: AccessContext, studentId: string, from: string, to: string) {
+    if (from > to) return [];
+    const [enr, holidays] = await Promise.all([
+      this.prisma.studentEnrollment.findMany({
+        where: {
+          studentId,
+          status: { in: ['active', 'completed'] },
+          batch: { instituteId: ctx.instituteId, deletedAt: null },
+        },
+        select: {
+          batch: {
+            select: { code: true, branchId: true, schedule: true, startDate: true, endDate: true },
+          },
+        },
+      }),
+      this.prisma.holiday.findMany({
+        where: {
+          instituteId: ctx.instituteId,
+          holidayDate: { gte: parseYmd(from), lte: parseYmd(to) },
+        },
+        select: { branchId: true, holidayDate: true, title: true },
+      }),
+    ]);
+    const batches = enr.map((e) => e.batch);
+    return eachDay(from, to)
+      .map((date) => {
+        const on = batches.filter((b) => isClassDay(b, date));
+        if (!on.length) return null;
+        const holiday =
+          holidays.find(
+            (h) =>
+              ymd(h.holidayDate) === date &&
+              (h.branchId === null || on.some((b) => b.branchId === h.branchId)),
+          )?.title ?? null;
+        return { date, batches: on.map((b) => b.code), holiday };
+      })
+      .filter((d) => d !== null);
   }
 
   /** Contacts for the Help screen: own branch + institute (from DB, never invented) */
@@ -267,7 +313,13 @@ export class StudentAppService {
       }),
       this.prisma.feePlan.findMany({
         where: { instituteId: ctx.instituteId, courseId, isActive: true },
-        select: { id: true, name: true, totalAmount: true, installmentCount: true },
+        select: {
+          id: true,
+          name: true,
+          totalAmount: true,
+          installmentCount: true,
+          installments: { orderBy: { seq: 'asc' }, take: 1, select: { amount: true } },
+        },
         orderBy: { totalAmount: 'asc' },
       }),
     ]);
@@ -293,25 +345,35 @@ export class StudentAppService {
           const seatsLeft =
             b.capacity === null ? null : Math.max(0, b.capacity - _count.enrollments);
           const enrolled = enrollments.length > 0;
-          const offered = onlineAdmission && !!onlineFeePlan?.isActive;
+          // Har open batch app se kharida ja sakta hai: batch ka online plan, warna course ka
+          // sabse sasta active plan. Student full ya EMI khud chunta hai.
+          const def =
+            onlineAdmission && onlineFeePlan?.isActive
+              ? { totalAmount: onlineFeePlan.totalAmount, name: onlineFeePlan.name }
+              : feePlans[0];
           return {
             ...b,
             startDate: ymd(b.startDate),
             endDate: b.endDate ? ymd(b.endDate) : null,
             seatsLeft,
             enrolled,
-            // Online admission: poori fees bharo -> turant batch mein
-            onlineAdmission: offered
+            // Online admission: full ya pehli EMI bharo -> turant batch mein
+            onlineAdmission: def
               ? {
-                  price: onlineFeePlan.totalAmount.toFixed(2),
-                  feePlanName: onlineFeePlan.name,
+                  price: def.totalAmount.toFixed(2),
+                  feePlanName: def.name,
                   available: payReady.has(branchId) && !enrolled && seatsLeft !== 0,
                 }
               : null,
           };
         },
       ),
-      feePlans: feePlans.map((p) => ({ ...p, totalAmount: p.totalAmount.toFixed(2) })),
+      feePlans: feePlans.map(({ installments, ...p }) => ({
+        ...p,
+        totalAmount: p.totalAmount.toFixed(2),
+        // Online admission with EMI: this much now, the rest from Fees
+        firstInstallment: installments[0]?.amount.toFixed(2) ?? p.totalAmount.toFixed(2),
+      })),
     };
   }
 
@@ -588,7 +650,14 @@ export class StudentAppService {
     });
     if (!teaches)
       throw ApiError.unprocessable('COURSE_MISMATCH', 'This batch does not teach the course');
-    if (dto.feePlanId) {
+    // Fee plan is mandatory: no admission without a fee account / EMI schedule
+    if (!dto.feePlanId) {
+      throw ApiError.unprocessable(
+        'FEE_PLAN_REQUIRED',
+        'Choose a fee plan to approve this request',
+      );
+    }
+    {
       const plan = await this.prisma.feePlan.findFirst({
         where: {
           id: dto.feePlanId,

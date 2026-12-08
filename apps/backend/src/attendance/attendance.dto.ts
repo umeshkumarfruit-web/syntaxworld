@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
@@ -167,6 +168,11 @@ export class CheckInDto {
   @Max(100000)
   accuracyM?: number;
 
+  @ApiPropertyOptional({ description: 'Phone ne bataya ki location nakli (mock / fake GPS app) hai' })
+  @IsOptional()
+  @IsBoolean()
+  mocked?: boolean;
+
   @ApiPropertyOptional({
     description: 'Phone ka time (sirf drift check ke liye; record server time ka)',
   })
@@ -248,6 +254,11 @@ export class StudentCheckInDto {
   @Min(0)
   @Max(100000)
   accuracyM?: number;
+
+  @ApiPropertyOptional({ description: 'Phone ne bataya ki location nakli (mock / fake GPS app) hai' })
+  @IsOptional()
+  @IsBoolean()
+  mocked?: boolean;
 
   @ApiPropertyOptional({ description: 'Phone ka time (sirf drift check ke liye)' })
   @IsOptional()

@@ -192,7 +192,9 @@ export class TrainerAppService {
       seen.add(b.id);
       const sch = b.schedule as Schedule;
       const inDates = dateOnly(b.startDate)! <= today && (!b.endDate || dateOnly(b.endDate)! >= today);
-      const scheduled = b.status === 'running' && inDates && !!sch?.days?.includes(weekday);
+      // No timetable days = class every day (same rule as attendance marking)
+      const scheduled =
+        b.status === 'running' && inDates && (!sch?.days?.length || sch.days.includes(weekday));
       const holiday = holidays.find((h) => h.branchId === null || h.branchId === b.branchId)?.title ?? null;
       const s = sessions.find((x) => x.batchId === b.id);
       const count = (st: string) => s?.records.filter((r) => r.status === st).length ?? 0;

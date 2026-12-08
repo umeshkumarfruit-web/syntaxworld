@@ -34,7 +34,7 @@ class AttendanceRepository {
 
   /// Check in at the branch. The backend checks the location against the branch area and the
   /// class time; it never trusts the app. Returns the status given (present / late).
-  Future<String> checkIn({required String batchId, required double lat, required double lng, double? accuracyM}) async {
+  Future<String> checkIn({required String batchId, required double lat, required double lng, double? accuracyM, bool mocked = false}) async {
     final r = await _api.postJson(
       '/me/attendance/check-in',
       body: {
@@ -42,6 +42,7 @@ class AttendanceRepository {
         'lat': (lat * 1e6).round() / 1e6,
         'lng': (lng * 1e6).round() / 1e6,
         if (accuracyM != null) 'accuracyM': accuracyM.clamp(0, 100000).round(),
+        if (mocked) 'mocked': true,
         'clientTime': DateTime.now().toUtc().toIso8601String(),
       },
     );

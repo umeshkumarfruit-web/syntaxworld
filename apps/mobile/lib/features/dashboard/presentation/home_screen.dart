@@ -118,7 +118,7 @@ class _IdCardShell extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: DefaultTextStyle.merge(
-                      style: TextStyle(color: AppColors.text),
+                      style: const TextStyle(color: Colors.white),
                       child: child,
                     ),
                   ),
@@ -144,14 +144,14 @@ class _PendingProfile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.hourglass_top, color: AppColors.goldSoft, size: 32),
+            Icon(Icons.hourglass_top, color: AppColors.idGold, size: 32),
             const SizedBox(height: 12),
             const Text('Admission pending', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(
               'Your account is ready, but your student profile has not been created yet. '
               'Please visit your branch office to complete admission. Your Student ID will appear here.',
-              style: TextStyle(color: AppColors.lavender, height: 1.4),
+              style: TextStyle(color: AppColors.idLavender, height: 1.4),
             ),
           ],
         ),
@@ -299,22 +299,22 @@ class _StudentIdCard extends StatelessWidget {
                 child: BrandName(style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
               ),
               if (profile.isEnrolled)
-                const GlassPill('Enrolled', dot: true)
+                const GlassPill('Enrolled', color: AppColors.idGreen, dot: true)
               else
-                GlassPill('Not enrolled', color: AppColors.lavender),
+                GlassPill('Not enrolled', color: AppColors.idLavender),
             ],
           ),
           const SizedBox(height: 18),
           Text(
             'STUDENT ID',
-            style: TextStyle(fontSize: 11, letterSpacing: 1.4, color: AppColors.lavender, fontWeight: FontWeight.w600),
+            style: TextStyle(fontSize: 11, letterSpacing: 1.4, color: AppColors.idLavender, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 4),
-          SelectableText(profile.studentCode, style: AppText.mono()),
+          SelectableText(profile.studentCode, style: AppText.mono(color: AppColors.idGold)),
           const SizedBox(height: 14),
           _BatchSummary(profile: profile),
           const SizedBox(height: 2),
-          Text(profile.homeBranch.name, style: TextStyle(fontSize: 12, color: AppColors.lavender)),
+          Text(profile.homeBranch.name, style: TextStyle(fontSize: 12, color: AppColors.idLavender)),
         ],
       ),
     );
@@ -329,12 +329,12 @@ class _BatchSummary extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (!profile.isEnrolled) {
-      return Text('No active batch', style: TextStyle(color: AppColors.lavender));
+      return Text('No active batch', style: TextStyle(color: AppColors.idLavender));
     }
     final batches = ref.watch(myBatchesProvider);
     return batches.when(
       loading: () => const GradientProgressBar(gradient: AppColors.goldGradient),
-      error: (e, _) => Text(ApiError.from(e).friendly, style: TextStyle(color: AppColors.lavender)),
+      error: (e, _) => Text(ApiError.from(e).friendly, style: TextStyle(color: AppColors.idLavender)),
       data: (list) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -346,7 +346,7 @@ class _BatchSummary extends ConsumerWidget {
             const SizedBox(height: 2),
             Text(
               '${b.name} · ${b.trainers.isEmpty ? 'Trainer not assigned yet' : b.trainers.join(', ')}',
-              style: TextStyle(color: AppColors.lavender, fontSize: 12),
+              style: TextStyle(color: AppColors.idLavender, fontSize: 12),
             ),
             const SizedBox(height: 6),
           ],
@@ -397,22 +397,22 @@ class _TodaySection extends ConsumerWidget {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.schedule_rounded, color: AppColors.gold, size: 20),
+                        Icon(Icons.schedule_rounded, color: AppColors.goldSoft, size: 20),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text.rich(
                             TextSpan(
                               children: [
-                                const TextSpan(
+                                TextSpan(
                                   text: 'Next class',
-                                  style: TextStyle(color: AppColors.gold, fontWeight: FontWeight.w700),
+                                  style: TextStyle(color: AppColors.goldSoft, fontWeight: FontWeight.w700),
                                 ),
                                 TextSpan(
                                   text: ' · ${Dates.weekday(next.day)} · ${Dates.hm(next.start)} · ${next.batch.name}',
                                 ),
                               ],
                             ),
-                            style: const TextStyle(fontSize: 13, color: Color(0xFFFBE3B8)),
+                            style: TextStyle(fontSize: 13, color: AppColors.isDark ? const Color(0xFFFBE3B8) : AppColors.text),
                           ),
                         ),
                       ],
@@ -489,9 +489,9 @@ class _SlotTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           if (slot.cancelled)
-            const GlassPill('Cancelled', color: AppColors.danger)
+            GlassPill('Cancelled', color: AppColors.dangerSoft)
           else if (live)
-            const GlassPill('Live', color: AppColors.gold, dot: true)
+            GlassPill('Live', color: AppColors.goldSoft, dot: true)
           else if (done)
             const GlassPill('Completed'),
         ],
@@ -536,7 +536,7 @@ class _Overview extends ConsumerWidget {
             fees.hasValue ? (fees.value!.accounts.isEmpty ? 'No fees' : inr(fees.value!.totalBalance)) : pending(fees),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.gold),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: AppColors.goldSoft),
           ),
           if (fees.value?.nextDue != null) ...[
             const SizedBox(height: 2),
@@ -596,25 +596,25 @@ class _OverviewTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassCard(
       onTap: onTap,
-      child: Row(
+      // icon upar, text neeche: chhoti screen par 'Notifications' toot-ta nahi
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           leading,
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(label, style: TextStyle(fontSize: 12, color: AppColors.muted)),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
+          const SizedBox(height: 10),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppColors.muted),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
         ],
       ),
@@ -709,7 +709,7 @@ class _FeeSummary extends ConsumerWidget {
             style: TextStyle(
               fontSize: strong ? 15 : 14,
               fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
-              color: AppColors.gold,
+              color: AppColors.goldSoft,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
@@ -741,13 +741,13 @@ class _FeeSummary extends ConsumerWidget {
                       children: [
                         Text(
                           inr(next.inst.remaining),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.gold),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.goldSoft),
                         ),
                         Text(
                           'Due ${Dates.day(Dates.ymd(next.inst.dueDate))}',
                           style: TextStyle(
                             fontSize: 12,
-                            color: next.inst.status == 'overdue' ? AppColors.danger : AppColors.muted,
+                            color: next.inst.status == 'overdue' ? AppColors.dangerSoft : AppColors.muted,
                           ),
                         ),
                       ],
@@ -833,7 +833,7 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final actions = [
-      (Icons.receipt_long_outlined, 'Fees', '/fees', AppColors.gold),
+      (Icons.receipt_long_outlined, 'Fees', '/fees', AppColors.goldSoft),
       (Icons.calendar_month_outlined, 'Timetable', '/timetable', AppColors.primarySoft),
       (Icons.groups_outlined, 'My batch', '/my-batch', AppColors.greenSoft),
       (Icons.assignment_outlined, 'Admissions', '/admission-requests', AppColors.primarySoft),
@@ -863,12 +863,14 @@ class _QuickActions extends StatelessWidget {
                   children: [
                     _IconBox(icon: icon, color: color),
                     const SizedBox(height: 8),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ],
                 ),

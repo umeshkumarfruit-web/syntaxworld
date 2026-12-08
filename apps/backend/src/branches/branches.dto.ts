@@ -61,7 +61,7 @@ export class CreateBranchDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(20)
+  @Min(50)
   @Max(2000)
   geofenceRadiusM?: number;
 

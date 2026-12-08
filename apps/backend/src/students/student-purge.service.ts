@@ -1,3 +1,4 @@
+import { BlobClient } from '../storage/blob.client';
 import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { AccessContext } from '../access/access-context';
@@ -34,6 +35,7 @@ export class StudentPurgeService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Inject(STORAGE_DRIVER) private readonly storage: StorageDriver,
+    private readonly blob: BlobClient,
   ) {}
 
   async purge(
@@ -98,7 +100,7 @@ export class StudentPurgeService {
     ];
     const files = await this.prisma.file.findMany({
       where: { id: { in: fileIds } },
-      select: { id: true, storageKey: true },
+      select: { id: true, storageKey: true, storageDriver: true },
     });
     const randomHash = await hashPassword(randomBytes(32).toString('hex'));
 
@@ -143,7 +145,7 @@ export class StudentPurgeService {
             await tx.$executeRaw`SAVEPOINT purge_file`;
             await tx.file.delete({ where: { id: f.id } });
             await tx.$executeRaw`RELEASE SAVEPOINT purge_file`;
-            keys.push(f.storageKey);
+            keys.push(f.storageDriver === 'blob' ? `blob:${f.storageKey}` : f.storageKey);
           } catch {
             // Kahin aur use ho rahi hai (jaise course thumbnail) -> chhod do
             await tx.$executeRaw`ROLLBACK TO SAVEPOINT purge_file`;
@@ -186,6 +188,10 @@ export class StudentPurgeService {
 
     // Storage objects transaction ke baad (DB commit ho gaya, ab file hatao)
     for (const key of removedKeys) {
+      if (key.startsWith('blob:')) {
+        await this.blob.remove(key.slice(5));
+        continue;
+      }
       await this.storage.delete(key).catch((e: unknown) => {
         this.log.warn(`Could not delete stored file ${key}: ${String(e)}`);
       });

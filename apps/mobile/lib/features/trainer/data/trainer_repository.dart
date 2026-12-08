@@ -73,7 +73,7 @@ class TrainerRepository {
 
   /// Location is optional; the backend decides inside/outside the branch geofence.
   /// Returns the backend verdict (for example "ok", "outside_fence", "suspicious").
-  Future<String?> punch({required bool checkOut, double? lat, double? lng, double? accuracyM}) async {
+  Future<String?> punch({required bool checkOut, double? lat, double? lng, double? accuracyM, bool mocked = false}) async {
     final r = await _api.postJson(
       checkOut ? '/attendance/me/check-out' : '/attendance/me/check-in',
       body: {
@@ -81,6 +81,7 @@ class TrainerRepository {
         if (lat != null) 'lat': round6(lat),
         if (lng != null) 'lng': round6(lng),
         if (accuracyM != null) 'accuracyM': accuracyM.clamp(0, 100000).round(),
+        if (mocked) 'mocked': true,
         'clientTime': DateTime.now().toUtc().toIso8601String(),
       },
     );

@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Delete,
   Param,
   ParseUUIDPipe,
   Post,
@@ -16,15 +17,36 @@ import { AnyAuthenticated, CurrentUser, RequirePermissions } from '../common/dec
 import {
   NotificationEventQueryDto,
   NotificationListQueryDto,
+  PushTokenDto,
   SetPreferencesDto,
 } from './notifications.dto';
 import { NotificationsService } from './notifications.service';
+import { PushService } from './push/push.service';
 
 @ApiTags('Notifications')
 @ApiBearerAuth('access-token')
 @Controller('me')
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly push: PushService,
+  ) {}
+
+  @AnyAuthenticated()
+  @Post('push-token')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Mobile app: register this phone for lock-screen push (FCM)' })
+  async pushToken(@CurrentUser() ctx: AccessContext, @Body() dto: PushTokenDto) {
+    return { data: await this.push.register(ctx, dto.token) };
+  }
+
+  @AnyAuthenticated()
+  @Delete('push-token')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Mobile app logout: stop push on this phone' })
+  async removePushToken(@CurrentUser() ctx: AccessContext) {
+    await this.push.unregister(ctx);
+  }
 
   @AnyAuthenticated()
   @Get('notifications')

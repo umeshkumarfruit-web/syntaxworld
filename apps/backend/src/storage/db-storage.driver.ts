@@ -40,7 +40,10 @@ export class DbStorageDriver implements StorageDriver {
 
   async size(key: string): Promise<number> {
     assertSafeKey(key);
-    const b = await this.prisma.fileBlob.findUnique({ where: { key }, select: { sizeBytes: true } });
+    const b = await this.prisma.fileBlob.findUnique({
+      where: { key },
+      select: { sizeBytes: true },
+    });
     if (!b) throw Object.assign(new Error(`File not found: ${key}`), { code: 'ENOENT' });
     return b.sizeBytes;
   }
@@ -50,7 +53,9 @@ export class DbStorageDriver implements StorageDriver {
     return Readable.from(
       (async function* () {
         const buf = await get();
-        yield start === undefined && end === undefined ? buf : buf.subarray(start ?? 0, (end ?? buf.length - 1) + 1);
+        yield start === undefined && end === undefined
+          ? buf
+          : buf.subarray(start ?? 0, (end ?? buf.length - 1) + 1);
       })(),
     );
   }

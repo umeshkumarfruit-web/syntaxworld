@@ -13,11 +13,13 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { AccessContext } from '../access/access-context';
 import { AnyAuthenticated, CurrentUser, RequirePermissions } from '../common/decorators';
 import {
   AddDocumentDto,
+  AddMyDocumentDto,
   CreateStudentDto,
   GuardianDto,
   PurgeStudentDto,
@@ -197,5 +199,38 @@ export class MyProfileController {
     @Req() req: Request,
   ) {
     return { data: await this.students.updateMyProfile(ctx, dto, req.requestId) };
+  }
+
+  @AnyAuthenticated()
+  @Get('documents')
+  @ApiOperation({ summary: 'Student: apne documents + verification status' })
+  async documents(@CurrentUser() ctx: AccessContext) {
+    return { data: await this.students.myDocuments(ctx) };
+  }
+
+  @AnyAuthenticated()
+  @Throttle({ default: { limit: 20, ttl: 600_000 } })
+  @Post('documents')
+  @ApiOperation({
+    summary: 'Student: document upload (pehle POST /files). Office verify karta hai',
+  })
+  async addDocument(
+    @CurrentUser() ctx: AccessContext,
+    @Body() dto: AddMyDocumentDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.students.addMyDocument(ctx, dto, req.requestId) };
+  }
+
+  @AnyAuthenticated()
+  @Delete('documents/:docId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Student: apna pending / rejected document hatana (verified nahi)' })
+  async removeDocument(
+    @CurrentUser() ctx: AccessContext,
+    @Param('docId', uuid()) docId: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    await this.students.removeMyDocument(ctx, docId, req.requestId);
   }
 }

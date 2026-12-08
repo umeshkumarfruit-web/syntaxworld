@@ -33,6 +33,10 @@ type Daily = {
     enrolled: number;
     marked: boolean;
     sessions: { id: string; startsAt: string }[];
+    /** Timetable mein is din class hai (holiday nahi) */
+    classDay: boolean;
+    holiday: string | null;
+    classDays: string[];
   })[];
   absent: { studentId: string; studentCode: string; fullName: string; batch: string }[];
 };
@@ -64,6 +68,8 @@ const todayYmd = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+/** 'excused' ko app mein Leave kehte hain */
+const statusLabel = (s: string) => (s === 'excused' ? 'Leave' : s);
 const pctText = (p: number | null) => (p == null ? '-' : `${p}%`);
 
 function MarkModal({
@@ -142,7 +148,7 @@ function MarkModal({
                         (marks[s.id] ?? 'present') === x ? 'border-indigo bg-indigo text-white' : 'border-line'
                       }`}
                     >
-                      {x}
+                      {statusLabel(x)}
                     </button>
                   ))}
                 </div>
@@ -201,7 +207,7 @@ function SessionModal({ id, onClose }: { id: string; onClose: () => void }) {
       ) : (
         <>
           <p className="mb-3 text-sm text-muted">
-            Present {s.data.summary.present} · Late {s.data.summary.late} · Absent {s.data.summary.absent} · Excused{' '}
+            Present {s.data.summary.present} · Late {s.data.summary.late} · Absent {s.data.summary.absent} · Leave{' '}
             {s.data.summary.excused} · {pctText(s.data.summary.pct)}
           </p>
           <Table head={['Student', 'Status', '']}>
@@ -238,7 +244,7 @@ function SessionModal({ id, onClose }: { id: string; onClose: () => void }) {
                   <Select value={edit.status} onChange={(e) => setEdit({ ...edit, status: e.target.value })}>
                     {STATUSES.map((x) => (
                       <option key={x} value={x}>
-                        {x}
+                        {statusLabel(x)}
                       </option>
                     ))}
                   </Select>
@@ -297,13 +303,13 @@ export default function AttendancePage() {
     if (r.students) {
       downloadCsv(
         `attendance-students-${r.from}-${r.to}`,
-        ['Student ID', 'Name', 'Present', 'Late', 'Absent', 'Excused', 'Total', '%'],
+        ['Student ID', 'Name', 'Present', 'Late', 'Absent', 'Leave', 'Total', '%'],
         r.students.map((s) => [s.studentCode, s.fullName, s.present, s.late, s.absent, s.excused, s.total, s.pct]),
       );
     } else {
       downloadCsv(
         `attendance-batches-${r.from}-${r.to}`,
-        ['Batch', 'Sessions', 'Present', 'Late', 'Absent', 'Excused', '%'],
+        ['Batch', 'Sessions', 'Present', 'Late', 'Absent', 'Leave', '%'],
         r.batches.map((b) => [b.batch.code, b.sessions, b.present, b.late, b.absent, b.excused, b.pct]),
       );
     }
@@ -334,7 +340,11 @@ export default function AttendancePage() {
           ) : (
             <>
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard label="Live batches" value={String(d.totals.batches)} sub={`${d.totals.marked} marked`} />
+                <StatCard
+                  label="Classes on this day"
+                  value={String(d.totals.batches)}
+                  sub={`${d.totals.marked} marked`}
+                />
                 <StatCard
                   label="Present + late"
                   value={String(d.totals.present + d.totals.late)}
@@ -360,6 +370,12 @@ export default function AttendancePage() {
                       <Td>
                         {b.marked ? (
                           <StatusChip status="completed" />
+                        ) : b.holiday ? (
+                          <span className="text-xs text-muted">Holiday: {b.holiday}</span>
+                        ) : !b.classDay ? (
+                          <span className="text-xs text-muted" title="No class on this day in the batch timetable">
+                            No class{b.classDays.length ? ` (${b.classDays.join(', ')})` : ''}
+                          </span>
                         ) : (
                           <span className="text-xs text-warning">Not marked</span>
                         )}
@@ -374,7 +390,7 @@ export default function AttendancePage() {
                             {s.startsAt}
                           </button>
                         ))}
-                        {!b.marked && can(me, 'attendance.mark') && (
+                        {!b.marked && b.classDay && can(me, 'attendance.mark') && (
                           <Button variant="ghost" onClick={() => setMark(b.batch)}>
                             Mark
                           </Button>
@@ -471,7 +487,7 @@ export default function AttendancePage() {
             <Skeleton />
           ) : report.data.students ? (
             <Table
-              head={['Student', 'Present', 'Late', 'Absent', 'Excused', 'Total', '%']}
+              head={['Student', 'Present', 'Late', 'Absent', 'Leave', 'Total', '%']}
               empty={report.data.students.length === 0}
             >
               {report.data.students.map((s) => (

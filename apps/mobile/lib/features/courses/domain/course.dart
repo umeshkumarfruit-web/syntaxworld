@@ -121,16 +121,30 @@ class OnlineAdmission {
 }
 
 class FeePlanOption {
-  const FeePlanOption({required this.name, required this.totalAmount, required this.installmentCount});
+  const FeePlanOption({
+    this.id = '',
+    required this.name,
+    required this.totalAmount,
+    required this.installmentCount,
+    String? firstInstallment,
+  }) : firstInstallment = firstInstallment ?? totalAmount;
 
+  final String id;
   final String name;
   final String totalAmount;
   final int installmentCount;
 
+  /// Amount of EMI 1: paying this online confirms the admission
+  final String firstInstallment;
+
+  bool get isEmi => installmentCount > 1 && firstInstallment != totalAmount;
+
   factory FeePlanOption.fromJson(Json j) => FeePlanOption(
+    id: (j['id'] ?? '') as String,
     name: j['name'] as String,
     totalAmount: j['totalAmount'] as String,
     installmentCount: (j['installmentCount'] ?? 1) as int,
+    firstInstallment: j['firstInstallment'] as String?,
   );
 }
 

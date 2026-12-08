@@ -105,6 +105,14 @@ export class RegisterDto {
   @Length(10, 128)
   password: string;
 
+  @ApiPropertyOptional({
+    description:
+      '6-digit code from POST /auth/register/send-code (required when email sending is set up)',
+  })
+  @IsOptional()
+  @Matches(/^\d{6}$/, { message: 'emailCode must be 6 digits' })
+  emailCode?: string;
+
   // ---- Optional student profile (mobile app). fullName + branchId together create the
   // student profile and backend-generated Student ID immediately (admission still pending).
   @ApiPropertyOptional({ example: 'Rahul Singh' })
@@ -205,4 +213,17 @@ export class TokenPairDto {
   @ApiProperty({ example: 'Bearer' }) tokenType: 'Bearer';
   @ApiProperty({ description: 'Access token kitne second chalega', example: 900 })
   expiresIn: number;
+}
+
+export class RegisterSendCodeDto {
+  @ApiProperty({ example: 'syntax-world' })
+  @IsString()
+  @Length(2, 60)
+  @Matches(SLUG)
+  instituteSlug: string;
+
+  @ApiProperty({ example: 'student@example.com' })
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
 }

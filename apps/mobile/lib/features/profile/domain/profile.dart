@@ -71,3 +71,60 @@ class StudentProfile {
     guardians: [for (final g in (j['guardians'] as List? ?? const [])) Guardian.fromJson(g as Json)],
   );
 }
+
+/// `GET /me/profile/documents`. Office verifies against the original.
+class StudentDocument {
+  const StudentDocument({
+    required this.id,
+    required this.fileId,
+    required this.docType,
+    required this.status,
+    required this.note,
+    required this.createdAt,
+    required this.fileName,
+    required this.mimeType,
+    required this.canView,
+  });
+
+  final String id;
+  final String fileId;
+  final String docType;
+  final String status; // pending | verified | rejected
+  final String? note;
+  final String createdAt;
+  final String? fileName;
+  final String? mimeType;
+  final bool canView;
+
+  static const labels = {
+    'photo': 'Passport photo',
+    'aadhaar': 'Aadhaar card',
+    'id_proof': 'Other ID proof',
+    'marksheet': 'Marksheet',
+    'transfer_certificate': 'Transfer certificate (TC)',
+    'birth_certificate': 'Birth certificate',
+    'other': 'Other',
+  };
+
+  /// Types a student can upload (photo is changed from the profile)
+  static const uploadTypes = ['aadhaar', 'id_proof', 'marksheet', 'transfer_certificate', 'birth_certificate', 'other'];
+
+  String get label => labels[docType] ?? docType;
+  bool get isImage => mimeType?.startsWith('image/') ?? docType == 'photo';
+  bool get canRemove => status != 'verified' && docType != 'photo';
+
+  factory StudentDocument.fromJson(Json j) {
+    final f = j['file'] as Json?;
+    return StudentDocument(
+      id: j['id'] as String,
+      fileId: j['fileId'] as String,
+      docType: j['docType'] as String,
+      status: j['verifyStatus'] as String,
+      note: j['verifyNote'] as String?,
+      createdAt: j['createdAt'] as String,
+      fileName: f?['originalName'] as String?,
+      mimeType: f?['mimeType'] as String?,
+      canView: (j['canView'] ?? false) as bool,
+    );
+  }
+}

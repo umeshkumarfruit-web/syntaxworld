@@ -236,7 +236,7 @@ class StatusChip extends StatelessWidget {
     'present': 'Present',
     'absent': 'Absent',
     'late': 'Late',
-    'excused': 'Excused',
+    'excused': 'Leave',
     'published': 'Open for admission',
   };
 
@@ -250,9 +250,9 @@ class StatusChip extends StatelessWidget {
     'running' ||
     'completed' ||
     'published' => AppColors.greenSoft,
-    'partial' || 'pending' || 'late' || 'upcoming' => AppColors.gold,
-    'overdue' || 'voided' || 'rejected' || 'absent' || 'cancelled' => const Color(0xFFFCA5A5),
-    'open' || 'excused' => const Color(0xFF93C5FD),
+    'partial' || 'pending' || 'late' || 'upcoming' => AppColors.goldSoft,
+    'overdue' || 'voided' || 'rejected' || 'absent' || 'cancelled' => AppColors.dangerSoft,
+    'open' || 'excused' => AppColors.blueSoft,
     _ => AppColors.muted,
   };
 
@@ -617,7 +617,7 @@ void showSnack(BuildContext context, String message, {bool error = false}) {
           children: [
             Icon(
               error ? Icons.error_outline : Icons.check_circle_outline,
-              color: error ? AppColors.danger : AppColors.green,
+              color: error ? AppColors.dangerSoft : AppColors.greenSoft,
               size: 20,
             ),
             const SizedBox(width: 10),

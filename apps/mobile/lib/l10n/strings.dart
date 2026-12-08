@@ -107,7 +107,7 @@ abstract final class S {
   static const present = 'Present';
   static const absent = 'Absent';
   static const lateStatus = 'Late';
-  static const excused = 'Excused';
+  static const excused = 'Leave';
   static const markAllPresent = 'Mark all present';
   static const loadMore = 'Load more';
   static String ofClasses(int n) => n == 1 ? 'of 1 class' : 'of $n classes';
@@ -115,7 +115,7 @@ abstract final class S {
   static const submit = 'Submit attendance';
   static const reviewTitle = 'Submit attendance?';
   static String reviewBody(int p, int l, int a, int e) =>
-      'Present: $p, Late: $l, Absent: $a, Excused: $e.\n\nAfter submitting, only the branch office can change it.';
+      'Present: $p, Late: $l, Absent: $a, Leave: $e.\n\nAfter submitting, only the branch office can change it.';
   static const submitted = 'Attendance submitted';
   static const alreadySubmitted = 'Attendance for this class has already been submitted.';
   static const onlyToday = "Trainers can mark only today's attendance.";
@@ -192,4 +192,11 @@ abstract final class S {
   static const contactBranch = 'Contact your branch office for account, batch or attendance changes.';
   static const faq = 'Frequently asked questions';
   static const about = 'About';
+
+  // ---------------------------------------------------------------- gallery permission
+  static const galleryPermissionTitle = 'Allow photo access';
+  static const galleryPermissionSettingsBody =
+      'Photo access is turned off for this app. Open Settings and allow Photos to choose a picture from your gallery.';
+  static const galleryPermissionDenied = 'Allow photo access to choose a picture from your gallery.';
+  static const openSettings = 'Open settings';
 }

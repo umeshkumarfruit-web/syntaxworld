@@ -19,6 +19,7 @@ import '../features/lms/presentation/trainer_lms_screens.dart';
 import '../features/notifications/presentation/notifications_screens.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
 import '../features/onboarding/presentation/splash_screen.dart';
+import '../features/profile/presentation/documents_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/student_fees/presentation/fees_screen.dart';
 import '../features/student_fees/presentation/pay_fees_screen.dart';
@@ -148,6 +149,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       page('/t/attendance/mark/:batchId', (s) => MarkAttendanceScreen(batchId: s.pathParameters['batchId']!)),
       page('/t/attendance/session/:id', (s) => SessionDetailScreen(sessionId: s.pathParameters['id']!)),
       page('/t/attendance/history', (s) => SessionHistoryScreen(batchId: s.uri.queryParameters['batchId'])),
+      page('/documents', (_) => const MyDocumentsScreen()),
       page('/t/timetable', (_) => const TimetableScreen()),
       page('/t/help', (_) => const TrainerHelpScreen()),
       page('/learn/course/:id', (s) => StudentCourseScreen(courseId: s.pathParameters['id']!)),

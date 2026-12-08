@@ -7,7 +7,9 @@ import {
   IsIn,
   IsISO8601,
   IsOptional,
+  IsString,
   IsUUID,
+  Length,
   ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination';
@@ -75,4 +77,12 @@ export class NotificationEventQueryDto extends PageQueryDto {
   @IsOptional()
   @IsISO8601({ strict: true })
   to?: string;
+}
+
+/** Phone ka FCM token (app login ke baad bhejti hai) */
+export class PushTokenDto {
+  @ApiProperty({ description: 'Firebase Cloud Messaging registration token' })
+  @IsString()
+  @Length(20, 500)
+  token: string;
 }

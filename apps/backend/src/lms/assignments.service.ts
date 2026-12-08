@@ -546,7 +546,7 @@ export class AssignmentsService {
         await this.submissionForStaff(ctx, parentId);
       }
     }
-    return this.files.signMediaUrl(fileId);
+    return this.files.signMediaUrl(ctx, fileId);
   }
 
   // ======================= Student =======================

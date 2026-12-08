@@ -34,7 +34,7 @@ void main() {
     expect(off.enrolled, isTrue);
   });
 
-  test('buy batch: posts only the batch id; order without fee account parses', () async {
+  test('buy batch: posts batch id + payment mode; order without fee account parses', () async {
     Object? sent;
     final adapter = FakeAdapter((o) {
       if (o.path == '/finance/online-payments/batch-orders') {
@@ -70,10 +70,13 @@ void main() {
     });
     final repo = FeesRepository(ApiClient(baseUrl: 'http://test/api/v1', tokens: TokenStore(), adapter: adapter));
     final info = await repo.createBatchOrder('b1');
-    expect(sent, {'batchId': 'b1'});
+    expect(sent, {'batchId': 'b1', 'payment': 'full'});
     expect(info.order.feeAccountId, isNull);
     expect(info.order.purpose, 'batch_purchase');
     expect(info.order.batchName, 'Web Batch');
     expect(info.toCheckoutOptions()['amount'], 2000000);
+
+    await repo.createBatchOrder('b1', feePlanId: 'p2', emi: true);
+    expect(sent, {'batchId': 'b1', 'feePlanId': 'p2', 'payment': 'first_installment'});
   });
 }

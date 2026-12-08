@@ -207,6 +207,19 @@ export class AddDocumentDto {
   docType: (typeof DOC_TYPES)[number];
 }
 
+/** Student app se: photo nahi (woh profile photo se badalti hai) */
+export const SELF_DOC_TYPES = DOC_TYPES.filter((t) => t !== 'photo');
+
+export class AddMyDocumentDto {
+  @ApiProperty({ description: 'POST /files se mila id (khud upload ki hui file)' })
+  @IsUUID()
+  fileId: string;
+
+  @ApiProperty({ enum: SELF_DOC_TYPES })
+  @IsIn(SELF_DOC_TYPES)
+  docType: (typeof SELF_DOC_TYPES)[number];
+}
+
 export class VerifyDocumentDto {
   @ApiProperty({
     enum: VERIFY_STATUSES,

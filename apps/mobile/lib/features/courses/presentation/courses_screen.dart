@@ -181,11 +181,7 @@ class _Tabs extends StatelessWidget {
           child: ExcludeSemantics(
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: on ? Colors.white : AppColors.muted,
-              ),
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : AppColors.muted),
             ),
           ),
         ),
@@ -280,17 +276,21 @@ class _CourseCard extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      const Icon(Icons.schedule_rounded, size: 14, color: Color(0xFFC3C9E6)),
+                      Icon(Icons.schedule_rounded, size: 14, color: AppColors.muted),
                       const SizedBox(width: 5),
-                      Text(course.durationLabel, style: const TextStyle(fontSize: 12, color: Color(0xFFC3C9E6))),
+                      Text(course.durationLabel, style: TextStyle(fontSize: 12, color: AppColors.muted)),
                       const SizedBox(width: 14),
-                      const Icon(Icons.grid_view_rounded, size: 14, color: Color(0xFFC3C9E6)),
+                      Icon(Icons.grid_view_rounded, size: 14, color: AppColors.muted),
                       const SizedBox(width: 5),
-                      Text(
-                        '$modules module${modules == 1 ? '' : 's'}',
-                        style: const TextStyle(fontSize: 12, color: Color(0xFFC3C9E6)),
+                      Expanded(
+                        child: Text(
+                          '$modules module${modules == 1 ? '' : 's'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: AppColors.muted),
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       MoneyText(course.baseFee, size: 16, weight: FontWeight.w800),
                     ],
                   ),

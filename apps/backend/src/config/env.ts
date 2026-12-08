@@ -43,6 +43,13 @@ export const envSchema = z.object({
     .transform((v) => v === 'true'),
   /** General API limit per IP per minute. Login/register/forgot ki sakht limits code mein fixed hain. */
   THROTTLE_DEFAULT_LIMIT: z.coerce.number().int().min(10).max(100_000).default(120),
+  /**
+   * Rate limit ginti kahan: memory (ek server) ya db (Vercel / kai instances - sab ek hi ginti).
+   * Set na ho toh Vercel par db, warna memory.
+   */
+  RATE_LIMIT_STORE: z
+    .enum(['memory', 'db'])
+    .default(process.env.VERCEL ? 'db' : 'memory'),
   STORAGE_DRIVER: z.enum(['local', 's3', 'db']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('../../storage'),
   /** STORAGE_DRIVER=s3: S3-compatible bucket (Cloudflare R2 / Backblaze B2 / AWS S3) */
@@ -56,9 +63,26 @@ export const envSchema = z.object({
     .default('false')
     .transform((v) => v === 'true'),
   /** Upload limit (MB) - images / PDF */
+  /** Vercel Blob store (private): big files go straight from the app to Blob, not through the API */
+  BLOB_READ_WRITE_TOKEN: z.string().min(20).optional(),
   UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(50).default(10),
   /** Upload limit (MB) for MP4 lesson videos (multer hard cap is 200MB) */
   VIDEO_UPLOAD_MAX_MB: z.coerce.number().int().min(1).max(200).default(100),
+  /** Student (sirf student role) ki kul file jagah (MB). Bharne par purani file hatani hogi. */
+  UPLOAD_QUOTA_STUDENT_MB: z.coerce.number().int().min(10).max(100_000).default(500),
+  /** 24 ghante mein kitni files upload (student / staff) - storage bharne wale spam se bachav */
+  UPLOAD_DAILY_LIMIT_STUDENT: z.coerce.number().int().min(1).max(10_000).default(40),
+  UPLOAD_DAILY_LIMIT_STAFF: z.coerce.number().int().min(1).max(100_000).default(500),
+  /** Ek server par ek saath memory mein chal rahe uploads ka kul size (MB) - memory crash se bachav */
+  UPLOAD_INFLIGHT_MAX_MB: z.coerce.number().int().min(50).max(4_000).default(400),
+  /**
+   * Admin panel (Next.js) -> backend: shared secret. Panel asli browser IP `x-sw-client-ip` mein
+   * bhejta hai; backend use tabhi maanta hai jab yeh secret match ho (warna koi bhi IP likh deta).
+   */
+  PROXY_SHARED_SECRET: blankToUndef(z.string().min(32).optional()),
+  /** Antivirus (ClamAV clamd). Set na ho toh scan band. Videos scan nahi hote (bahut bade). */
+  CLAMAV_HOST: blankToUndef(z.string().optional()),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
   /** Lifetime of signed media URLs (seconds) */
   MEDIA_URL_TTL_SEC: z.coerce.number().int().min(60).max(86_400).default(3600),
   /** Password reset jaise messages: none = bhejo hi nahi; dev-outbox = local file (sirf dev/test) */
@@ -114,6 +138,11 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('true')
     .transform((v) => v === 'true'),
+  /**
+   * Phone push (lock screen / home screen): Firebase service account JSON, base64 mein.
+   * Nahi hai toh push band; in-app notifications pehle jaise chalte rahenge.
+   */
+  FCM_SERVICE_ACCOUNT_B64: z.string().min(20).optional(),
   /** Live (asli paise) gateway accounts activate karne ki ijazat. Default: band. */
   PAYMENTS_LIVE_ENABLED: z
     .enum(['true', 'false'])

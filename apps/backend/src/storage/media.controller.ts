@@ -25,6 +25,11 @@ export class MediaController {
     @Res() res: Response,
   ): Promise<void> {
     const f = await this.files.openSigned(token);
+    if (f.redirectUrl) {
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.redirect(HttpStatus.FOUND, f.redirectUrl);
+      return;
+    }
     res.setHeader('Content-Type', f.mimeType);
     res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Cache-Control', 'private, max-age=300');

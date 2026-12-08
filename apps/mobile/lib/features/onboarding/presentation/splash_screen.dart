@@ -1,4 +1,8 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/widgets/glass.dart';
@@ -9,9 +13,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/theme/brand.dart';
 import '../../../app/theme/tokens.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../profile/data/profile_repository.dart';
 
-/// Branch ka logo (login ke baad) ya naam ke initials
+/// Branch logo: login ke baad server se (aur phone par save), login se pehle / offline saved copy.
+final brandLogoProvider = FutureProvider<Uint8List?>((ref) async {
+  final signedIn = ref.watch(authControllerProvider) is SignedIn;
+  final id = ref.watch(brandProvider.select((b) => b.logoFileId));
+  final file = File('${(await getApplicationSupportDirectory()).path}/brand_logo');
+  if (signedIn && id == null) {
+    // Branch ka logo hata diya gaya: purani copy bhi hatao
+    if (await file.exists()) await file.delete();
+    return null;
+  }
+  if (id != null) {
+    try {
+      final bytes = await ref.watch(photoProvider(id).future);
+      await file.writeAsBytes(bytes, flush: true);
+      return bytes;
+    } catch (_) {
+      // network / server error: saved copy dikhao
+    }
+  }
+  return await file.exists() ? await file.readAsBytes() : null;
+});
+
+/// Branch ka logo (saved copy bhi, login se pehle) ya naam ke initials
 class BrandMark extends ConsumerWidget {
   const BrandMark({super.key, this.size = 72});
 
@@ -46,23 +73,18 @@ class BrandMark extends ConsumerWidget {
         ),
       ),
     );
-    final logo = brand.logoFileId;
-    if (logo == null) return initials;
-    return ref
-        .watch(photoProvider(logo))
-        .maybeWhen(
-          data: (bytes) => ClipRRect(
-            borderRadius: radius,
-            child: Container(
-              width: size,
-              height: size,
-              color: Colors.white,
-              padding: EdgeInsets.all(size * 0.06),
-              child: Image.memory(bytes, fit: BoxFit.contain),
-            ),
-          ),
-          orElse: () => initials,
-        );
+    final bytes = ref.watch(brandLogoProvider).value;
+    if (bytes == null) return initials;
+    return ClipRRect(
+      borderRadius: radius,
+      child: Container(
+        width: size,
+        height: size,
+        color: Colors.white,
+        padding: EdgeInsets.all(size * 0.06),
+        child: Image.memory(bytes, fit: BoxFit.contain, errorBuilder: (_, _, _) => initials),
+      ),
+    );
   }
 }
 

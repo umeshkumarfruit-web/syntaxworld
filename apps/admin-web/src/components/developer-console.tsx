@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { AttendanceZones } from '@/components/attendance-zones';
 import { Alert, Button, Card, Field, Input, PageTitle, StatCard, StatusChip, Table, Td } from '@/components/ui';
 import { ConfirmDialog, Empty, Modal, Skeleton, Tabs, useToast } from '@/components/ui/overlay';
 import { api } from '@/lib/api';
@@ -44,7 +45,7 @@ type Activity = {
   createdAt: string;
 };
 type Creds = { email: string | null; phone: string | null; password: string; generated: boolean };
-type TabKey = 'super' | 'branch' | 'branches' | 'trash' | 'activity';
+type TabKey = 'super' | 'branch' | 'branches' | 'zones' | 'trash' | 'activity';
 
 const ACTION_LABEL: Record<string, string> = {
   'developer.admin.created': 'Super Admin created',
@@ -330,6 +331,7 @@ export function DeveloperConsole() {
             { key: 'super', label: `Super Admins (${supers.length})` },
             { key: 'branch', label: `Branch Admins (${bas.length})` },
             { key: 'branches', label: `Branches (${liveBranches.length})` },
+            { key: 'zones', label: 'Attendance zones' },
             { key: 'trash', label: `Trash (${trashAdmins.length + trashBranches.length})` },
             { key: 'activity', label: 'Activity log' },
           ]}
@@ -382,6 +384,8 @@ export function DeveloperConsole() {
               ))}
             </Table>
           ))}
+
+        {tab === 'zones' && <AttendanceZones branches={liveBranches} />}
 
         {tab === 'trash' && (
           <div className="space-y-6">
@@ -574,7 +578,10 @@ export function DeveloperConsole() {
           <Field label="Phone (optional)" hint="Format +919876543210">
             <Input value={newSa.phone} onChange={(e) => setNewSa({ ...newSa, phone: e.target.value })} />
           </Field>
-          <Field label="Password (optional)" hint="Leave empty to generate a strong one. Else at least 10 characters, with a letter and a number">
+          <Field
+            label="Password (optional)"
+            hint="Leave empty to generate a strong one. Else at least 10 characters, with a letter and a number"
+          >
             <Input
               value={newSa.password}
               onChange={(e) => setNewSa({ ...newSa, password: e.target.value })}

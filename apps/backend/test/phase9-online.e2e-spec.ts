@@ -275,6 +275,28 @@ describe('Phase 9 M2: student online payments (e2e)', () => {
     const again = await order(stuA, { feeAccountId: accA }).expect(201);
     expect(again.body.data.reused).toBe(true);
     expect(again.body.data.checkout.orderId).toBe(o1);
+
+    // Keys changed after the order: an old order would fail in Checkout ("Something went wrong")
+    // with the new key, so a fresh one is made instead of reusing it.
+    const gw = await prisma.paymentGatewayAccount.findFirstOrThrow({
+      where: { branchId: A.branchA, status: 'active' },
+    });
+    await prisma.paymentGatewayAccount.update({
+      where: { id: gw.id },
+      data: { secretsUpdatedAt: new Date() },
+    });
+    const fresh = await order(stuA, { feeAccountId: accA }).expect(201);
+    expect(fresh.body.data.reused).toBe(false);
+    expect(fresh.body.data.checkout.orderId).not.toBe(o1);
+    // keep the rest of this suite on o1
+    await prisma.gatewayOrder.update({
+      where: { providerOrderId: fresh.body.data.checkout.orderId },
+      data: { status: 'expired' },
+    });
+    await prisma.paymentGatewayAccount.update({
+      where: { id: gw.id },
+      data: { secretsUpdatedAt: gw.secretsUpdatedAt },
+    });
   });
 
   it('rejects a forged signature: nothing is paid', async () => {

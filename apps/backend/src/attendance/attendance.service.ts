@@ -10,6 +10,8 @@ import { localHm, localToUtc, localYmd } from '../fees/local-time';
 import { parseYmd } from '../fees/money';
 import { Prisma } from '../generated/prisma/client';
 import { StudentsService } from '../students/students.service';
+import { isClassDay, scheduleDays, weekdayOf } from './class-days';
+import { AttendanceZonesService } from './zones.service';
 import type {
   CheckInDto,
   CorrectStaffAttendanceDto,
@@ -50,12 +52,18 @@ const CHECKIN_DEFAULT_SPAN_MIN = 180;
 /** GPS itna kharab ho (metre) toh check-in nahi */
 const MAX_ACCURACY_M = 150;
 
-function metres(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const r = (x: number) => (x * Math.PI) / 180;
-  const a =
-    Math.sin(r(lat2 - lat1) / 2) ** 2 +
-    Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
-  return Math.round(6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+/**
+ * GPS ki galti zone se badi na ho: 30 m ke zone mein ±150 m wali location se bahar khada aadmi
+ * bhi "andar" dikh sakta hai. Galti zone ki range (kam se kam 50 m) tak hi maani jaati hai.
+ */
+function assertAccuracyFits(accuracyM: number | undefined, radiusM: number | null) {
+  if (accuracyM === undefined || radiusM === null) return;
+  if (accuracyM > Math.max(50, radiusM)) {
+    throw ApiError.unprocessable(
+      'POOR_LOCATION',
+      `Location is not accurate enough (±${Math.round(accuracyM)} m) for this zone. Go near a window or outdoors, turn on GPS and try again.`,
+    );
+  }
 }
 
 /**
@@ -71,6 +79,7 @@ export class AttendanceService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly students: StudentsService,
+    private readonly zones: AttendanceZonesService,
   ) {}
 
   private async settings(instituteId: string) {
@@ -146,6 +155,12 @@ export class AttendanceService {
     }
     if (day < ymd(batch.startDate) || (batch.endDate && day > ymd(batch.endDate))) {
       throw ApiError.unprocessable('OUTSIDE_BATCH_DATES', 'Date is outside the batch dates');
+    }
+    if (!isClassDay(batch, day)) {
+      throw ApiError.unprocessable(
+        'NOT_CLASS_DAY',
+        `This batch has no class on ${weekdayOf(day)}. Class days: ${scheduleDays(batch.schedule).join(', ')}`,
+      );
     }
     const holiday = await this.prisma.holiday.findFirst({
       where: {
@@ -309,7 +324,7 @@ export class AttendanceService {
             startDate: true,
             endDate: true,
             schedule: true,
-            branch: { select: { id: true, name: true, latitude: true, longitude: true } },
+            branch: { select: { id: true, name: true } },
           },
         },
       },
@@ -323,7 +338,7 @@ export class AttendanceService {
       });
     if (!batches.length) return { date: today, classes: [] };
 
-    const [holidays, records] = await Promise.all([
+    const [holidays, records, fenced] = await Promise.all([
       this.prisma.holiday.findMany({
         where: {
           instituteId: ctx.instituteId,
@@ -337,8 +352,14 @@ export class AttendanceService {
           studentId: me.userId,
           session: { batchId: { in: batches.map((b) => b.id) }, sessionDate: day },
         },
-        select: { status: true, source: true, markedAt: true, session: { select: { batchId: true } } },
+        select: {
+          status: true,
+          source: true,
+          markedAt: true,
+          session: { select: { batchId: true } },
+        },
       }),
+      this.zones.configuredBranches([...new Set(batches.map((b) => b.branchId))], 'students'),
     ]);
 
     return {
@@ -348,7 +369,11 @@ export class AttendanceService {
         const start = validHm(sch?.start);
         const end = validHm(sch?.end);
         const opensMin = start ? Math.max(0, toMin(start) - CHECKIN_OPEN_BEFORE_MIN) : 0;
-        const closesMin = end ? toMin(end) : start ? toMin(start) + CHECKIN_DEFAULT_SPAN_MIN : 24 * 60;
+        const closesMin = end
+          ? toMin(end)
+          : start
+            ? toMin(start) + CHECKIN_DEFAULT_SPAN_MIN
+            : 24 * 60;
         const holiday =
           holidays.find((h) => h.branchId === null || h.branchId === b.branchId)?.title ?? null;
         const rec = records.find((r) => r.session.batchId === b.id) ?? null;
@@ -360,7 +385,7 @@ export class AttendanceService {
           end: end ?? null,
           opensAt: start ? hmOf(new Date(opensMin * 60_000)) : null,
           holiday,
-          branchLocationSet: b.branch.latitude !== null && b.branch.longitude !== null,
+          branchLocationSet: fenced.has(b.branchId),
           window,
           canCheckIn: !rec && !holiday && window === 'open',
           record: rec ? { status: rec.status, source: rec.source, markedAt: rec.markedAt } : null,
@@ -380,37 +405,50 @@ export class AttendanceService {
     const c = today.classes.find((x) => x.batch.id === dto.batchId);
     if (!c) throw ApiError.unprocessable('NO_CLASS_TODAY', 'You have no class in this batch today');
     if (c.holiday) throw ApiError.unprocessable('HOLIDAY', `Today is a holiday (${c.holiday})`);
-    if (c.record) throw ApiError.conflict('ALREADY_MARKED', 'Your attendance for today is already marked');
+    if (c.record)
+      throw ApiError.conflict('ALREADY_MARKED', 'Your attendance for today is already marked');
     if (c.window === 'not_open') {
       throw ApiError.unprocessable('CHECKIN_NOT_OPEN', `Check-in opens at ${c.opensAt}`);
     }
     if (c.window === 'closed') {
-      throw ApiError.unprocessable('CHECKIN_CLOSED', 'Check-in time for this class is over. Ask your trainer.');
+      throw ApiError.unprocessable(
+        'CHECKIN_CLOSED',
+        'Check-in time for this class is over. Ask your trainer.',
+      );
     }
     if (dto.clientTime && Math.abs(Date.parse(dto.clientTime) - now.getTime()) > 5 * 60_000) {
-      throw ApiError.unprocessable('TIME_DRIFT', 'Your phone time is wrong. Set automatic time and try again.');
+      throw ApiError.unprocessable(
+        'TIME_DRIFT',
+        'Your phone time is wrong. Set automatic time and try again.',
+      );
+    }
+    if (dto.mocked) {
+      throw ApiError.unprocessable(
+        'MOCK_LOCATION',
+        'Fake GPS / mock location is on. Turn it off and try again.',
+      );
     }
     if (dto.accuracyM !== undefined && dto.accuracyM > MAX_ACCURACY_M) {
-      throw ApiError.unprocessable('POOR_LOCATION', 'Location is not accurate. Go outdoors or turn on GPS and try again.');
+      throw ApiError.unprocessable(
+        'POOR_LOCATION',
+        'Location is not accurate. Go outdoors or turn on GPS and try again.',
+      );
     }
-    const branch = await this.prisma.branch.findUniqueOrThrow({
-      where: { id: c.branch.id },
-      select: { latitude: true, longitude: true, geofenceRadiusM: true },
-    });
-    if (branch.latitude === null || branch.longitude === null) {
+    const fence = await this.zones.check(c.branch.id, 'students', dto.lat, dto.lng, set.radius);
+    if (!fence.configured) {
       throw ApiError.unprocessable(
         'BRANCH_LOCATION_UNSET',
         'Branch location is not set. Your trainer will mark your attendance.',
       );
     }
-    const distanceM = metres(dto.lat, dto.lng, Number(branch.latitude), Number(branch.longitude));
-    const radius = branch.geofenceRadiusM ?? set.radius;
-    if (distanceM > radius) {
+    assertAccuracyFits(dto.accuracyM, fence.radiusM);
+    if (!fence.inside) {
       throw ApiError.unprocessable(
         'OUTSIDE_BRANCH',
-        `You are ${distanceM} m away from the branch. Check in when you reach the branch.`,
+        `You are ${fence.outsideByM} m outside the attendance zone. Check in when you reach the branch.`,
       );
     }
+    const distanceM = fence.distanceM;
 
     const startsAt = c.start ?? '00:00';
     const late = c.start ? toMin(localHm(set.tz, now)) > toMin(c.start) + set.grace : false;
@@ -455,7 +493,13 @@ export class AttendanceService {
             instituteId: ctx.instituteId,
             branchId: c.branch.id,
             actorUserId: ctx.userId,
-            after: { batchId: c.batch.id, date: today.date, status, distanceM, accuracyM: dto.accuracyM ?? null },
+            after: {
+              batchId: c.batch.id,
+              date: today.date,
+              status,
+              distanceM,
+              accuracyM: dto.accuracyM ?? null,
+            },
             requestId: rid,
           },
           tx,
@@ -650,10 +694,18 @@ export class AttendanceService {
         id: true,
         code: true,
         name: true,
+        branchId: true,
+        schedule: true,
+        startDate: true,
+        endDate: true,
         branch: { select: { code: true } },
         _count: { select: { enrollments: { where: { status: 'active' } } } },
       },
       orderBy: { code: 'asc' },
+    });
+    const holidays = await this.prisma.holiday.findMany({
+      where: { instituteId: ctx.instituteId, holidayDate: parseYmd(day) },
+      select: { branchId: true, title: true },
     });
     const sessions = await this.prisma.attendanceSession.findMany({
       where: { batchId: { in: batches.map((b) => b.id) }, sessionDate: parseYmd(day) },
@@ -689,8 +741,14 @@ export class AttendanceService {
           }
         }
       }
+      const holiday =
+        holidays.find((h) => h.branchId === null || h.branchId === b.branchId)?.title ?? null;
       return {
         batch: { id: b.id, code: b.code, name: b.name, branchCode: b.branch.code },
+        /** Timetable mein aaj class hai (aur holiday nahi) -> tabhi attendance lagegi */
+        classDay: isClassDay(b, day) && !holiday,
+        holiday,
+        classDays: scheduleDays(b.schedule),
         enrolled: b._count.enrollments,
         sessions: mine.map((s) => ({ id: s.id, startsAt: hmOf(s.startsAt) })),
         marked: mine.length > 0,
@@ -700,11 +758,12 @@ export class AttendanceService {
     return {
       date: day,
       totals: {
-        batches: batches.length,
-        marked: rows.filter((r) => r.marked).length,
+        batches: rows.filter((r) => r.classDay).length,
+        marked: rows.filter((r) => r.classDay && r.marked).length,
         ...withPct(all),
       },
-      batches: rows,
+      // class wale batches upar
+      batches: [...rows].sort((a, b) => Number(b.classDay) - Number(a.classDay)),
       absent,
     };
   }
@@ -881,21 +940,45 @@ export class AttendanceService {
     const set = await this.settings(ctx.instituteId);
     const now = new Date();
     const day = localYmd(set.tz, now);
-    const branch = await this.prisma.branch.findUniqueOrThrow({
-      where: { id: branchId },
-      select: { latitude: true, longitude: true, geofenceRadiusM: true },
-    });
     const flags: string[] = [];
     let distanceM: number | null = null;
     let verdict: 'ok' | 'outside_fence' | 'suspicious' = 'ok';
+    const configured = (await this.zones.configuredBranches([branchId], 'staff')).has(branchId);
+    if (dto.mocked) {
+      throw ApiError.unprocessable(
+        'MOCK_LOCATION',
+        'Fake GPS / mock location is on. Turn it off and try again.',
+      );
+    }
+    // Branch ka zone / location set nahi -> app se attendance nahi (kahin se bhi lag jaati).
+    // Branch Admin zone banaye, tab tak manual entry.
+    if (!configured) {
+      throw ApiError.unprocessable(
+        'ZONE_NOT_SET',
+        'Attendance zone is not set for your branch yet. Ask your branch admin to set it, or to mark your attendance.',
+      );
+    }
     if (dto.lat === undefined || dto.lng === undefined) {
-      flags.push('no_location');
-      verdict = 'suspicious';
-    } else if (branch.latitude === null || branch.longitude === null) {
-      flags.push('branch_location_unset');
+      throw ApiError.unprocessable(
+        'LOCATION_REQUIRED',
+        'Turn on location. Check-in works only inside the attendance zone.',
+      );
     } else {
-      distanceM = metres(dto.lat, dto.lng, Number(branch.latitude), Number(branch.longitude));
-      if (distanceM > (branch.geofenceRadiusM ?? set.radius)) verdict = 'outside_fence';
+      if (dto.accuracyM !== undefined && dto.accuracyM > MAX_ACCURACY_M) {
+        throw ApiError.unprocessable(
+          'POOR_LOCATION',
+          'Location is not accurate. Go outdoors or turn on GPS and try again.',
+        );
+      }
+      const fence = await this.zones.check(branchId, 'staff', dto.lat, dto.lng, set.radius);
+      distanceM = fence.distanceM;
+      assertAccuracyFits(dto.accuracyM, fence.radiusM);
+      if (!fence.inside) {
+        throw ApiError.unprocessable(
+          'OUTSIDE_ZONE',
+          `You are ${fence.outsideByM} m outside the attendance zone. Check in when you reach the branch.`,
+        );
+      }
     }
     if (dto.clientTime && Math.abs(Date.parse(dto.clientTime) - now.getTime()) > 5 * 60_000) {
       flags.push('time_drift');
@@ -953,6 +1036,36 @@ export class AttendanceService {
     if (!rec) throw ApiError.unprocessable('NOT_CHECKED_IN', 'Check in first');
     if (rec.checkOutAt)
       throw ApiError.conflict('ALREADY_CHECKED_OUT', 'You have already checked out');
+    // Zone set hai toh check-out bhi zone ke andar se (ghar jaa ke check-out = nakli ghante)
+    const zoned = (await this.zones.configuredBranches([rec.branchId], 'staff')).has(rec.branchId);
+    if (zoned) {
+      if (dto.mocked) {
+        throw ApiError.unprocessable(
+          'MOCK_LOCATION',
+          'Fake GPS / mock location is on. Turn it off and try again.',
+        );
+      }
+      if (dto.lat === undefined || dto.lng === undefined) {
+        throw ApiError.unprocessable(
+          'LOCATION_REQUIRED',
+          'Turn on location. Check-out works only inside the attendance zone.',
+        );
+      }
+      if (dto.accuracyM !== undefined && dto.accuracyM > MAX_ACCURACY_M) {
+        throw ApiError.unprocessable(
+          'POOR_LOCATION',
+          'Location is not accurate. Go outdoors or turn on GPS and try again.',
+        );
+      }
+      const fence = await this.zones.check(rec.branchId, 'staff', dto.lat, dto.lng, set.radius);
+      assertAccuracyFits(dto.accuracyM, fence.radiusM);
+      if (!fence.inside) {
+        throw ApiError.unprocessable(
+          'OUTSIDE_ZONE',
+          `You are ${fence.outsideByM} m outside the attendance zone. Check out before leaving the branch, or ask your branch admin to fix it.`,
+        );
+      }
+    }
     const updated = await this.prisma.$transaction(async (tx) => {
       const r = await tx.staffAttendance.update({
         where: { id: rec.id },

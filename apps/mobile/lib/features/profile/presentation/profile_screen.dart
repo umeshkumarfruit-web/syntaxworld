@@ -2,10 +2,14 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../../shared/gallery_permission.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/config.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/theme_mode.dart';
 import '../../../app/theme/tokens.dart';
 import '../../../core/errors/api_error.dart';
 import '../../../core/utils/dates.dart';
@@ -53,6 +57,10 @@ class ProfileScreen extends ConsumerWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const _Label('Appearance'),
+                      // const nahi: theme badalne par card ka rang bhi naya bane
+                      _RowsCard(rows: const [AppearanceTile()]),
+                      const SizedBox(height: 22),
                       const _Label('Account'),
                       _RowsCard(
                         rows: [
@@ -60,6 +68,11 @@ class ProfileScreen extends ConsumerWidget {
                             icon: Icons.lock_reset_rounded,
                             label: 'Change password',
                             onTap: () => context.push('/change-password'),
+                          ),
+                          _NavRow(
+                            icon: Icons.folder_shared_outlined,
+                            label: 'My documents',
+                            onTap: () => context.push('/documents'),
                           ),
                           _NavRow(
                             icon: Icons.groups_outlined,
@@ -74,7 +87,7 @@ class ProfileScreen extends ConsumerWidget {
                           _NavRow(
                             icon: Icons.logout_rounded,
                             label: 'Log out',
-                            color: const Color(0xFFFCA5A5),
+                            color: AppColors.dangerSoft,
                             chevron: false,
                             onTap: () => _logout(context, ref),
                           ),
@@ -108,7 +121,7 @@ class ProfileScreen extends ConsumerWidget {
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
           TextButton(
             onPressed: () => Navigator.pop(d, true),
-            child: const Text('Log out', style: TextStyle(color: Color(0xFFFCA5A5))),
+            child: Text('Log out', style: TextStyle(color: AppColors.dangerSoft)),
           ),
         ],
       ),
@@ -313,7 +326,7 @@ class _ProfileBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final g = p.primaryGuardian;
     final enrolledOn = ref.watch(myFeesProvider).value?.accounts;
-    final statusColor = p.isEnrolled ? AppColors.greenSoft : AppColors.gold;
+    final statusColor = p.isEnrolled ? AppColors.greenSoft : AppColors.goldSoft;
     Widget tile(String label, String value) => Container(
       padding: const EdgeInsets.all(14),
       decoration: glassDecoration(radius: 18),
@@ -449,6 +462,7 @@ class _ProfileBody extends ConsumerWidget {
   }
 
   Future<void> _changePhoto(BuildContext context, WidgetRef ref) async {
+    if (!await ensureGalleryPermission(context)) return;
     final x = await ImagePicker().pickImage(
       source: ImageSource.gallery,
       maxWidth: 800,

@@ -1,4 +1,6 @@
-import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '../config/env';
+import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
 import { HttpStatus, Injectable } from '@nestjs/common';
 import type { AccessContext } from '../access/access-context';
 import { AuditService } from '../audit/audit.service';
@@ -28,10 +30,18 @@ export class ActionOtpService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly whatsapp: WhatsAppSender,
-  ) {}
+    config: ConfigService<Env, true>,
+  ) {
+    this.key = createHmac('sha256', config.get('JWT_REFRESH_SECRET', { infer: true }))
+      .update('sw:action-otp:v1')
+      .digest();
+  }
+
+  /** OTP hash secret key ke saath (HMAC): DB leak par bhi 6 ank ka code brute-force nahi hota */
+  private readonly key: Buffer;
 
   private hash(userId: string, action: OtpAction, targetId: string, code: string) {
-    return createHash('sha256').update(`${userId}:${action}:${targetId}:${code}`).digest('hex');
+    return createHmac('sha256', this.key).update(`${userId}:${action}:${targetId}:${code}`).digest('hex');
   }
 
   async request(

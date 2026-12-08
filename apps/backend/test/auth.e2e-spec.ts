@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { AuthService, MAX_FAILED_LOGINS } from '../src/auth/auth.service';
+import { AuthService, MAX_FAILED_LOGINS, MAX_FAILED_LOGINS_ACCOUNT } from '../src/auth/auth.service';
 import { JWT_AUDIENCE, JWT_ISSUER } from '../src/auth/token.service';
 import { Public, RequirePermissions } from '../src/common/decorators';
 import { PrismaService } from '../src/database/prisma.service';
@@ -136,8 +136,11 @@ describe('Auth (e2e)', () => {
       for (let i = 0; i < MAX_FAILED_LOGINS; i++) {
         await expect(auth.login(dto, {})).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
       }
-      const row = await prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+      // Lock sirf isi IP ke liye (account poora lock nahi - koi bahar se DoS na kar sake)
+      const row = await prisma.loginFailure.findFirstOrThrow({ where: { userId: u.id } });
       expect(row.lockedUntil!.getTime()).toBeGreaterThan(Date.now());
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+      expect(user.lockedUntil).toBeNull();
       await expect(auth.login({ ...dto, password: u.password }, {})).rejects.toMatchObject({
         code: 'INVALID_CREDENTIALS',
       });
@@ -145,6 +148,26 @@ describe('Auth (e2e)', () => {
         where: { userId: u.id, event: { startsWith: 'failed_login' } },
       });
       expect(failed).toBe(MAX_FAILED_LOGINS + 1);
+      // Doosre IP se sahi password chalta hai
+      await expect(
+        auth.login({ ...dto, password: u.password }, { ip: '203.0.113.9' }),
+      ).resolves.toHaveProperty('accessToken');
+    });
+
+    it(`locks the whole account after ${MAX_FAILED_LOGINS_ACCOUNT} wrong passwords from many IPs`, async () => {
+      const u = await createUser(prisma, world, 'student');
+      const auth = app.get(AuthService);
+      const dto = { instituteSlug: world.slug, identifier: u.email, password: 'Wrong-pass-123' };
+      for (let i = 0; i < MAX_FAILED_LOGINS_ACCOUNT; i++) {
+        await expect(auth.login(dto, { ip: `198.51.100.${i}` })).rejects.toMatchObject({
+          code: 'INVALID_CREDENTIALS',
+        });
+      }
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+      expect(user.lockedUntil!.getTime()).toBeGreaterThan(Date.now());
+      await expect(
+        auth.login({ ...dto, password: u.password }, { ip: '203.0.113.10' }),
+      ).rejects.toMatchObject({ code: 'INVALID_CREDENTIALS' });
     });
 
     it('rate limits login: 6th attempt in a minute for one identifier -> 429', async () => {

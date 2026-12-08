@@ -76,7 +76,11 @@ class MyAttendance {
     required this.byBatch,
     required this.records,
     required this.correctionWindowDays,
+    this.calendar = const {},
   });
+
+  /// date -> timetable wala din (sirf jin din class thi). Na ho = us din class nahi.
+  final Map<String, ClassDay> calendar;
 
   final AttendanceCounts overall;
   final AttendanceCounts period;
@@ -108,6 +112,13 @@ class MyAttendance {
       ],
       records: [for (final r in j['records'] as List) AttendanceRecord.fromJson(r as Json)],
       correctionWindowDays: (j['correctionWindowDays'] ?? 30) as int,
+      calendar: {
+        for (final c in (j['calendar'] as List? ?? const []))
+          (c as Json)['date'] as String: ClassDay(
+            batches: [for (final b in (c['batches'] as List? ?? const [])) b as String],
+            holiday: c['holiday'] as String?,
+          ),
+      },
     );
   }
 }
@@ -202,4 +213,12 @@ class TodayCheckIn {
       selfCheckIn: r?['source'] == 'self_checkin',
     );
   }
+}
+
+/// Batch timetable mein class wala din (holiday ho sakta hai)
+class ClassDay {
+  const ClassDay({required this.batches, this.holiday});
+
+  final List<String> batches;
+  final String? holiday;
 }

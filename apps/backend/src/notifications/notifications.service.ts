@@ -12,6 +12,7 @@ import type {
 import type { RoleKey } from '../access/permission-catalog';
 import { branchIdsWhere, branchScopeDenied, inScope } from '../access/scope';
 import { TEMPLATES, type TemplateKey, type TemplateVars } from './notification-templates';
+import { PushService } from './push/push.service';
 import type {
   NotificationEventQueryDto,
   NotificationListQueryDto,
@@ -56,13 +57,16 @@ export interface SendInput<K extends TemplateKey> {
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /**
- * Phase 10 notification foundation (sirf PostgreSQL in-app; Firebase nahi - decision D2).
+ * Phase 10 notification foundation: PostgreSQL in-app + phone push (FCM, commit ke baad).
  * Har `send` ek `notification_events` row likhta hai (delivery log). Sab kuch caller ke
  * transaction mein: business action fail = notification bhi nahi.
  */
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly push: PushService,
+  ) {}
 
   async send<K extends TemplateKey>(tx: Tx, input: SendInput<K>): Promise<number> {
     const tpl = TEMPLATES[input.template] as unknown as {
@@ -131,6 +135,7 @@ export class NotificationsService {
         data: { category: tpl.category, ...(input.data ?? {}) },
       })),
     });
+    this.push.afterCommit(event.id);
     return to.length;
   }
 
@@ -319,7 +324,7 @@ export class NotificationsService {
         channel,
         category,
         enabled: m.get(`${channel}:${category}`) ?? true,
-        delivered: channel === 'in_app',
+        delivered: channel === 'in_app' || (channel === 'push' && this.push.enabled),
       })),
     );
   }

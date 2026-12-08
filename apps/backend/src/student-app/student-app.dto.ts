@@ -93,10 +93,9 @@ export class ApproveAdmissionDto {
   @IsUUID()
   batchId?: string;
 
-  @ApiPropertyOptional({ description: 'Creates the fee account + EMI schedule' })
-  @IsOptional()
+  @ApiProperty({ description: 'Required: creates the fee account + EMI schedule' })
   @IsUUID()
-  feePlanId?: string;
+  feePlanId!: string;
 
   @ApiPropertyOptional({ type: DiscountInputDto })
   @IsOptional()

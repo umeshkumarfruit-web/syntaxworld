@@ -77,6 +77,7 @@ export default function StudentDetailPage() {
   const [statusReason, setStatusReason] = useState('');
   const [purgeOpen, setPurgeOpen] = useState(false);
   const [purgeCode, setPurgeCode] = useState('');
+  const [setupFor, setSetupFor] = useState<Enrollment | null>(null);
   const router = useRouter();
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [enrollBatch, setEnrollBatch] = useState('');
@@ -236,7 +237,13 @@ export default function StudentDetailPage() {
                   </Td>
                   <Td>
                     {e.feeAccount ? (
-                      <Money v={e.feeAccount.balanceAmount} />
+                      <Link href={`/fees/${e.feeAccount.id}`} className="text-indigo">
+                        <Money v={e.feeAccount.balanceAmount} />
+                      </Link>
+                    ) : e.status === 'active' && can(me, 'fees.reschedule') ? (
+                      <button className="text-xs font-medium text-indigo" onClick={() => setSetupFor(e)}>
+                        Set up fees / EMI
+                      </button>
                     ) : (
                       <span className="text-xs text-muted">no plan</span>
                     )}
@@ -297,8 +304,42 @@ export default function StudentDetailPage() {
           )}
         </Card>
 
+        {setupFor && (
+          <SetupFees
+            enrollment={setupFor}
+            onClose={() => setSetupFor(null)}
+            onDone={(accountId) => {
+              setSetupFor(null);
+              toast('Fee account and EMI schedule created');
+              enr.reload();
+              fees.reload();
+              router.push(`/fees/${accountId}`);
+            }}
+          />
+        )}
+
         {fees.data && (
-          <Card title="Fee summary">
+          <Card title="Fee summary & statement">
+            {fees.data.length > 0 && (
+              <div className="mb-4 grid grid-cols-3 gap-3 text-sm">
+                <div>
+                  <div className="text-xs text-muted">Total fees</div>
+                  <Money v={sumMoney(fees.data.map((a) => a.netAmount))} />
+                </div>
+                <div>
+                  <div className="text-xs text-muted">Paid</div>
+                  <span className="text-success">
+                    <Money v={sumMoney(fees.data.map((a) => a.paidAmount))} />
+                  </span>
+                </div>
+                <div>
+                  <div className="text-xs text-muted">Pending</div>
+                  <span className="font-semibold text-danger">
+                    <Money v={sumMoney(fees.data.map((a) => a.balanceAmount))} />
+                  </span>
+                </div>
+              </div>
+            )}
             <Table head={['Batch', 'Net', 'Paid', 'Balance', 'Status', '']} empty={fees.data.length === 0}>
               {fees.data.map((a) => (
                 <tr key={a.id}>
@@ -317,7 +358,7 @@ export default function StudentDetailPage() {
                   </Td>
                   <Td>
                     <Link href={`/fees/${a.id}`} className="text-indigo">
-                      Open
+                      {a.status === 'open' && can(me, 'fees.collect') ? 'Statement / collect' : 'Statement'}
                     </Link>
                   </Td>
                 </tr>
@@ -542,4 +583,100 @@ export default function StudentDetailPage() {
       </ConfirmDialog>
     </>
   );
+}
+
+type PlanRow = { id: string; name: string; totalAmount: string; installmentCount: number; courseId?: string };
+
+/** Enrollment bina fee plan ke: plan chuno -> fee account + EMI schedule (offline collect + app pay) */
+function SetupFees({
+  enrollment,
+  onClose,
+  onDone,
+}: {
+  enrollment: Enrollment;
+  onClose: () => void;
+  onDone: (accountId: string) => void;
+}) {
+  const [planId, setPlanId] = useState('');
+  const [from, setFrom] = useState(enrollment.enrolledOn.slice(0, 10));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const plans = useLoad(async () => {
+    const b = await api<{ data: Batch }>(`/batches/${enrollment.batch.id}`).then((r) => r.data);
+    const lists = await Promise.all(
+      b.courses.map((c) =>
+        api<Paged<PlanRow>>(`/fee-plans?courseId=${c.id}&isActive=true&pageSize=50`).then((r) =>
+          r.data.map((p) => ({ ...p, course: c.title })),
+        ),
+      ),
+    );
+    return lists.flat();
+  }, [enrollment.batch.id]);
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api<{ data: Enrollment }>(`/enrollments/${enrollment.id}/fee-account`, {
+        method: 'POST',
+        body: { feePlanId: planId, ...(from ? { scheduleFrom: from } : {}) },
+      });
+      if (r.data.feeAccount) onDone(r.data.feeAccount.id);
+      else onClose();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open title={`Set up fees: ${enrollment.batch.code}`} onClose={onClose}>
+      <p className="mb-3 text-sm text-muted">
+        Choose the full-payment or EMI plan. The installments appear in the student app (Pay now by UPI) and you
+        can collect cash / UPI at the counter from the statement page.
+      </p>
+      {err && <Alert>{err}</Alert>}
+      {plans.error && <Alert>{plans.error}</Alert>}
+      {!plans.data ? (
+        <Skeleton />
+      ) : plans.data.length === 0 ? (
+        <Alert>
+          This course has no active fee plan yet. Create one in{' '}
+          <Link href="/courses" className="text-indigo underline">
+            Courses → Fee plans
+          </Link>{' '}
+          (for example Full payment, or 3 EMI) and come back.
+        </Alert>
+      ) : (
+        <div className="space-y-3">
+          <Field label="Fee plan">
+            <Select value={planId} onChange={(e) => setPlanId(e.target.value)} required>
+              <option value="">Select plan</option>
+              {plans.data.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · ₹{p.totalAmount} ({p.installmentCount} installment{p.installmentCount === 1 ? '' : 's'})
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="EMI dates start from">
+            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </Field>
+        </div>
+      )}
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button disabled={busy || !planId} onClick={save}>
+          Create fee account
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Rupee strings ("1200.50") ko paise mein jod kar wapas string (float galti nahi) */
+function sumMoney(values: (string | null | undefined)[]): string {
+  const paise = values.reduce((t, v) => t + Math.round(Number(v ?? 0) * 100), 0);
+  return (paise / 100).toFixed(2);
 }

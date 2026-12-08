@@ -8,7 +8,7 @@ import type { Env } from '../config/env';
 export interface OutgoingMessage {
   channel: 'email' | 'sms';
   to: string;
-  template: 'password_reset';
+  template: 'password_reset' | 'email_verification';
   /** Template ke variables (jaise reset code). Kabhi console log nahi hote. */
   vars: Record<string, string>;
 }
@@ -74,6 +74,21 @@ export class MessageSender {
 
 function render(msg: OutgoingMessage): { subject: string; text: string } {
   const v = msg.vars;
+  if (msg.template === 'email_verification') {
+    return {
+      subject: `Your Syntax World verification code: ${v.code}`,
+      text: [
+        'Hello,',
+        '',
+        `Your email verification code is: ${v.code}`,
+        '',
+        `Enter it in the app to finish creating your account. It works for ${v.expiresInMinutes} minutes and only once.`,
+        'If you did not try to create an account, ignore this email.',
+        '',
+        '- Syntax World',
+      ].join('\n'),
+    };
+  }
   return {
     subject: `Your password reset code: ${v.code}`,
     text: [

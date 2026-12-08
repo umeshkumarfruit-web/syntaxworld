@@ -138,7 +138,8 @@ void main() {
     await tokens.save(_access1, _refresh1);
     final repo = AuthRepository(ApiClient(baseUrl: 'http://test', tokens: tokens, adapter: adapter));
     await repo.logout();
-    expect(adapter.calls.single.path, '/auth/logout');
+    // Push token removed first (phone stops getting lock-screen notifications), then session revoked
+    expect(adapter.calls.map((c) => '${c.method} ${c.path}'), ['DELETE /me/push-token', 'POST /auth/logout']);
     expect(await tokens.accessToken, isNull);
     expect(await tokens.refreshToken, isNull);
   });

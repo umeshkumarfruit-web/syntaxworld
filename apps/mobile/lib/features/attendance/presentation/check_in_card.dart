@@ -97,7 +97,7 @@ class _CheckInTileState extends ConsumerState<_CheckInTile> {
       if (pos == null) return;
       final status = await ref
           .read(attendanceRepositoryProvider)
-          .checkIn(batchId: widget.c.batchId, lat: pos.latitude, lng: pos.longitude, accuracyM: pos.accuracy);
+          .checkIn(batchId: widget.c.batchId, lat: pos.latitude, lng: pos.longitude, accuracyM: pos.accuracy, mocked: pos.isMocked);
       ref.invalidate(todayCheckInProvider);
       ref.invalidate(myAttendanceProvider);
       if (mounted) showSnack(context, status == 'late' ? 'Checked in (late)' : 'Checked in. Attendance marked.');

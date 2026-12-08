@@ -422,15 +422,27 @@ describe('Phase 5 Branch Admin: admissions, attendance, staff, holidays, announc
   });
 
   it('staff attendance: check-in/out, manual entry audited, no self-edit, daily + monthly', async () => {
-    const ci = await http(app)
-      .post('/api/v1/attendance/me/check-in')
-      .set(auth(tr))
-      .send({})
+    // No zone / branch location yet: app attendance is refused (it could be marked from anywhere)
+    const none = await http(app).post('/api/v1/attendance/me/check-in').set(auth(tr)).send({}).expect(422);
+    expect(none.body.error.code).toBe('ZONE_NOT_SET');
+    // Zones below 50 m are refused (indoor GPS is not that precise)
+    const here = { latitude: 28.6304, longitude: 77.2773 };
+    await http(app)
+      .post('/api/v1/attendance-zones')
+      .set(auth(ba))
+      .send({ branchId: A.branchA, name: 'Tiny', ...here, radiusM: 20, appliesTo: 'staff' })
+      .expect(400);
+    await http(app)
+      .post('/api/v1/attendance-zones')
+      .set(auth(ba))
+      .send({ branchId: A.branchA, name: 'Office', ...here, radiusM: 100, appliesTo: 'staff' })
       .expect(201);
-    expect(ci.body.data).toMatchObject({ verdict: 'suspicious', riskFlags: ['no_location'] });
-    await http(app).post('/api/v1/attendance/me/check-in').set(auth(tr)).send({}).expect(409);
-    await http(app).post('/api/v1/attendance/me/check-out').set(auth(tr)).send({}).expect(200);
-    await http(app).post('/api/v1/attendance/me/check-out').set(auth(tr)).send({}).expect(409);
+    const at = { lat: 28.6305, lng: 77.2774, accuracyM: 15 };
+    const ci = await http(app).post('/api/v1/attendance/me/check-in').set(auth(tr)).send(at).expect(201);
+    expect(ci.body.data).toMatchObject({ verdict: 'ok' });
+    await http(app).post('/api/v1/attendance/me/check-in').set(auth(tr)).send(at).expect(409);
+    await http(app).post('/api/v1/attendance/me/check-out').set(auth(tr)).send(at).expect(200);
+    await http(app).post('/api/v1/attendance/me/check-out').set(auth(tr)).send(at).expect(409);
     await http(app).post('/api/v1/attendance/me/check-in').set(auth(sa)).send({}).expect(403);
 
     const recUser = await prisma.staffProfile.findFirstOrThrow({

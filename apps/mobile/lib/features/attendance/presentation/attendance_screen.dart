@@ -14,14 +14,17 @@ import '../domain/attendance.dart';
 import 'check_in_card.dart';
 
 Color statusColor(String s) => switch (s) {
-  'present' => AppColors.green,
-  'late' => AppColors.gold,
-  'absent' => AppColors.danger,
-  'excused' => SwColors.info,
+  'present' => AppColors.greenSoft,
+  'late' => AppColors.goldSoft,
+  'absent' => AppColors.dangerSoft,
+  'excused' => AppColors.blueSoft,
   _ => SwColors.muted,
 };
 
 String pctLabel(double? p) => p == null ? '—' : '${p.toStringAsFixed(p % 1 == 0 ? 0 : 1)}%';
+
+/// 'excused' ko app mein Leave kehte hain
+String attendanceLabel(String s) => s == 'excused' ? 'Leave' : s[0].toUpperCase() + s.substring(1);
 
 class AttendanceScreen extends ConsumerWidget {
   const AttendanceScreen({super.key});
@@ -190,7 +193,7 @@ class _MonthButton extends StatelessWidget {
   );
 }
 
-/// Four count tiles: Present / Late / Absent / Excused (numbers count up)
+/// Four count tiles: Present / Late / Absent / Leave (numbers count up)
 class _Stats extends StatelessWidget {
   const _Stats(this.a);
 
@@ -203,7 +206,7 @@ class _Stats extends StatelessWidget {
       ('Present', o.present, 'present'),
       ('Late', o.late, 'late'),
       ('Absent', o.absent, 'absent'),
-      ('Excused', o.excused, 'excused'),
+      ('Leave', o.excused, 'excused'),
     ];
     return Row(
       children: [
@@ -248,7 +251,7 @@ class _Summary extends StatelessWidget {
       return HeroCard(
         child: Row(
           children: [
-            Icon(Icons.event_note_outlined, color: AppColors.goldSoft, size: 32),
+            Icon(Icons.event_note_outlined, color: AppColors.idGold, size: 32),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -261,7 +264,7 @@ class _Summary extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     'Your percentage will appear after your first class is marked.',
-                    style: TextStyle(color: AppColors.lavender, fontSize: 12.5, height: 1.4),
+                    style: TextStyle(color: AppColors.idLavender, fontSize: 12.5, height: 1.4),
                   ),
                 ],
               ),
@@ -289,8 +292,8 @@ class _Summary extends StatelessWidget {
                       value: v,
                       strokeWidth: 8,
                       strokeCap: StrokeCap.round,
-                      color: AppColors.goldSoft,
-                      backgroundColor: AppColors.faint,
+                      color: AppColors.idGold,
+                      backgroundColor: const Color(0x29FFFFFF),
                     ),
                   ),
                   Text('${(v * 100).round()}%', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
@@ -308,7 +311,7 @@ class _Summary extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     letterSpacing: 1.2,
-                    color: AppColors.lavender,
+                    color: AppColors.idLavender,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -318,7 +321,7 @@ class _Summary extends StatelessWidget {
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
-                Text('Late counts as attended.', style: TextStyle(color: AppColors.lavender, fontSize: 11.5)),
+                Text('Late counts as attended.', style: TextStyle(color: AppColors.idLavender, fontSize: 11.5)),
               ],
             ),
           ),
@@ -337,6 +340,7 @@ class _Calendar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final byDate = data.byDate;
+    final classDays = data.calendar;
     final first = DateTime(month.year, month.month, 1);
     final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final lead = first.weekday - 1; // Monday first
@@ -383,8 +387,25 @@ class _Calendar extends StatelessWidget {
                   final c = status == null ? null : statusColor(status);
                   final isToday = key == today;
                   final future = day.isAfter(DateTime.now());
+                  final cls = classDays[key];
+                  // Timetable: class wala din, par attendance abhi tak nahi lagi
+                  final holiday = status == null && cls?.holiday != null;
+                  final pending = status == null && cls != null && !holiday;
+                  final noClass = status == null && cls == null;
+                  final ring = holiday
+                      ? AppColors.gold.withValues(alpha: 0.55)
+                      : pending
+                      ? AppColors.navInactive.withValues(alpha: 0.6)
+                      : null;
                   return Semantics(
-                    label: '$key ${status ?? 'no class recorded'}',
+                    label:
+                        '$key ${status != null
+                            ? attendanceLabel(status)
+                            : holiday
+                            ? 'holiday: ${cls!.holiday}'
+                            : pending
+                            ? 'class day, not marked'
+                            : 'no class'}',
                     child:
                         Container(
                               alignment: Alignment.center,
@@ -393,16 +414,26 @@ class _Calendar extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(13),
                                 border: isToday
                                     ? Border.all(color: AppColors.gold, width: 1.5)
-                                    : c == null
-                                    ? null
-                                    : Border.all(color: c.withValues(alpha: 0.35)),
+                                    : c != null
+                                    ? Border.all(color: c.withValues(alpha: 0.35))
+                                    : ring != null
+                                    ? Border.all(color: ring)
+                                    : null,
                               ),
                               child: Text(
                                 '$d',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: c != null || isToday ? FontWeight.w800 : FontWeight.w500,
-                                  color: c ?? (future ? const Color(0xFF7C86AA) : const Color(0xFFD7DBF0)),
+                                  color:
+                                      c ??
+                                      (noClass
+                                          ? AppColors.navInactive.withValues(alpha: AppColors.isDark ? 0.45 : 0.4)
+                                          : holiday
+                                          ? AppColors.goldSoft
+                                          : future
+                                          ? AppColors.muted
+                                          : AppColors.text),
                                 ),
                               ),
                             )
@@ -424,22 +455,50 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    Widget item(Widget dot, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        for (final s in const ['present', 'late', 'absent', 'excused'])
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: statusColor(s), shape: BoxShape.circle),
+        dot,
+        const SizedBox(width: 5),
+        Text(label, style: TextStyle(fontSize: 11, color: AppColors.muted)),
+      ],
+    );
+    Widget ring(Color c) => Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: c, width: 1.4),
+      ),
+    );
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            for (final s in const ['present', 'late', 'absent', 'excused'])
+              item(
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: statusColor(s), shape: BoxShape.circle),
+                ),
+                attendanceLabel(s),
               ),
-              const SizedBox(width: 5),
-              Text(s[0].toUpperCase() + s.substring(1), style: TextStyle(fontSize: 11, color: AppColors.muted)),
-            ],
-          ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            item(ring(AppColors.navInactive), 'Class day, not marked'),
+            item(ring(AppColors.goldSoft), 'Holiday'),
+            item(
+              Text('7', style: TextStyle(fontSize: 10, color: AppColors.navInactive.withValues(alpha: 0.45))),
+              'No class',
+            ),
+          ],
+        ),
       ],
     );
   }

@@ -46,7 +46,9 @@ export class StudentMeController {
 
   @AnyAuthenticated()
   @Get('attendance/today')
-  @ApiOperation({ summary: "Today's classes + self check-in status (branch par app se attendance)" })
+  @ApiOperation({
+    summary: "Today's classes + self check-in status (branch par app se attendance)",
+  })
   async attendanceToday(@CurrentUser() ctx: AccessContext) {
     return { data: await this.att.studentToday(ctx) };
   }
@@ -54,7 +56,9 @@ export class StudentMeController {
   @AnyAuthenticated()
   @Throttle({ default: { limit: 20, ttl: 600_000 } })
   @Post('attendance/check-in')
-  @ApiOperation({ summary: 'Self check-in at the branch (location checked against branch geofence)' })
+  @ApiOperation({
+    summary: 'Self check-in at the branch (location checked against branch geofence)',
+  })
   async attendanceCheckIn(
     @CurrentUser() ctx: AccessContext,
     @Body() dto: StudentCheckInDto,

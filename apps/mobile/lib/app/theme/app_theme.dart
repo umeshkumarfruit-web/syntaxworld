@@ -35,13 +35,23 @@ abstract final class AppColors {
   static const pink = Color(0xFFF472B6);
   static Color get pinkSoft => _p(0xFFF9A8D4, 0xFFDB2777);
   static const danger = Color(0xFFF87171);
+  static Color get dangerSoft => _p(0xFFFCA5A5, 0xFFDC2626);
+  static Color get blueSoft => _p(0xFF93C5FD, 0xFF2563EB);
   static const cyan = Color(0xFF22D3EE);
   static Color get cyanSoft => _p(0xFF67E8F9, 0xFF0891B2);
 
   static Color get text => _p(0xFFF4F5FB, 0xFF141833);
   static Color get muted => _p(0xFF9AA3C7, 0xFF5B6488);
-  static Color get navInactive => _p(0xFF8A93B8, 0xFF6B7499);
-  static Color get navBg => _p(0xD1121630, 0xEBFFFFFF);
+  static Color get navInactive => _p(0xFF8A93B8, 0xFF4B5378);
+  /// Bottom nav: transparent glass (peeche ka content blur hokar dikhta hai)
+  static Color get navBg => _p(0x59161A3A, 0x5CFFFFFF);
+  static Color get navBorder => _p(0x29FFFFFF, 0xCCFFFFFF);
+  static Color get navShadow => _p(0x66000000, 0x262A1F8F);
+
+  /// Hamesha gehre card (Student ID) par - dono mode mein same
+  static const idLavender = Color(0xFFC7C9FF);
+  static const idGold = Color(0xFFFFC66B);
+  static const idGreen = Color(0xFF6EE7B7);
 
   static const primaryGradient = LinearGradient(
     colors: [primary, violet],
@@ -107,6 +117,8 @@ BoxDecoration glassDecoration({Color? tint, double radius = AppRadius.card}) => 
   ),
   borderRadius: BorderRadius.circular(radius),
   border: Border.all(color: tint == null ? AppColors.cardBorder : tint.withValues(alpha: 0.22)),
+  // light mode: halki indigo shadow taaki safed card background se alag dikhe
+  boxShadow: AppColors.isDark ? null : const [BoxShadow(color: Color(0x142A1F8F), blurRadius: 18, offset: Offset(0, 6))],
 );
 
 ThemeData buildAppTheme() {

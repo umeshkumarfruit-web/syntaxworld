@@ -203,4 +203,33 @@ describe('Student self check-in at branch + Super Admin activity export (e2e)', 
     const logged = await prisma.auditLog.count({ where: { instituteId: A.instituteId, action: 'audit.exported' } });
     expect(logged).toBe(3);
   });
+
+  it('branch admin draws a staff zone: trainer can check in / out only inside it', async () => {
+    // Branch Admin: only own branch
+    await http(app)
+      .post('/api/v1/attendance-zones')
+      .set(auth(ba))
+      .send({ branchId: A.branchB, name: 'Other', latitude: BRANCH.lat, longitude: BRANCH.lng, radiusM: 50, appliesTo: 'staff' })
+      .expect(403);
+    await http(app)
+      .post('/api/v1/attendance-zones')
+      .set(auth(ba))
+      .send({ branchId: A.branchA, name: 'Front gate', latitude: BRANCH.lat, longitude: BRANCH.lng, radiusM: 50, appliesTo: 'staff' })
+      .expect(201);
+
+    const punch = (path: 'check-in' | 'check-out', body: object) =>
+      http(app).post(`/api/v1/attendance/me/${path}`).set(auth(tr)).send(body);
+
+    expect((await punch('check-in', {}).expect(422)).body.error.code).toBe('LOCATION_REQUIRED');
+    expect((await punch('check-in', FAR).expect(422)).body.error.code).toBe('OUTSIDE_ZONE');
+    // GPS error (±120 m) bigger than a 50 m zone: cannot prove the trainer is inside
+    expect((await punch('check-in', { ...NEAR, accuracyM: 120 }).expect(422)).body.error.code).toBe('POOR_LOCATION');
+    expect((await punch('check-in', { ...NEAR, mocked: true }).expect(422)).body.error.code).toBe('MOCK_LOCATION');
+    await punch('check-in', { ...NEAR, accuracyM: 12 }).expect(201);
+
+    // check-out also only inside the zone (no "check out from home")
+    expect((await punch('check-out', {}).expect(422)).body.error.code).toBe('LOCATION_REQUIRED');
+    expect((await punch('check-out', FAR).expect(422)).body.error.code).toBe('OUTSIDE_ZONE');
+    await punch('check-out', { ...NEAR, accuracyM: 12 }).expect(200);
+  });
 });

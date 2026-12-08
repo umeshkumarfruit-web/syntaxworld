@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Param,
@@ -8,6 +9,7 @@ import {
   Res,
   StreamableFile,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -16,6 +18,8 @@ import type { Request, Response } from 'express';
 import type { AccessContext } from '../access/access-context';
 import { AnyAuthenticated, CurrentUser, RequirePermissions } from '../common/decorators';
 import { FilesService, type UploadedBlob } from './files.service';
+import { DirectUploadCompleteDto, DirectUploadStartDto } from './files.dto';
+import { UploadGuard } from './upload-guard';
 
 /** Multer hard cap (video max). Per-type limits (UPLOAD_MAX_MB / VIDEO_UPLOAD_MAX_MB) are enforced in FilesService. */
 const HARD_LIMIT_BYTES = 200 * 1024 * 1024;
@@ -28,6 +32,7 @@ export class FilesController {
 
   @RequirePermissions('files.upload')
   @Post()
+  @UseGuards(UploadGuard)
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: HARD_LIMIT_BYTES, files: 1 } }))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -40,6 +45,27 @@ export class FilesController {
     @Req() req: Request,
   ) {
     return { data: await this.files.upload(ctx, file, req.requestId) };
+  }
+
+  @RequirePermissions('files.upload')
+  @Post('direct')
+  @ApiOperation({
+    summary:
+      'Big file (over 4 MB): get a presigned URL, PUT the bytes there, then call /files/direct/complete',
+  })
+  async directStart(@CurrentUser() ctx: AccessContext, @Body() dto: DirectUploadStartDto) {
+    return { data: await this.files.directStart(ctx, dto) };
+  }
+
+  @RequirePermissions('files.upload')
+  @Post('direct/complete')
+  @ApiOperation({ summary: 'Register a direct upload after checking its real type' })
+  async directComplete(
+    @CurrentUser() ctx: AccessContext,
+    @Body() dto: DirectUploadCompleteDto,
+    @Req() req: Request,
+  ) {
+    return { data: await this.files.directComplete(ctx, dto, req.requestId) };
   }
 
   @AnyAuthenticated()

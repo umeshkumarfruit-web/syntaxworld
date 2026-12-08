@@ -290,7 +290,7 @@ function ApproveAdmission({
   req: Admission;
   busy: boolean;
   onClose: () => void;
-  onApprove: (body: { batchId: string; feePlanId?: string }) => void;
+  onApprove: (body: { batchId: string; feePlanId: string }) => void;
 }) {
   const [batchId, setBatchId] = useState(req.batch?.id ?? '');
   const [feePlanId, setFeePlanId] = useState('');
@@ -324,9 +324,19 @@ function ApproveAdmission({
             ))}
           </Select>
         </Field>
-        <Field label="Fee plan" hint="Creates the fee account and EMI schedule. Collect payments from Fees & EMI.">
+        {batches.data && batches.data.length === 0 && (
+          <Alert>
+            No upcoming or running batch teaches {req.course.title}. Create one in{' '}
+            <Link href="/batches" className="underline">
+              Batches
+            </Link>{' '}
+            (add this course to it), then approve. A student who already studies another course can join a new
+            batch for this course.
+          </Alert>
+        )}
+        <Field label="Fee plan (required)" hint="Creates the fee account and EMI schedule. Collect payments from Fees & EMI.">
           <Select value={feePlanId} onChange={(e) => setFeePlanId(e.target.value)}>
-            <option value="">No fee plan now</option>
+            <option value="">Select fee plan</option>
             {plans.data?.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} · ₹{p.totalAmount} ({p.installmentCount} installments)
@@ -334,6 +344,20 @@ function ApproveAdmission({
             ))}
           </Select>
         </Field>
+        {plans.data && plans.data.length === 0 && (
+          <Alert>
+            This course has no fee plan, so no EMI or fee account can be made. Create one in{' '}
+            <Link href="/courses" className="underline">
+              Courses → Fee plans
+            </Link>{' '}
+            first (Full payment / 3 EMI). The request can be approved only after a fee plan is chosen.
+          </Alert>
+        )}
+        {plans.data && plans.data.length > 0 && !feePlanId && (
+          <p className="text-xs text-warning">
+            Choose a fee plan to approve. A request cannot be approved without one.
+          </p>
+        )}
         {feePlanId && (
           <p className="text-xs text-muted">
             Total: <Money v={plans.data?.find((p) => p.id === feePlanId)?.totalAmount} />
@@ -344,7 +368,7 @@ function ApproveAdmission({
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button disabled={busy || !batchId} onClick={() => onApprove({ batchId, ...(feePlanId ? { feePlanId } : {}) })}>
+        <Button disabled={busy || !batchId || !feePlanId} onClick={() => onApprove({ batchId, feePlanId })}>
           Approve & enroll
         </Button>
       </div>

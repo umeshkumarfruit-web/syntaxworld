@@ -1,2 +1,8 @@
 .vercel
 .env*
+.neon
+node_modules/
+
+# Vercel bundle (npm run vercel-build)
+api/_server.cjs
+public/

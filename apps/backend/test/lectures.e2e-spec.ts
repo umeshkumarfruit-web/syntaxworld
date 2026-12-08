@@ -194,10 +194,24 @@ describe('Lectures (e2e)', () => {
       hasFile: false,
       externalUrl: 'https://videos.example.com/html-forms',
     });
+    // the replaced video file is freed (no storage left behind)
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: video } })).deletedAt).toBeTruthy();
   });
 
   it('removing the recording hides it from students; deleting the lecture removes it', async () => {
+    const video2 = (
+      await http(app)
+        .post('/api/v1/files')
+        .set(auth(ta))
+        .attach('file', MP4, 'class-2.mp4')
+        .expect(201)
+    ).body.data.id as string;
+    await api('put', `/lms/lectures/${lectureId}/recording`, ta)
+      .send({ fileId: video2 })
+      .expect(200);
     const r = await api('delete', `/lms/lectures/${lectureId}/recording`, ta).expect(200);
+    // trainer deleted the video: the file itself is gone too
+    expect((await prisma.file.findUniqueOrThrow({ where: { id: video2 } })).deletedAt).toBeTruthy();
     expect(r.body.data.recording).toBeNull();
     const list = await api('get', '/lms/student/lectures', s1).expect(200);
     expect(list.body.data.find((l: { id: string }) => l.id === lectureId).recording).toBeNull();

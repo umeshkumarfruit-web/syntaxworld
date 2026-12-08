@@ -38,8 +38,16 @@ class FeesRepository {
   }
 
   /// Online admission: full fee of the batch. Enrollment happens when the payment is captured.
-  Future<CheckoutInfo> createBatchOrder(String batchId) async {
-    final r = await _api.postJson('/finance/online-payments/batch-orders', body: {'batchId': batchId});
+  /// [emi] true = pay only installment 1 of [feePlanId] now (admission confirmed), rest from Fees.
+  Future<CheckoutInfo> createBatchOrder(String batchId, {String? feePlanId, bool emi = false}) async {
+    final r = await _api.postJson(
+      '/finance/online-payments/batch-orders',
+      body: {
+        'batchId': batchId,
+        if (feePlanId != null && feePlanId.isNotEmpty) 'feePlanId': feePlanId,
+        'payment': emi ? 'first_installment' : 'full',
+      },
+    );
     return CheckoutInfo.fromJson(r!['data'] as Json);
   }
 

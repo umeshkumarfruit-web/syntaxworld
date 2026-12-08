@@ -229,8 +229,19 @@ export class LecturesService {
     });
   }
 
+  /** File of the lecture's current recording (to free its storage after delete / replace) */
+  private async recordingFileId(materialId: string | null) {
+    if (!materialId) return null;
+    const m = await this.prisma.learningMaterial.findUnique({
+      where: { id: materialId },
+      select: { fileId: true },
+    });
+    return m?.fileId ?? null;
+  }
+
   async remove(ctx: AccessContext, id: string, requestId?: string) {
     const { lecture } = await this.lectureForWrite(ctx, id);
+    const oldFile = await this.recordingFileId(lecture.recordingMaterialId);
     await this.prisma.$transaction(async (tx) => {
       await tx.lecture.delete({ where: { id } });
       if (lecture.recordingMaterialId) {
@@ -241,6 +252,7 @@ export class LecturesService {
       }
       await this.log(ctx, tx, 'lms.lecture.deleted', id, { title: lecture.title }, requestId);
     });
+    await this.files.releaseIfUnused([oldFile]);
   }
 
   /** Add or replace the recording. It is published to the batch's students right away. */
@@ -282,7 +294,8 @@ export class LecturesService {
       durationSec: dto.durationSec ?? (lecture.durationMin ? lecture.durationMin * 60 : undefined),
     };
 
-    return this.prisma.$transaction(async (tx) => {
+    const replacedFile = existing ? await this.recordingFileId(existing) : null;
+    const result = await this.prisma.$transaction(async (tx) => {
       let materialId = existing;
       if (materialId) {
         await tx.learningMaterial.update({
@@ -324,12 +337,17 @@ export class LecturesService {
       const l = await tx.lecture.findUniqueOrThrow({ where: { id }, select: LECTURE_SELECT });
       return lectureView(l);
     });
+    // Replaced video: free the old file (unless it is the same file)
+    if (replacedFile && replacedFile !== dto.fileId)
+      await this.files.releaseIfUnused([replacedFile]);
+    return result;
   }
 
   async removeRecording(ctx: AccessContext, id: string, requestId?: string) {
     const { lecture } = await this.lectureForWrite(ctx, id);
     if (!lecture.recordingMaterialId) return lectureView(lecture);
-    return this.prisma.$transaction(async (tx) => {
+    const oldFile = await this.recordingFileId(lecture.recordingMaterialId);
+    const view = await this.prisma.$transaction(async (tx) => {
       await tx.learningMaterial.update({
         where: { id: lecture.recordingMaterialId! },
         data: { deletedAt: new Date(), status: 'draft' },
@@ -342,6 +360,8 @@ export class LecturesService {
       await this.log(ctx, tx, 'lms.lecture.recording_removed', id, undefined, requestId);
       return lectureView(l);
     });
+    await this.files.releaseIfUnused([oldFile]);
+    return view;
   }
 
   // -------------------------------------------------------------- student

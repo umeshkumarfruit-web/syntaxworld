@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_x.dart';
 import '../../../core/errors/api_error.dart';
@@ -17,6 +19,7 @@ class RegisterInput {
     this.guardianName,
     this.guardianPhone,
     this.guardianRelation = 'guardian',
+    this.emailCode,
   });
 
   final String fullName;
@@ -30,6 +33,23 @@ class RegisterInput {
   final String? guardianPhone;
   final String guardianRelation;
 
+  /// 6-digit code emailed by `POST /auth/register/send-code` (when the server verifies email)
+  final String? emailCode;
+
+  RegisterInput withCode(String code) => RegisterInput(
+    fullName: fullName,
+    branchId: branchId,
+    password: password,
+    email: email,
+    phone: phone,
+    dob: dob,
+    address: address,
+    guardianName: guardianName,
+    guardianPhone: guardianPhone,
+    guardianRelation: guardianRelation,
+    emailCode: code,
+  );
+
   Json toJson(String instituteSlug) => {
     'instituteSlug': instituteSlug,
     'fullName': fullName.trim(),
@@ -41,6 +61,7 @@ class RegisterInput {
     if (address != null && address!.trim().isNotEmpty) 'address': address!.trim(),
     if (guardianName != null && guardianName!.trim().isNotEmpty && guardianPhone != null)
       'guardian': {'name': guardianName!.trim(), 'phone': guardianPhone, 'relation': guardianRelation},
+    'emailCode': ?emailCode,
   };
 }
 
@@ -78,6 +99,21 @@ class AuthRepository {
     return (
       institute: (d['institute'] as Json)['name'] as String,
       branches: [for (final b in d['branches'] as List) NamedRef.fromJson(b as Json)],
+    );
+  }
+
+  /// True when the server emails a code that must be entered before the account is made
+  Future<bool> emailVerificationRequired() async {
+    final d = await _api.getData<Json>('/auth/register/options');
+    return d['emailVerification'] == true;
+  }
+
+  /// Emails a 6-digit code to [email] (valid 10 minutes)
+  Future<void> sendRegisterCode(String instituteSlug, String email) async {
+    await _api.postJson(
+      '/auth/register/send-code',
+      noAuth: true,
+      body: {'instituteSlug': instituteSlug, 'email': email.trim().toLowerCase()},
     );
   }
 
@@ -132,7 +168,8 @@ class AuthRepository {
 
   Future<void> logout() async {
     try {
-      // Revokes this device's refresh token on the server
+      // Stop lock-screen notifications on this phone, then revoke this device's refresh token
+      await _api.dio.delete<void>('/me/push-token').catchError((_) => Response<void>(requestOptions: RequestOptions()));
       await _api.dio.post<void>('/auth/logout');
     } catch (_) {
       // Even if the server is unreachable, remove tokens from the phone

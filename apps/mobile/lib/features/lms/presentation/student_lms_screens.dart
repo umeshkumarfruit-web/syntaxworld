@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import '../../../l10n/lms_strings.dart';
 import '../../../shared/widgets/widgets.dart';
 import '../data/lms_repository.dart';
 import 'lms_widgets.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../../app/theme/brand.dart';
 
 // =====================================================================
@@ -482,7 +484,11 @@ class _LessonBodyState extends ConsumerState<_LessonBody> {
           else if (_video == null)
             const AspectRatio(aspectRatio: 16 / 9, child: PageLoader())
           else ...[
-            AspectRatio(aspectRatio: _video!.value.aspectRatio, child: VideoPlayer(_video!)),
+            AspectRatio(
+              aspectRatio: _video!.value.aspectRatio,
+              // Watermark: screen recording share ho toh pata chale kis account se leak hua
+              child: Stack(children: [VideoPlayer(_video!), const _ViewerWatermark()]),
+            ),
             VideoProgressIndicator(_video!, allowScrubbing: true),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1344,6 +1350,76 @@ class CertificatesScreen extends ConsumerWidget {
                     ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+/// Video par halka, har 15 second jagah badalne wala watermark (login email / phone).
+/// Kati hui recording mein bhi dikhta hai, isliye leak karne wala pehchana ja sakta hai.
+class _ViewerWatermark extends ConsumerStatefulWidget {
+  const _ViewerWatermark();
+
+  @override
+  ConsumerState<_ViewerWatermark> createState() => _ViewerWatermarkState();
+}
+
+class _ViewerWatermarkState extends ConsumerState<_ViewerWatermark> {
+  static const _spots = [
+    Alignment(-0.8, -0.8),
+    Alignment(0.7, -0.6),
+    Alignment(0, 0.1),
+    Alignment(-0.6, 0.7),
+    Alignment(0.75, 0.75),
+  ];
+  Timer? _timer;
+  int _i = 0;
+
+  static const _secure = MethodChannel('syntaxworld/secure_screen');
+
+  /// Android: video dikhte waqt screenshot / screen recording band. Doosre platform par chup.
+  static void _setSecure(bool on) {
+    _secure.invokeMethod<void>(on ? 'on' : 'off').catchError((_) {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _setSecure(true);
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (mounted) setState(() => _i = (_i + 1) % _spots.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _setSecure(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = ref.watch(authControllerProvider);
+    if (a is! SignedIn) return const SizedBox.shrink();
+    final s = a.session;
+    final label = s.email ?? s.phone ?? s.userId.substring(0, 8);
+    return IgnorePointer(
+      child: AnimatedAlign(
+        duration: const Duration(milliseconds: 800),
+        alignment: _spots[_i],
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Color(0x59FFFFFF),
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              shadows: [Shadow(color: Color(0x59000000), blurRadius: 2)],
+            ),
+          ),
+        ),
       ),
     );
   }

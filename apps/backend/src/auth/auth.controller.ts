@@ -31,6 +31,7 @@ import {
   LoginDto,
   RefreshDto,
   RegisterDto,
+  RegisterSendCodeDto,
   ResetPasswordDto,
   TokenPairDto,
 } from './auth.dto';
@@ -60,12 +61,31 @@ export class AuthController {
   }
 
   @Public()
-  @Throttle({ default: { limit: 3, ttl: 600_000 } })
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
   @Post('register')
   @ApiOperation({ summary: 'Student self-registration (student role, admission baad mein)' })
   @ApiCreatedResponse({ description: '{ data: { userId } }' })
   async register(@Body() dto: RegisterDto, @Req() req: Request) {
     return { data: await this.auth.register(dto, meta(req)) };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('register/options')
+  @ApiOperation({
+    summary: 'Does self-registration need an email code? (SMTP set up on the server)',
+  })
+  registerOptions() {
+    return { data: { emailVerification: this.auth.emailVerificationRequired } };
+  }
+
+  @Public()
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  @Post('register/send-code')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Email a 6-digit code before self-registration (10 min, 5 tries)' })
+  async registerSendCode(@Body() dto: RegisterSendCodeDto, @Req() req: Request) {
+    return { data: await this.auth.sendRegisterCode(dto, meta(req)) };
   }
 
   @Public()

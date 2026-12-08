@@ -34,7 +34,8 @@ type GatewayAccount = {
 
 const STATUS_HELP: Record<GatewayAccount['status'], string> = {
   draft: 'Saved. Test the connection next.',
-  verified: 'Connection works. Add the webhook secret and activate.',
+  verified:
+    'Connection works. Click "Activate online payments" (test keys: webhook optional; live keys need the webhook secret).',
   active: 'Students of this branch can pay online. Money settles to this Razorpay account.',
   error: 'Razorpay rejected the keys. Enter the correct Key Secret.',
   disabled: 'Online payments are off for this account.',
@@ -195,6 +196,17 @@ export default function PaymentGatewayPage() {
           </Card>
 
           {list.error && <Alert>{list.error}</Alert>}
+          {rows.some((a) => a.status === 'active') && (
+            <Alert tone="success">
+              Online payments are active for{' '}
+              {rows
+                .filter((a) => a.status === 'active')
+                .map((a) => a.branch.name)
+                .join(', ')}
+              . Keys are saved on the server for the branch, so they work on every computer and browser. You do not
+              need to enter them again.
+            </Alert>
+          )}
           {list.loading && !list.data ? (
             <Skeleton rows={3} />
           ) : rows.length === 0 ? (
